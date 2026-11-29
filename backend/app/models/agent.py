@@ -1,0 +1,118 @@
+"""Models that describe what the agent sees, decides and records."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+ActionName = Literal["click", "type", "press_key", "navigate", "done", "report_bug"]
+
+
+class PageElement(BaseModel):
+    """One interactive element on the page, numbered so the LLM can refer to it."""
+
+    ref: int
+    role: Literal["button", "link", "input", "select"]
+    text: str = ""
+    input_type: str = ""
+    placeholder: str = ""
+    locators: list[str] = Field(default_factory=list)  # best first, used for Tier 1 healing
+
+
+class Observation(BaseModel):
+    """INPUT to the LLM: a compact view of the current page."""
+
+    url: str
+    title: str
+    elements: list[PageElement]
+    recent_issues: list[str] = Field(default_factory=list)  # console errors, failed requests
+
+    def element(self, ref: int) -> PageElement | None:
+        return next((e for e in self.elements if e.ref == ref), None)
+
+
+class AgentAction(BaseModel):
+    """OUTPUT from the LLM: exactly one next step."""
+
+    action: ActionName
+    element_ref: int | None = None
+    value: str | None = None
+    reasoning: str = Field(min_length=1, max_length=300)
+    summary: str | None = None  # done
+    evidence: str | None = None  # done: text on the page that proves the goal was achieved
+    bug_title: str | None = None  # report_bug
+    expected: str | None = None  # report_bug
+    actual: str | None = None  # report_bug
+
+    @model_validator(mode="after")
+    def check_required_fields(self) -> "AgentAction":
+        """Cross-field rules: each action type needs its own fields."""
+        a = self.action
+        if a in ("click", "type") and self.element_ref is None:
+            raise ValueError(f"'{a}' needs element_ref")
+        if a in ("type", "press_key", "navigate") and not self.value:
+            raise ValueError(f"'{a}' needs value")
+        if a == "done" and not self.summary:
+            raise ValueError("'done' needs summary")
+        if a == "report_bug" and not (self.bug_title and self.expected and self.actual):
+            raise ValueError("'report_bug' needs bug_title, expected and actual")
+        return self
+
+
+class AgentPlan(BaseModel):
+    """What the LLM returns: one or more actions to run in order on the page it is looking at now."""
+
+    actions: list[AgentAction] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_shape(self) -> "AgentPlan":
+        """Batching is only safe when later actions still make sense after earlier ones ran."""
+        if len(self.actions) > 1 and any(a.action in ("done", "report_bug") for a in self.actions):
+            raise ValueError("'done' and 'report_bug' must be the only action in a reply")
+        if any(a.action != "type" for a in self.actions[:-1]):
+            raise ValueError(
+                "only 'type' actions may come before the last action; put the click, press_key or navigate last"
+            )
+        return self
+
+
+class StepRecord(BaseModel):
+    """One executed (or failed) step, stored in the database and streamed to the UI."""
+
+    index: int
+    action: ActionName
+    element_ref: int | None = None
+    element_label: str = ""
+    locator_used: str | None = None
+    value_display: str | None = None  # the template ("{{password}}"), never the secret
+    reasoning: str = ""
+    healed: bool = False
+    status: Literal["ok", "failed"]
+    error: str | None = None
+    url: str = ""
+    screenshot_url: str = ""
+    element_role: str = ""  # needed to generate the right Playwright call
+    issues: list[str] = Field(default_factory=list)  # console errors / failed requests seen
+    llm_ms: int = 0  # time spent waiting for the LLM before this step
+    evidence: str | None = None  # done step only: page text that proves the goal, verified by code
+
+
+class BugInfo(BaseModel):
+    title: str
+    expected: str
+    actual: str
+
+
+class Outcome(BaseModel):
+    """Final result of a run."""
+
+    status: Literal["passed", "failed", "error", "cancelled"]
+    summary: str
+    bug: BugInfo | None = None
+    steps: int = 0
+    heals: int = 0
+    duration_seconds: float = 0.0
+    llm_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    llm_seconds: float = 0.0
+    est_cost_usd: float | None = None

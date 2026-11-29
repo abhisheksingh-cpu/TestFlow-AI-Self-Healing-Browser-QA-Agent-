@@ -1,0 +1,188 @@
+"""REST endpoints plus the SSE stream. Routes only translate HTTP <-> our services."""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+
+from app.agent.approval import ApprovalGate
+from app.api.deps import get_gate, get_manager, get_repo, rate_limit
+from app.codegen.report import markdown_report
+from app.codegen.script import generate_script, script_filename
+from app.db.repository import RunRepository
+from app.demo import SCENARIOS, DemoError, resolve
+from app.models.api import (
+    AppConfig,
+    ApprovalDecision,
+    CreateRunRequest,
+    CreateRunResponse,
+    PendingApproval,
+    RunDetail,
+    RunSummary,
+    ScenarioInfo,
+)
+from app.runner import RunManager
+from app.security import UrlNotAllowedError
+
+router = APIRouter(prefix="/api")
+
+# run ids are uuid4 hex; validating the shape also blocks path traversal in file routes
+RunId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
+POLL_SECONDS = 0.5
+KEEPALIVE_EVERY = 30  # idle polls (about 15 seconds)
+ACTIVE = ("queued", "running", "needs_approval")
+
+
+@router.get("/config", response_model=AppConfig)
+async def app_config(request: Request) -> AppConfig:
+    """Tells the dashboard whether this is the public demo (scenario picker) or a normal install."""
+    settings = request.app.state.settings
+    return AppConfig(
+        demo_mode=settings.demo_mode,
+        replay=bool(settings.llm_cassette_path) and settings.llm_cassette_mode == "replay",
+        scenarios=[ScenarioInfo(id=s.id, title=s.title, description=s.description, goal=s.goal) for s in SCENARIOS]
+        if settings.demo_mode
+        else [],
+    )
+
+
+@router.post("/runs", status_code=202, response_model=CreateRunResponse, dependencies=[Depends(rate_limit)])
+async def create_run(
+    body: CreateRunRequest, request: Request, manager: RunManager = Depends(get_manager)
+) -> CreateRunResponse:
+    settings = request.app.state.settings
+    if settings.demo_mode:
+        try:
+            body = resolve(body, settings.demo_base_url)
+        except DemoError as exc:
+            raise HTTPException(status_code=403 if body.scenario is None else 422, detail=str(exc)) from None
+    elif body.scenario is not None:
+        raise HTTPException(status_code=422, detail="Scenarios are only available in demo mode")
+    try:
+        run_id = await manager.start_run(body)
+    except UrlNotAllowedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return CreateRunResponse(run_id=run_id, status="queued")
+
+
+@router.get("/runs", response_model=list[RunSummary])
+async def list_runs(repo: RunRepository = Depends(get_repo)) -> list[RunSummary]:
+    return await repo.list_runs()
+
+
+@router.get("/stats")
+async def stats(repo: RunRepository = Depends(get_repo)) -> dict:
+    """Monitoring: status mix, latency percentiles, tokens and cost over recent runs."""
+    return await repo.stats()
+
+
+@router.get("/runs/{run_id}", response_model=RunDetail)
+async def get_run(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> RunDetail:
+    run = await repo.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: RunId, manager: RunManager = Depends(get_manager)) -> dict:
+    if not await manager.cancel(run_id):
+        raise HTTPException(status_code=409, detail="Run is not active")
+    return {"cancelled": True}
+
+
+@router.get("/runs/{run_id}/approval", response_model=PendingApproval)
+async def get_approval(run_id: RunId, gate: ApprovalGate = Depends(get_gate)) -> PendingApproval:
+    """The risky action this run is waiting on (404 if it is not waiting)."""
+    info = gate.pending(run_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="No approval pending for this run")
+    return PendingApproval(**info)
+
+
+@router.post("/runs/{run_id}/approval")
+async def decide_approval(run_id: RunId, body: ApprovalDecision, gate: ApprovalGate = Depends(get_gate)) -> dict:
+    if not gate.resolve(run_id, body.approved):
+        raise HTTPException(status_code=409, detail="No approval pending for this run")
+    return {"approved": body.approved}
+
+
+async def _finished_run(repo: RunRepository, run_id: str) -> RunDetail:
+    run = await repo.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if run.status in ACTIVE:
+        raise HTTPException(status_code=409, detail="Run has not finished yet")
+    return run
+
+
+@router.get("/runs/{run_id}/script")
+async def run_script(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> PlainTextResponse:
+    """A Playwright test that replays this run with no AI."""
+    run = await _finished_run(repo, run_id)
+    return PlainTextResponse(
+        generate_script(run),
+        media_type="text/x-python",
+        headers={"Content-Disposition": f'attachment; filename="{script_filename(run)}"'},
+    )
+
+
+@router.get("/runs/{run_id}/report")
+async def run_report(
+    run_id: RunId,
+    repo: RunRepository = Depends(get_repo),
+    format: Annotated[Literal["md", "json"], Query()] = "md",
+):
+    run = await _finished_run(repo, run_id)
+    if format == "json":
+        return run
+    return PlainTextResponse(markdown_report(run), media_type="text/markdown")
+
+
+@router.get("/runs/{run_id}/steps/{index}/screenshot")
+async def step_screenshot(run_id: RunId, index: int, request: Request) -> FileResponse:
+    path = request.app.state.settings.data_dir / "runs" / run_id / f"step_{index}.png"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return FileResponse(path, media_type="image/png")
+
+
+@router.get("/runs/{run_id}/events")
+async def run_events(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> StreamingResponse:
+    """Server-Sent Events. Reconnecting clients send Last-Event-ID and receive only what they missed."""
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    header = request.headers.get("last-event-id", "")
+    last_id = int(header) if header.isdigit() else 0
+
+    async def stream() -> AsyncIterator[str]:
+        nonlocal last_id
+        idle = 0
+        while not await request.is_disconnected():
+            # Read the status BEFORE the events: finish_run is atomic, so if the status is already
+            # final, every event (including run_finished) is already stored and we cannot miss one.
+            status = await repo.get_status(run_id)
+            events = await repo.get_events_after(run_id, last_id)
+            for event in events:
+                last_id = event.id
+                yield f"id: {event.id}\nevent: {event.type}\ndata: {json.dumps(event.data)}\n\n"
+                if event.type == "run_finished":
+                    return  # the run is over, close the stream
+            if events:
+                idle = 0
+                continue
+            if status not in ACTIVE:
+                return  # reconnecting client that already saw everything
+            idle += 1
+            if idle % KEEPALIVE_EVERY == 0:
+                yield ": keepalive\n\n"  # comment line stops proxies closing an idle connection
+            await asyncio.sleep(POLL_SECONDS)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

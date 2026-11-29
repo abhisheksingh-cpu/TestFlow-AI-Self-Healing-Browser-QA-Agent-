@@ -1,0 +1,261 @@
+"""The agent loop: observe -> decide -> act, with self-healing and hard limits.
+
+One AI request may return several actions (MAX_ACTIONS_PER_CALL). They run in order on the page that
+was observed, and the loop looks at the page again after the batch, or as soon as one action fails.
+A "step" is one action, whether it worked or not.
+"""
+
+import logging
+import time
+from typing import Protocol
+from urllib.parse import urlparse
+
+from app.agent.evidence import safe_page_text, verified_evidence
+from app.agent.parser import get_next_plan
+from app.agent.prompts import build_prompt
+from app.browser.base import ActionError, BrowserPort
+from app.cache import Cache
+from app.config import Settings
+from app.llm.base import LLMClient
+from app.models.agent import (
+    AgentAction,
+    BugInfo,
+    Observation,
+    Outcome,
+    PageElement,
+    StepRecord,
+)
+from app.observability import metrics_fields
+from app.security import (
+    PlaceholderError,
+    UrlNotAllowedError,
+    host_allowed,
+    redact,
+    substitute_placeholders,
+    validate_url,
+)
+
+log = logging.getLogger(__name__)
+
+
+class Recorder(Protocol):
+    """Where the agent reports progress. The runner stores it; tests keep it in memory."""
+
+    async def event(self, type_: str, data: dict) -> None: ...
+    async def step(self, step: StepRecord) -> None: ...
+    async def screenshot(self, index: int, png: bytes) -> str: ...
+
+
+def _label(element: PageElement | None) -> str:
+    return element.text if element else ""
+
+
+class Agent:
+    def __init__(self, *, llm: LLMClient, cache: Cache | None, settings: Settings, recorder: Recorder) -> None:
+        self._llm = llm
+        self._cache = cache
+        self._settings = settings
+        self._rec = recorder
+
+    async def _check_page_url(self, url: str, allowed: set[str], checked: set[str]) -> None:
+        """Stay on the allowed sites, and re-run the SSRF check when the host changes."""
+        host = (urlparse(url).hostname or "").lower()
+        if not host or host in checked:
+            return
+        if not host_allowed(host, allowed):
+            raise UrlNotAllowedError(f"Browser left the allowed domains: {host}")
+        await validate_url(url, allow_private=self._settings.allow_private_urls)
+        checked.add(host)
+
+    @staticmethod
+    def _make_step(
+        number: int,
+        action: AgentAction,
+        element: PageElement | None,
+        observation: Observation,
+        shot_url: str,
+        llm_ms: int,
+        status: str,
+        **extra,
+    ) -> StepRecord:
+        return StepRecord(
+            index=number,
+            action=action.action,
+            element_ref=action.element_ref,
+            element_label=_label(element),
+            value_display=action.value,
+            reasoning=action.reasoning,
+            status=status,
+            url=observation.url,
+            screenshot_url=shot_url,
+            element_role=element.role if element else "",
+            issues=observation.recent_issues,
+            llm_ms=llm_ms,
+            **extra,
+        )
+
+    async def run(
+        self,
+        *,
+        browser: BrowserPort,
+        start_url: str,
+        goal: str,
+        credentials: dict[str, str],
+        max_steps: int,
+    ) -> Outcome:
+        started = time.monotonic()
+        history: list[StepRecord] = []
+        heals = 0
+        failures_in_row = 0  # consecutive failed actions (the "heal budget")
+        last_error: str | None = None
+        step_no = 0  # steps recorded so far
+        batch = max(1, self._settings.max_actions_per_call)
+        start_host = (urlparse(start_url).hostname or "").lower()
+        allowed = {start_host} | self._settings.allowed_domain_set
+        checked: set[str] = set()
+
+        def outcome(status: str, summary: str, bug: BugInfo | None = None) -> Outcome:
+            return Outcome(
+                status=status,
+                summary=summary,
+                bug=bug,
+                steps=len(history),
+                heals=heals,
+                duration_seconds=round(time.monotonic() - started, 2),
+                **metrics_fields(self._settings),
+            )
+
+        await browser.open(start_url)
+        start_text = await safe_page_text(browser)  # what the page showed before the agent did anything
+
+        while step_no < max_steps:
+            await self._check_page_url(browser.url, allowed, checked)
+            index = step_no + 1  # number of the first step planned from this page
+
+            # 1. OBSERVE
+            observation = await browser.observe(self._settings.max_elements)
+            png = await browser.screenshot()
+            shot_url = await self._rec.screenshot(index, png)
+            await self._rec.event(
+                "observation",
+                {
+                    "index": index,
+                    "url": observation.url,
+                    "title": observation.title,
+                    "element_count": len(observation.elements),
+                    "screenshot_url": shot_url,
+                },
+            )
+
+            # 2. DECIDE: one AI request, possibly several actions
+            prompt = build_prompt(
+                goal=goal,
+                observation=observation,
+                history=history,
+                last_error=last_error,
+                placeholders=sorted(credentials),
+                step_index=index,
+                max_steps=max_steps,
+                max_actions=batch,
+            )
+            llm_started = time.monotonic()
+            plan = await get_next_plan(
+                prompt,
+                observation,
+                self._llm,
+                image_png=png if self._settings.use_vision else None,
+                cache=self._cache,
+                cache_ttl=self._settings.llm_cache_ttl_seconds,
+                cache_namespace=f"{self._settings.llm_provider}",
+                llm_timeout=self._settings.llm_timeout_seconds,
+                max_actions=batch,
+            )
+            llm_ms = int((time.monotonic() - llm_started) * 1000)
+            actions = plan.actions[: max_steps - step_no]  # never plan past the step limit
+
+            # 3. ACT, one action at a time
+            for position, action in enumerate(actions):
+                step_no += 1
+                step_llm_ms = llm_ms if position == 0 else 0  # the wait belongs to the first action
+                element = observation.element(action.element_ref) if action.element_ref is not None else None
+                await self._rec.event(
+                    "action",
+                    {
+                        "index": step_no,
+                        "action": action.action,
+                        "element_ref": action.element_ref,
+                        "element_label": _label(element),
+                        "value": action.value,
+                        "reasoning": action.reasoning,
+                    },
+                )
+
+                # Terminal actions end the run.
+                if action.action in ("done", "report_bug"):
+                    evidence = None
+                    if action.action == "done":
+                        evidence = verified_evidence(action.evidence, await safe_page_text(browser), start_text)
+                    step = self._make_step(
+                        step_no, action, element, observation, shot_url, step_llm_ms, "ok", evidence=evidence
+                    )
+                    history.append(step)
+                    await self._rec.step(step)
+                    if action.action == "done":
+                        return outcome("passed", action.summary or "Goal achieved")
+                    bug = BugInfo(
+                        title=action.bug_title or "", expected=action.expected or "", actual=action.actual or ""
+                    )
+                    return outcome("failed", f"Bug reported: {bug.title}", bug)
+
+                # Loop detection: the same successful action three times in a row.
+                if self._is_repeating(history, action):
+                    return outcome("failed", "Stopped: the agent kept repeating the same action")
+
+                try:
+                    value = substitute_placeholders(action.value, credentials) if action.value else None
+                    result = await browser.perform(action, element, value)
+                except (ActionError, PlaceholderError) as exc:
+                    last_error = redact(str(exc), credentials)
+                    failures_in_row += 1
+                    step = self._make_step(
+                        step_no, action, element, observation, shot_url, step_llm_ms, "failed", error=last_error
+                    )
+                    history.append(step)
+                    await self._rec.step(step)
+                    if failures_in_row > self._settings.max_heal_attempts:
+                        return outcome(
+                            "failed", f"Agent could not recover after {failures_in_row} failed attempts: {last_error}"
+                        )
+                    break  # 4. HEAL: drop the rest of the batch; the next round re-observes and the AI sees the error
+
+                healed = result.fallback_used or failures_in_row > 0
+                if healed:
+                    heals += 1
+                failures_in_row = 0
+                last_error = None
+                step = self._make_step(
+                    step_no,
+                    action,
+                    element,
+                    observation,
+                    shot_url,
+                    step_llm_ms,
+                    "ok",
+                    locator_used=result.locator_used,
+                    healed=healed,
+                )
+                history.append(step)
+                await self._rec.step(step)
+
+        return outcome("failed", f"Step limit of {max_steps} reached without completing the goal")
+
+    @staticmethod
+    def _is_repeating(history: list[StepRecord], action: AgentAction) -> bool:
+        recent = history[-2:]
+        return len(recent) == 2 and all(
+            s.status == "ok"
+            and s.action == action.action
+            and s.element_ref == action.element_ref
+            and s.value_display == action.value
+            for s in recent
+        )

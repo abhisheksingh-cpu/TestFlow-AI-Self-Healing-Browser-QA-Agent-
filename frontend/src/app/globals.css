@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-gray-100 text-gray-900 antialiased;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+}
+
+/* The Markdown report: simple readable defaults */
+.report h1 { @apply mb-2 text-lg font-bold; }
+.report h2 { @apply mb-1 mt-4 text-base font-semibold; }
+.report p, .report ul, .report ol { @apply my-2; }
+.report ul { @apply list-disc pl-5; }
+.report ol { @apply list-decimal pl-5; }
+.report code { @apply rounded bg-gray-200 px-1 font-mono text-xs; }
+.report table { @apply my-2 w-full border-collapse text-xs; }
+.report th, .report td { @apply border border-gray-300 px-2 py-1 text-left; }
+.report th { @apply bg-gray-100; }

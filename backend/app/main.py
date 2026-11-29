@@ -1,0 +1,116 @@
+"""App factory. Run with:  python -m uvicorn app.main:create_app --factory
+
+Dependencies (settings, LLM, browser runtime) can be injected, which is how tests run the
+whole API without a real browser or API key.
+"""
+
+import logging
+from contextlib import AsyncExitStack, asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from app.agent.approval import ApprovalGate
+from app.agent.checkpoint import open_checkpointer
+from app.api.routes import router
+from app.browser.base import BrowserRuntime
+from app.browser.playwright_browser import PlaywrightRuntime
+from app.cache import build_cache
+from app.config import Settings, get_settings
+from app.db.repository import RunRepository
+from app.db.session import init_db, make_engine, make_session_factory
+from app.llm.base import LLMClient
+from app.llm.factory import build_llm
+from app.observability import build_tracer
+from app.runner import RunManager
+
+log = logging.getLogger(__name__)
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    llm: LLMClient | None = None,
+    runtime: BrowserRuntime | None = None,
+) -> FastAPI:
+    settings = settings or get_settings()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        engine = make_engine(settings.database_url)
+        await init_db(engine)
+        repo = RunRepository(make_session_factory(engine))
+        orphaned = await repo.fail_orphaned_runs()
+        if orphaned:
+            log.warning("Closed %d runs left over from a previous process", orphaned)
+
+        async with AsyncExitStack() as stack:  # closes the checkpointer connection on shutdown
+            checkpointer = await open_checkpointer(settings, stack)
+            llm_client = llm or build_llm(settings)  # fail fast on a missing API key
+            cache = build_cache(settings.redis_url)
+            tracer = build_tracer(settings)
+            gate = ApprovalGate()
+            browser_runtime = runtime or PlaywrightRuntime(settings)
+            await browser_runtime.start()
+            manager = RunManager(
+                repo=repo,
+                runtime=browser_runtime,
+                llm=llm_client,
+                cache=cache,
+                settings=settings,
+                gate=gate,
+                tracer=tracer,
+                checkpointer=checkpointer,
+            )
+            app.state.settings = settings
+            app.state.repo = repo
+            app.state.cache = cache
+            app.state.manager = manager
+            app.state.gate = gate
+            log.info("Agent engine: %s | tracing: %s", settings.agent_engine, type(tracer).__name__)
+            yield
+            await manager.shutdown()
+            await browser_runtime.close()
+            await cache.aclose()
+            tracer.close()
+        await engine.dispose()
+
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(router)
+
+    @app.get("/health")
+    async def health() -> dict:
+        """Liveness probe for Docker/Render."""
+        return {"status": "ok", "app": settings.app_name}
+
+    # Mounted last so the API routes above win. The practice shop lives at /demo-shop, the dashboard at /.
+    if settings.demo_site_dir and Path(settings.demo_site_dir).is_dir():
+        app.mount("/demo-shop", StaticFiles(directory=settings.demo_site_dir, html=True), name="demo-shop")
+    static_ok = bool(settings.static_dir) and (Path(settings.static_dir) / "index.html").is_file()
+    if static_ok:
+        app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")
+    else:
+        # Say why "/" has no page instead of a bare 404, and log it so it shows up in the server window.
+        log.warning("The dashboard is not served: STATIC_DIR=%r has no index.html", settings.static_dir)
+
+        @app.get("/", include_in_schema=False)
+        async def root() -> dict:
+            return {
+                "app": settings.app_name,
+                "dashboard": "not served: set STATIC_DIR to the built dashboard folder (it must contain index.html)",
+                "static_dir_setting": settings.static_dir,
+                "api_docs": "/docs",
+                "health": "/health",
+            }
+
+    return app

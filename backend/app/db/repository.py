@@ -1,0 +1,137 @@
+"""All database reads and writes for runs live here (the rest of the app never writes SQL)."""
+
+import uuid
+from typing import NamedTuple
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.db.tables import EventRow, RunRow, StepRow, utcnow
+from app.models.agent import Outcome, StepRecord
+from app.models.api import RunDetail, RunSummary
+from app.stats import summarize_runs
+
+
+class StoredEvent(NamedTuple):
+    id: int
+    type: str
+    data: dict
+
+
+class RunRepository:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = sessions
+
+    async def create_run(self, url: str, goal: str) -> str:
+        run_id = uuid.uuid4().hex
+        async with self._sessions() as session:
+            session.add(RunRow(id=run_id, url=url, goal=goal, status="queued"))
+            await session.commit()
+        return run_id
+
+    async def set_status(self, run_id: str, status: str) -> None:
+        async with self._sessions() as session:
+            row = await session.get(RunRow, run_id)
+            if row is not None:
+                row.status = status
+                await session.commit()
+
+    async def get_status(self, run_id: str) -> str | None:
+        async with self._sessions() as session:
+            row = await session.get(RunRow, run_id)
+            return row.status if row else None
+
+    async def add_step(self, run_id: str, step: StepRecord) -> None:
+        async with self._sessions() as session:
+            session.add(StepRow(run_id=run_id, step_index=step.index, data=step.model_dump()))
+            await session.commit()
+
+    async def add_event(self, run_id: str, type_: str, data: dict) -> int:
+        async with self._sessions() as session:
+            row = EventRow(run_id=run_id, type=type_, data=data)
+            session.add(row)
+            await session.commit()
+            return row.id
+
+    async def get_events_after(self, run_id: str, last_id: int, limit: int = 100) -> list[StoredEvent]:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(EventRow)
+                .where(EventRow.run_id == run_id, EventRow.id > last_id)
+                .order_by(EventRow.id)
+                .limit(limit)
+            )
+            return [StoredEvent(r.id, r.type, r.data) for r in result.scalars()]
+
+    async def finish_run(self, run_id: str, outcome: Outcome) -> None:
+        """Set the final status AND append run_finished in ONE transaction,
+        so a reader never sees a finished run without its closing event."""
+        async with self._sessions() as session:
+            row = await session.get(RunRow, run_id)
+            if row is None:
+                return
+            row.status = outcome.status
+            row.summary = outcome.summary
+            row.bug = outcome.bug.model_dump() if outcome.bug else None
+            row.metrics = outcome.model_dump(exclude={"status", "summary", "bug"})
+            row.finished_at = utcnow()
+            session.add(EventRow(run_id=run_id, type="run_finished", data=outcome.model_dump()))
+            await session.commit()
+
+    async def get_run(self, run_id: str) -> RunDetail | None:
+        async with self._sessions() as session:
+            row = await session.get(RunRow, run_id)
+            if row is None:
+                return None
+            result = await session.execute(select(StepRow).where(StepRow.run_id == run_id).order_by(StepRow.step_index))
+            steps = [StepRecord.model_validate(r.data) for r in result.scalars()]
+            return RunDetail(
+                id=row.id,
+                url=row.url,
+                goal=row.goal,
+                status=row.status,
+                created_at=row.created_at,
+                finished_at=row.finished_at,
+                summary=row.summary,
+                bug=row.bug,
+                metrics=row.metrics,
+                steps=steps,
+            )
+
+    async def list_runs(self, limit: int = 20) -> list[RunSummary]:
+        async with self._sessions() as session:
+            result = await session.execute(select(RunRow).order_by(RunRow.created_at.desc()).limit(limit))
+            return [
+                RunSummary(
+                    id=r.id,
+                    url=r.url,
+                    goal=r.goal,
+                    status=r.status,
+                    created_at=r.created_at,
+                    finished_at=r.finished_at,
+                )
+                for r in result.scalars()
+            ]
+
+    async def fail_orphaned_runs(self) -> int:
+        """After a crash/restart, runs still marked queued/running will never finish. Close them."""
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval"]))
+            )
+            rows = list(result.scalars())
+            for row in rows:
+                row.status = "error"
+                row.summary = "Server restarted before the run finished"
+                row.finished_at = utcnow()
+                outcome = Outcome(status="error", summary=row.summary)
+                session.add(EventRow(run_id=row.id, type="run_finished", data=outcome.model_dump()))
+            await session.commit()
+            return len(rows)
+
+    async def stats(self, limit: int = 500) -> dict:
+        """Monitoring numbers over the most recent runs (status mix, latency, tokens, cost)."""
+        async with self._sessions() as session:
+            result = await session.execute(select(RunRow).order_by(RunRow.created_at.desc()).limit(limit))
+            rows = [(r.status, r.metrics or {}) for r in result.scalars()]
+        return summarize_runs(rows)

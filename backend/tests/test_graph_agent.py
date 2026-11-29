@@ -1,0 +1,198 @@
+"""Same behaviour as tests/test_agent_loop.py, but for the LangGraph engine."""
+
+import asyncio
+import json
+
+import pytest
+
+pytest.importorskip("langgraph")  # skipped until requirements-week2.txt is installed
+
+from app.agent.approval import ApprovalGate
+from app.agent.graph import GraphAgent
+from app.config import Settings
+from app.llm.fake import FakeLLM
+from app.observability import Tracer
+from tests.fakes import (
+    BUG,
+    CLICK_1,
+    CLICK_2,
+    CLICK_3,
+    DONE,
+    DONE_WITH_EVIDENCE,
+    TYPE_1,
+    TYPE_2,
+    FakeBrowser,
+    MemoryRecorder,
+    make_obs,
+    plan_reply,
+    reply,
+)
+
+
+def build(tmp_path, replies, browser=None, gate=None, checkpointer=None, **overrides):
+    settings = Settings(_env_file=None, data_dir=tmp_path, use_vision=False, allow_private_urls=True, **overrides)
+    recorder = MemoryRecorder()
+    statuses: list[str] = []
+
+    async def on_status(status: str) -> None:
+        statuses.append(status)
+
+    agent = GraphAgent(
+        llm=FakeLLM(replies),
+        cache=None,
+        settings=settings,
+        recorder=recorder,
+        run_id="run1",
+        gate=gate or ApprovalGate(),
+        on_status=on_status,
+        tracer=Tracer(),
+        checkpointer=checkpointer,
+    )
+    return agent, browser or FakeBrowser(), recorder, statuses
+
+
+async def run(agent, browser, credentials=None, max_steps=10):
+    return await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Sign up and check out",
+        credentials=credentials or {},
+        max_steps=max_steps,
+    )
+
+
+async def test_goal_achieved(tmp_path):
+    agent, browser, _rec, _ = build(tmp_path, [CLICK_1, DONE])
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.steps == 2
+    assert browser.performed == [("click", 1, None)]
+
+
+async def test_agent_heals_after_a_failed_action(tmp_path):
+    agent, browser, rec, _ = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.heals == 1
+    assert rec.steps[0].status == "failed" and rec.steps[1].healed is True
+    assert "LAST ACTION FAILED: element not found" in agent._llm.prompts[1]
+
+
+async def test_gives_up_after_heal_budget(tmp_path):
+    agent, browser, rec, _ = build(tmp_path, [CLICK_1] * 5, FakeBrowser(fail_times=99), max_heal_attempts=2)
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and "could not recover" in outcome.summary
+    assert len(rec.steps) == 3
+
+
+async def test_bug_report_is_returned(tmp_path):
+    agent, browser, _, _ = build(tmp_path, [CLICK_1, BUG])
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and outcome.bug.title == "Cart broken"
+
+
+async def test_repeating_action_is_stopped(tmp_path):
+    agent, browser, _, _ = build(tmp_path, [CLICK_1] * 5)
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and "repeating" in outcome.summary
+
+
+async def test_step_limit(tmp_path):
+    agent, browser, _, _ = build(tmp_path, [CLICK_1, CLICK_2, CLICK_1])
+    outcome = await run(agent, browser, max_steps=2)
+    assert outcome.status == "failed" and "Step limit" in outcome.summary
+
+
+async def test_secrets_never_reach_storage_or_prompts(tmp_path):
+    type_pw = reply(action="type", element_ref=1, value="{{password}}")
+    agent, browser, rec, _ = build(tmp_path, [type_pw, DONE])
+    await run(agent, browser, credentials={"password": "s3cret"})
+    assert browser.performed[0][2] == "s3cret" and rec.steps[0].value_display == "{{password}}"
+    everything = json.dumps(rec.events) + "".join(s.model_dump_json() for s in rec.steps) + "".join(agent._llm.prompts)
+    assert "s3cret" not in everything
+
+
+async def test_state_can_be_checkpointed(tmp_path):
+    """Passing a real checkpointer proves the graph state is plain, savable data."""
+    from langgraph.checkpoint.memory import MemorySaver
+
+    agent, browser, _, _ = build(tmp_path, [CLICK_1, DONE], checkpointer=MemorySaver())
+    assert (await run(agent, browser)).status == "passed"
+
+
+async def wait_for_pending(gate, run_id="run1"):
+    for _ in range(100):
+        if gate.pending(run_id):
+            return gate.pending(run_id)
+        await asyncio.sleep(0.05)
+    raise AssertionError("agent never asked for approval")
+
+
+async def test_risky_click_waits_for_approval_and_continues_when_approved(tmp_path):
+    gate = ApprovalGate()
+    agent, browser, _rec, statuses = build(
+        tmp_path, [CLICK_1, DONE], FakeBrowser([make_obs("Place order")]), gate, require_approval=True
+    )
+    task = asyncio.create_task(run(agent, browser))
+    info = await wait_for_pending(gate)
+    assert info["element_label"] == "Place order" and browser.performed == []  # nothing clicked yet
+    gate.resolve("run1", True)
+    outcome = await task
+    assert outcome.status == "passed" and browser.performed == [("click", 1, None)]
+    assert statuses == ["needs_approval", "running"]
+
+
+async def test_rejected_action_stops_the_run_without_clicking(tmp_path):
+    gate = ApprovalGate()
+    agent, browser, _, _ = build(
+        tmp_path, [CLICK_1, DONE], FakeBrowser([make_obs("Place order")]), gate, require_approval=True
+    )
+    task = asyncio.create_task(run(agent, browser))
+    await wait_for_pending(gate)
+    gate.resolve("run1", False)
+    outcome = await task
+    assert outcome.status == "failed" and "rejected" in outcome.summary and browser.performed == []
+
+
+async def test_safe_clicks_do_not_need_approval(tmp_path):
+    agent, browser, _, statuses = build(
+        tmp_path, [CLICK_1, DONE], FakeBrowser([make_obs("Add to cart")]), require_approval=True
+    )
+    assert (await run(agent, browser)).status == "passed" and statuses == []
+
+
+FORM = ("Email", "Password", "Sign up")
+
+
+async def test_one_ai_request_can_carry_several_actions(tmp_path):
+    agent, browser, rec, _ = build(
+        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3), DONE], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+    )
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.steps == 4
+    assert [p[0] for p in browser.performed] == ["type", "type", "click"]
+    assert len(agent._llm.prompts) == 2
+    assert [s.index for s in rec.steps] == [1, 2, 3, 4]
+
+
+async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
+    browser = FakeBrowser([make_obs(*FORM)], fail_times=1)
+    agent, browser, rec, _ = build(
+        tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_3, DONE], browser, max_actions_per_call=4
+    )
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and browser.performed == [("click", 3, None)]
+    assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
+
+
+async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
+    agent, browser, _, _ = build(
+        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3)], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+    )
+    outcome = await run(agent, browser, max_steps=2)
+    assert len(browser.performed) == 2 and "Step limit" in outcome.summary
+
+
+async def test_verified_evidence_is_stored_on_the_done_step(tmp_path):
+    browser = FakeBrowser(page_texts=["Create your account", "Thanks! Order confirmed."])
+    agent, browser, rec, _ = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and rec.steps[-1].evidence == "Order confirmed"

@@ -1,0 +1,434 @@
+"""The agent loop as a LangGraph state machine (same behaviour as agent/loop.py).
+
+Nodes and the paths between them:
+    observe -> decide -> dispatch -> act -> dispatch ...   next action of the same plan
+                                         -> observe ...    plan finished
+    act failed:           act -> heal -> observe ...
+    risky click:          dispatch -> approve -> act       (a human must allow it first)
+    finished:             dispatch -> finish               (done or report_bug)
+
+`decide` asks the AI once and stores a plan (one or more actions). `dispatch` hands out the plan's
+actions one at a time.
+
+State holds only plain data (dicts, lists, strings) so a checkpointer can save it.
+Things that cannot be saved (the live browser, the screenshot bytes) live in the closure below.
+"""
+
+import time
+from collections.abc import Awaitable, Callable
+from typing import TypedDict
+from urllib.parse import urlparse
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agent.approval import ApprovalGate, is_risky
+from app.agent.evidence import safe_page_text, verified_evidence
+from app.agent.loop import Agent, Recorder
+from app.agent.parser import get_next_plan
+from app.agent.prompts import build_prompt
+from app.browser.base import ActionError, BrowserPort
+from app.cache import Cache
+from app.config import Settings
+from app.llm.base import LLMClient
+from app.models.agent import (
+    AgentAction,
+    BugInfo,
+    Observation,
+    Outcome,
+    PageElement,
+    StepRecord,
+)
+from app.observability import Tracer, current_metrics, metrics_fields
+from app.security import PlaceholderError, redact, substitute_placeholders
+
+
+class AgentState(TypedDict, total=False):
+    goal: str
+    step_index: int  # steps handed out so far (one step = one action)
+    max_steps: int
+    observation: dict
+    screenshot_url: str
+    plan: list[dict]  # the actions the AI returned for this page
+    plan_pos: int  # how many of them were handed out
+    action: dict  # the action being executed now
+    llm_ms: int
+    needs_approval: bool
+    history: list[dict]  # StepRecord dumps
+    heals: int
+    failures_in_row: int  # the heal budget counter
+    last_error: str | None
+    act_error: str | None
+    outcome: dict | None
+
+
+class GraphAgent(Agent):
+    def __init__(
+        self,
+        *,
+        llm: LLMClient,
+        cache: Cache | None,
+        settings: Settings,
+        recorder: Recorder,
+        run_id: str,
+        gate: ApprovalGate,
+        on_status: Callable[[str], Awaitable[None]],
+        tracer: Tracer,
+        checkpointer=None,
+    ) -> None:
+        super().__init__(llm=llm, cache=cache, settings=settings, recorder=recorder)
+        self._run_id = run_id
+        self._gate = gate
+        self._on_status = on_status
+        self._tracer = tracer
+        self._checkpointer = checkpointer
+        self._start_text = ""  # what the page showed before the agent did anything
+
+    async def run(
+        self,
+        *,
+        browser: BrowserPort,
+        start_url: str,
+        goal: str,
+        credentials: dict[str, str],
+        max_steps: int,
+    ) -> Outcome:
+        started = time.monotonic()
+        allowed = {(urlparse(start_url).hostname or "").lower()} | self._settings.allowed_domain_set
+        graph = self._build_graph(browser, credentials, max_steps, allowed, set(), started)
+        await browser.open(start_url)
+        self._start_text = await safe_page_text(browser)
+        final = await graph.ainvoke(
+            {
+                "goal": goal,
+                "step_index": 0,
+                "max_steps": max_steps,
+                "plan": [],
+                "plan_pos": 0,
+                "history": [],
+                "heals": 0,
+                "failures_in_row": 0,
+                "last_error": None,
+                "act_error": None,
+                "outcome": None,
+            },
+            config={
+                "configurable": {"thread_id": self._run_id or "run"},
+                "recursion_limit": max_steps * 6 + 10,  # a few nodes per step, plus slack
+            },
+        )
+        if not final.get("outcome"):
+            return Outcome(
+                status="error", summary="The agent graph ended without a result", **metrics_fields(self._settings)
+            )
+        return Outcome.model_validate(final["outcome"])
+
+    # --- helpers -------------------------------------------------------------------------
+    def _outcome(
+        self, status: str, summary: str, *, history: list[dict], heals: int, started: float, bug: BugInfo | None = None
+    ) -> dict:
+        return Outcome(
+            status=status,
+            summary=summary,
+            bug=bug,
+            steps=len(history),
+            heals=heals,
+            duration_seconds=round(time.monotonic() - started, 2),
+            **metrics_fields(self._settings),
+        ).model_dump()
+
+    @staticmethod
+    def _step(state: AgentState, action: AgentAction, element: PageElement | None, status: str, **extra) -> StepRecord:
+        obs = state["observation"]
+        return StepRecord(
+            index=state["step_index"],
+            action=action.action,
+            element_ref=action.element_ref,
+            element_label=element.text if element else "",
+            element_role=element.role if element else "",
+            value_display=action.value,
+            reasoning=action.reasoning,
+            status=status,
+            url=obs["url"],
+            screenshot_url=state["screenshot_url"],
+            issues=obs.get("recent_issues", []),
+            llm_ms=state.get("llm_ms", 0),
+            **extra,
+        )
+
+    @staticmethod
+    def _element(state: AgentState, action: AgentAction) -> PageElement | None:
+        if action.element_ref is None:
+            return None
+        return Observation.model_validate(state["observation"]).element(action.element_ref)
+
+    # --- the graph -----------------------------------------------------------------------
+    def _build_graph(
+        self,
+        browser: BrowserPort,
+        credentials: dict[str, str],
+        max_steps: int,
+        allowed: set[str],
+        checked: set[str],
+        started: float,
+    ):
+        settings = self._settings
+        rec = self._rec
+        batch = max(1, settings.max_actions_per_call)
+        box = {"png": b""}  # screenshot bytes: too big and not needed in saved state
+
+        async def observe(state: AgentState) -> dict:
+            if state["step_index"] >= max_steps:
+                return {
+                    "outcome": self._outcome(
+                        "failed",
+                        f"Step limit of {max_steps} reached without completing the goal",
+                        history=state["history"],
+                        heals=state["heals"],
+                        started=started,
+                    )
+                }
+            await self._check_page_url(browser.url, allowed, checked)
+            index = state["step_index"] + 1  # number of the first step planned from this page
+            with self._tracer.span("observe", metadata={"step": index}):
+                observation = await browser.observe(settings.max_elements)
+                box["png"] = await browser.screenshot()
+            shot_url = await rec.screenshot(index, box["png"])
+            await rec.event(
+                "observation",
+                {
+                    "index": index,
+                    "url": observation.url,
+                    "title": observation.title,
+                    "element_count": len(observation.elements),
+                    "screenshot_url": shot_url,
+                },
+            )
+            return {"observation": observation.model_dump(), "screenshot_url": shot_url}
+
+        async def decide(state: AgentState) -> dict:
+            observation = Observation.model_validate(state["observation"])
+            history = [StepRecord.model_validate(h) for h in state["history"]]
+            index = state["step_index"] + 1
+            prompt = build_prompt(
+                goal=state["goal"],
+                observation=observation,
+                history=history,
+                last_error=state.get("last_error"),
+                placeholders=sorted(credentials),
+                step_index=index,
+                max_steps=max_steps,
+                max_actions=batch,
+            )
+            metrics = current_metrics()
+            tokens_before = (metrics.input_tokens, metrics.output_tokens) if metrics else (0, 0)
+            began = time.monotonic()
+            with self._tracer.generation("decide", model=settings.active_model, input=prompt) as generation:
+                plan = await get_next_plan(
+                    prompt,
+                    observation,
+                    self._llm,
+                    image_png=box["png"] if settings.use_vision else None,
+                    cache=self._cache,
+                    cache_ttl=settings.llm_cache_ttl_seconds,
+                    cache_namespace=f"{settings.llm_provider}",
+                    llm_timeout=settings.llm_timeout_seconds,
+                    max_actions=batch,
+                )
+                actions = plan.actions[: max_steps - state["step_index"]]  # never plan past the limit
+                update: dict = {"output": {"actions": [a.model_dump(exclude_none=True) for a in actions]}}
+                if metrics:
+                    update["usage_details"] = {
+                        "input": metrics.input_tokens - tokens_before[0],
+                        "output": metrics.output_tokens - tokens_before[1],
+                    }
+                generation.update(**update)
+            return {
+                "plan": [a.model_dump() for a in actions],
+                "plan_pos": 0,
+                "llm_ms": int((time.monotonic() - began) * 1000),
+            }
+
+        async def dispatch(state: AgentState) -> dict:
+            """Hand out the next action of the plan and decide whether it needs a human's approval."""
+            position = state["plan_pos"]
+            action = AgentAction.model_validate(state["plan"][position])
+            element = self._element(state, action)
+            number = state["step_index"] + 1
+            await rec.event(
+                "action",
+                {
+                    "index": number,
+                    "action": action.action,
+                    "element_ref": action.element_ref,
+                    "element_label": element.text if element else "",
+                    "value": action.value,
+                    "reasoning": action.reasoning,
+                },
+            )
+            update: dict = {
+                "action": action.model_dump(),
+                "step_index": number,
+                "plan_pos": position + 1,
+                "needs_approval": False,
+            }
+            if position > 0:
+                update["llm_ms"] = 0  # the AI wait belongs to the first action of the plan
+            history = [StepRecord.model_validate(h) for h in state["history"]]
+            if action.action not in ("done", "report_bug") and self._is_repeating(history, action):
+                update["outcome"] = self._outcome(
+                    "failed",
+                    "Stopped: the agent kept repeating the same action",
+                    history=state["history"],
+                    heals=state["heals"],
+                    started=started,
+                )
+            elif (
+                settings.require_approval
+                and action.action == "click"
+                and element
+                and is_risky(element.text, settings.risky_word_list)
+            ):
+                update["needs_approval"] = True
+            return update
+
+        async def approve(state: AgentState) -> dict:
+            action = AgentAction.model_validate(state["action"])
+            element = self._element(state, action)
+            info = {
+                "index": state["step_index"],
+                "action": action.action,
+                "element_label": element.text if element else "",
+                "reasoning": action.reasoning,
+            }
+            await rec.event("approval_required", info)
+            await self._on_status("needs_approval")
+            approved = await self._gate.request(self._run_id, info, settings.approval_timeout_seconds)
+            await self._on_status("running")
+            await rec.event("approval_result", {"index": state["step_index"], "approved": approved})
+            if approved:
+                return {}
+            return {
+                "outcome": self._outcome(
+                    "failed",
+                    "Stopped: a reviewer rejected the action, or nobody answered in time",
+                    history=state["history"],
+                    heals=state["heals"],
+                    started=started,
+                )
+            }
+
+        async def act(state: AgentState) -> dict:
+            action = AgentAction.model_validate(state["action"])
+            element = self._element(state, action)
+            try:
+                value = substitute_placeholders(action.value, credentials) if action.value else None
+                with self._tracer.span("act", metadata={"step": state["step_index"], "action": action.action}):
+                    result = await browser.perform(action, element, value)
+            except (ActionError, PlaceholderError) as exc:
+                return {"act_error": redact(str(exc), credentials)}
+            healed = result.fallback_used or state["failures_in_row"] > 0
+            step = self._step(state, action, element, "ok", locator_used=result.locator_used, healed=healed)
+            await rec.step(step)
+            return {
+                "history": state["history"] + [step.model_dump()],
+                "heals": state["heals"] + (1 if healed else 0),
+                "failures_in_row": 0,
+                "last_error": None,
+                "act_error": None,
+            }
+
+        async def heal(state: AgentState) -> dict:
+            """The action failed. Record it and drop the rest of the plan; the next round sees the error."""
+            action = AgentAction.model_validate(state["action"])
+            element = self._element(state, action)
+            error = state["act_error"] or "unknown error"
+            failures = state["failures_in_row"] + 1
+            step = self._step(state, action, element, "failed", error=error)
+            await rec.step(step)
+            history = state["history"] + [step.model_dump()]
+            update: dict = {
+                "history": history,
+                "failures_in_row": failures,
+                "last_error": error,
+                "act_error": None,
+                "plan": [],
+                "plan_pos": 0,
+            }
+            if failures > settings.max_heal_attempts:
+                update["outcome"] = self._outcome(
+                    "failed",
+                    f"Agent could not recover after {failures} failed attempts: {error}",
+                    history=history,
+                    heals=state["heals"],
+                    started=started,
+                )
+            return update
+
+        async def finish(state: AgentState) -> dict:
+            action = AgentAction.model_validate(state["action"])
+            evidence = None
+            if action.action == "done":
+                evidence = verified_evidence(action.evidence, await safe_page_text(browser), self._start_text)
+            step = self._step(state, action, None, "ok", evidence=evidence)
+            await rec.step(step)
+            history = state["history"] + [step.model_dump()]
+            if action.action == "done":
+                outcome = self._outcome(
+                    "passed", action.summary or "Goal achieved", history=history, heals=state["heals"], started=started
+                )
+            else:
+                bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
+                outcome = self._outcome(
+                    "failed",
+                    f"Bug reported: {bug.title}",
+                    history=history,
+                    heals=state["heals"],
+                    started=started,
+                    bug=bug,
+                )
+            return {"history": history, "outcome": outcome}
+
+        def after_observe(state: AgentState) -> str:
+            return "end" if state.get("outcome") else "decide"
+
+        def after_dispatch(state: AgentState) -> str:
+            if state.get("outcome"):
+                return "end"
+            if state["action"]["action"] in ("done", "report_bug"):
+                return "finish"
+            return "approve" if state.get("needs_approval") else "act"
+
+        def after_approve(state: AgentState) -> str:
+            return "end" if state.get("outcome") else "act"
+
+        def after_act(state: AgentState) -> str:
+            if state.get("act_error"):
+                return "heal"
+            # more actions left in the plan -> hand out the next one without asking the AI again
+            return "dispatch" if state["plan_pos"] < len(state["plan"]) else "observe"
+
+        def after_heal(state: AgentState) -> str:
+            return "end" if state.get("outcome") else "observe"
+
+        graph = StateGraph(AgentState)
+        for name, node in [
+            ("observe", observe),
+            ("decide", decide),
+            ("dispatch", dispatch),
+            ("approve", approve),
+            ("act", act),
+            ("heal", heal),
+            ("finish", finish),
+        ]:
+            graph.add_node(name, node)
+        graph.add_edge(START, "observe")
+        graph.add_conditional_edges("observe", after_observe, {"end": END, "decide": "decide"})
+        graph.add_edge("decide", "dispatch")
+        graph.add_conditional_edges(
+            "dispatch", after_dispatch, {"end": END, "finish": "finish", "approve": "approve", "act": "act"}
+        )
+        graph.add_conditional_edges("approve", after_approve, {"end": END, "act": "act"})
+        graph.add_conditional_edges("act", after_act, {"heal": "heal", "dispatch": "dispatch", "observe": "observe"})
+        graph.add_conditional_edges("heal", after_heal, {"end": END, "observe": "observe"})
+        graph.add_edge("finish", END)
+        return graph.compile(checkpointer=self._checkpointer)

@@ -1,0 +1,82 @@
+"""Request and response shapes of the HTTP API."""
+
+import re
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
+
+from app.models.agent import BugInfo, StepRecord
+
+RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+_KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+
+
+class CreateRunRequest(BaseModel):
+    url: HttpUrl | None = None
+    goal: str | None = Field(default=None, min_length=10, max_length=500)
+    credentials: dict[str, str] | None = None  # used in memory only, never stored
+    max_steps: int | None = Field(default=None, ge=1, le=30)
+    scenario: str | None = Field(default=None, max_length=40)  # demo mode: a built-in scenario id
+
+    @model_validator(mode="after")
+    def need_a_target(self) -> "CreateRunRequest":
+        if self.scenario is None and (self.url is None or self.goal is None):
+            raise ValueError("Send a url and a goal, or a scenario")
+        return self
+
+    @field_validator("credentials")
+    @classmethod
+    def check_credential_keys(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value:
+            bad = [k for k in value if not _KEY.match(k)]
+            if bad:
+                raise ValueError(f"Invalid credential keys: {bad}. Use lowercase letters, digits, _")
+        return value
+
+
+class CreateRunResponse(BaseModel):
+    run_id: str
+    status: RunStatus
+
+
+class RunSummary(BaseModel):
+    id: str
+    url: str
+    goal: str
+    status: RunStatus
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class RunDetail(RunSummary):
+    summary: str | None = None
+    bug: BugInfo | None = None
+    metrics: dict[str, float | int | None] | None = None
+    steps: list[StepRecord] = Field(default_factory=list)
+
+
+class PendingApproval(BaseModel):
+    """A risky action the agent wants to perform and a human must allow."""
+
+    index: int
+    action: str
+    element_label: str
+    reasoning: str
+
+
+class ApprovalDecision(BaseModel):
+    approved: bool
+
+
+class ScenarioInfo(BaseModel):
+    id: str
+    title: str
+    description: str
+    goal: str
+
+
+class AppConfig(BaseModel):
+    demo_mode: bool
+    replay: bool  # True when the AI's answers are recordings, not live calls
+    scenarios: list[ScenarioInfo] = Field(default_factory=list)

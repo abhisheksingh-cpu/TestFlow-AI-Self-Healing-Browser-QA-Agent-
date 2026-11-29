@@ -1,0 +1,35 @@
+"""What the agent needs from a browser. Real (Playwright) and fake (tests) both fit this shape."""
+
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from typing import Protocol
+
+from app.models.agent import AgentAction, Observation, PageElement
+
+
+class ActionError(Exception):
+    """An action could not be performed (element missing, covered, timeout, ...)."""
+
+
+@dataclass
+class ActionResult:
+    locator_used: str | None
+    fallback_used: bool  # True = first locator failed, a later one worked (Tier 1 healing)
+
+
+class BrowserPort(Protocol):
+    @property
+    def url(self) -> str: ...
+    async def open(self, url: str) -> None: ...
+    async def observe(self, max_elements: int) -> Observation: ...
+    async def screenshot(self) -> bytes: ...
+    async def page_text(self, limit: int = 3000) -> str: ...
+    async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult: ...
+
+
+class BrowserRuntime(Protocol):
+    """Owns the browser process; hands out one isolated session per run."""
+
+    async def start(self) -> None: ...
+    async def close(self) -> None: ...
+    def new_session(self) -> AbstractAsyncContextManager[BrowserPort]: ...

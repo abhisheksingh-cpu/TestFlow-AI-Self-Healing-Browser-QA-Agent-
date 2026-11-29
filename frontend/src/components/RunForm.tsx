@@ -1,0 +1,127 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { createRun } from "@/lib/api";
+import ErrorBanner from "./ErrorBanner";
+
+const KEY_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
+const FIELD =
+  "w-full rounded-lg border border-gray-500 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
+const LABEL = "mb-1 mt-3 block text-sm font-semibold";
+
+interface Credential {
+  key: string;
+  value: string;
+}
+
+export default function RunForm({ onCreated }: { onCreated: (runId: string) => void }) {
+  const [url, setUrl] = useState("http://localhost:8080");
+  const [goal, setGoal] = useState(
+    "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
+  );
+  const [credentials, setCredentials] = useState<Credential[]>([{ key: "password", value: "Secret123" }]);
+  const [maxSteps, setMaxSteps] = useState(15);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const updateCredential = (index: number, patch: Partial<Credential>) =>
+    setCredentials((list) => list.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    try {
+      new URL(url);
+    } catch {
+      return setError("Enter a full website address, for example http://localhost:8080");
+    }
+    if (goal.trim().length < 10) return setError("Describe the goal in at least 10 characters.");
+    const filled = credentials.filter((c) => c.key.trim() || c.value);
+    if (filled.some((c) => !KEY_PATTERN.test(c.key.trim()))) {
+      return setError("Credential names use lowercase letters, digits and _ (for example password).");
+    }
+
+    setBusy(true);
+    try {
+      const response = await createRun({
+        url: url.trim(),
+        goal: goal.trim(),
+        credentials: filled.length ? Object.fromEntries(filled.map((c) => [c.key.trim(), c.value])) : undefined,
+        max_steps: maxSteps,
+      });
+      onCreated(response.run_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start the run");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-xl border border-gray-200 bg-white p-5">
+      <h2 className="text-base font-semibold">New test run</h2>
+
+      <label htmlFor="url" className={LABEL}>Website URL</label>
+      <input id="url" type="text" value={url} onChange={(e) => setUrl(e.target.value)} className={FIELD} />
+
+      <label htmlFor="goal" className={LABEL}>What should the agent do?</label>
+      <textarea id="goal" rows={4} value={goal} onChange={(e) => setGoal(e.target.value)} className={`${FIELD} resize-none`} />
+      <p className="mt-1 text-xs text-gray-600">Write {"{{name}}"} where a secret goes, and add it below.</p>
+
+      <p className={LABEL}>Test credentials (the AI never sees the values)</p>
+      <div className="space-y-2">
+        {credentials.map((credential, index) => (
+          <div key={index} className="flex gap-2">
+            <input
+              aria-label={`Credential ${index + 1} name`}
+              value={credential.key}
+              onChange={(e) => updateCredential(index, { key: e.target.value })}
+              placeholder="name"
+              className={`${FIELD} min-w-0 flex-1`}
+            />
+            <input
+              aria-label={`Credential ${index + 1} value`}
+              type="password"
+              value={credential.value}
+              onChange={(e) => updateCredential(index, { value: e.target.value })}
+              placeholder="value"
+              className={`${FIELD} min-w-0 flex-1`}
+            />
+            <button
+              type="button"
+              aria-label={`Remove credential ${index + 1}`}
+              onClick={() => setCredentials((list) => list.filter((_, i) => i !== index))}
+              className="rounded-lg border border-gray-400 px-2 text-sm hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            >
+              x
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => setCredentials((list) => [...list, { key: "", value: "" }])}
+        className="mt-2 text-sm font-semibold text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+      >
+        Add a credential
+      </button>
+
+      <label htmlFor="max-steps" className={LABEL}>Maximum steps</label>
+      <input
+        id="max-steps" type="number" min={1} max={30} value={maxSteps}
+        onChange={(e) => setMaxSteps(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+        className={`${FIELD} w-24`}
+      />
+
+      {error && <div className="mt-3"><ErrorBanner message={error} /></div>}
+
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-4 w-full rounded-lg bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {busy ? "Starting..." : "Run test"}
+      </button>
+    </form>
+  );
+}
