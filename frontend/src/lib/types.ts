@@ -106,3 +106,11 @@ export interface SavedTest {
   goal: string;
   created_at: string;
 }
+
+
+export interface TestSuite {
+  id: string;
+  name: string;
+  test_ids: string[];
+  created_at: string;
+}
