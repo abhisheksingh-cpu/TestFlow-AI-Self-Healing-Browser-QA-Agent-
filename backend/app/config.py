@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     use_vision: bool = True
-    llm_timeout_seconds: int = 60  # covers retries after temporary errors
-    llm_call_timeout_seconds: int = 40  # one model call; a model that hangs counts as failed so a backup can take over
+    llm_timeout_seconds: int = 120  # total budget for primary retries plus fallback
+    llm_call_timeout_seconds: int = 25  # maximum time for one provider attempt
     llm_cache_ttl_seconds: int = 3600
 
     # Browser

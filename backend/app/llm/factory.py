@@ -10,8 +10,12 @@ from app.llm.timeout import TimeoutLLM
 
 
 def _wrap(client: LLMClient, settings: Settings) -> LLMClient:
-    # Layers, outside in: retry temporary errors -> limit one call's time -> count calls -> provider.
-    return RetryingLLM(TimeoutLLM(MeteredLLM(client), settings.llm_call_timeout_seconds))
+    # Keep each provider's retry budget short enough that the fallback gets a real chance.
+    return RetryingLLM(
+        TimeoutLLM(MeteredLLM(client), settings.llm_call_timeout_seconds),
+        max_attempts=2,
+        base_delay=1.0,
+    )
 
 
 def _gemini(settings: Settings, model: str) -> LLMClient:
