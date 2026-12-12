@@ -68,7 +68,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-gray-200 bg-white p-5">
+    <form onSubmit={submit} className="panel-card p-5">
       <h2 className="text-base font-semibold">New test run</h2>
 
       <label htmlFor="url" className={LABEL}>Website URL</label>
