@@ -30,6 +30,7 @@ from app.security import (
     PlaceholderError,
     UrlNotAllowedError,
     host_allowed,
+    site_domain_for_start,
     redact,
     substitute_placeholders,
     validate_url,
@@ -111,7 +112,7 @@ class Agent:
         step_no = 0  # steps recorded so far
         batch = max(1, self._settings.max_actions_per_call)
         start_host = (urlparse(start_url).hostname or "").lower()
-        allowed = {start_host} | self._settings.allowed_domain_set
+        allowed = {site_domain_for_start(start_host)} | self._settings.allowed_domain_set
         checked: set[str] = set()
 
         def outcome(status: str, summary: str, bug: BugInfo | None = None) -> Outcome:
