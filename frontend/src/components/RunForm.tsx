@@ -6,8 +6,7 @@ import { createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
-const FIELD =
-  "w-full rounded-lg border border-gray-500 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
+const FIELD = "field-control";
 const LABEL = "mb-1 mt-3 block text-sm font-semibold";
 
 interface Credential {
