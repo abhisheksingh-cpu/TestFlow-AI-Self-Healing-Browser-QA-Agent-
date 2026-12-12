@@ -369,12 +369,20 @@ class GraphAgent(Agent):
             evidence = None
             if action.action == "done":
                 evidence = verified_evidence(action.evidence, await safe_page_text(browser), self._start_text)
-            step = self._step(state, action, None, "ok", evidence=evidence)
+            verified = action.action != "done" or evidence is not None
+            error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
+            step = self._step(
+                state, action, None, "ok" if verified else "failed", evidence=evidence, error=error
+            )
             await rec.step(step)
             history = state["history"] + [step.model_dump()]
             if action.action == "done":
                 outcome = self._outcome(
-                    "passed", action.summary or "Goal achieved", history=history, heals=state["heals"], started=started
+                    "passed" if verified else "failed",
+                    (action.summary or "Goal achieved") if verified else error,
+                    history=history,
+                    heals=state["heals"],
+                    started=started,
                 )
             else:
                 bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
