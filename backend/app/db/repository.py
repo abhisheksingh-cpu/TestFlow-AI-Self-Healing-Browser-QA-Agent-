@@ -6,9 +6,9 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.tables import EventRow, RunRow, StepRow, utcnow
+from app.db.tables import EventRow, RunRow, SavedTestRow, StepRow, utcnow
 from app.models.agent import Outcome, StepRecord
-from app.models.api import RunDetail, RunSummary
+from app.models.api import RunDetail, RunSummary, SavedTest
 from app.stats import summarize_runs
 
 
@@ -28,6 +28,28 @@ class RunRepository:
             session.add(RunRow(id=run_id, url=url, goal=goal, status="queued"))
             await session.commit()
         return run_id
+
+    async def create_saved_test(self, name: str, url: str, goal: str) -> SavedTest:
+        saved = SavedTestRow(id=uuid.uuid4().hex, name=name, url=url, goal=goal)
+        async with self._sessions() as session:
+            session.add(saved)
+            await session.commit()
+            await session.refresh(saved)
+            return SavedTest(id=saved.id, name=saved.name, url=saved.url, goal=saved.goal, created_at=saved.created_at)
+
+    async def list_saved_tests(self) -> list[SavedTest]:
+        async with self._sessions() as session:
+            result = await session.execute(select(SavedTestRow).order_by(SavedTestRow.created_at.desc()))
+            return [SavedTest(id=row.id, name=row.name, url=row.url, goal=row.goal, created_at=row.created_at) for row in result.scalars()]
+
+    async def delete_saved_test(self, test_id: str) -> bool:
+        async with self._sessions() as session:
+            row = await session.get(SavedTestRow, test_id)
+            if row is None:
+                return False
+            await session.delete(row)
+            await session.commit()
+            return True
 
     async def set_status(self, run_id: str, status: str) -> None:
         async with self._sessions() as session:

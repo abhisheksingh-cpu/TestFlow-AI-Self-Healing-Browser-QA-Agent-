@@ -82,6 +82,29 @@ def test_sse_replays_only_missed_events(tmp_path):
         assert body == ""
 
 
+def test_saved_tests_can_be_created_listed_and_deleted(tmp_path):
+    with api(tmp_path, []) as client:
+        created = client.post("/api/saved-tests", json={
+            "name": "Wikipedia title check",
+            "url": "https://en.wikipedia.org/wiki/Machine_learning",
+            "goal": "Open the article and verify its page title",
+        })
+        assert created.status_code == 201
+        saved = created.json()
+        assert saved["name"] == "Wikipedia title check"
+        assert saved["url"] == "https://en.wikipedia.org/wiki/Machine_learning"
+        assert "credentials" not in saved
+        assert [item["id"] for item in client.get("/api/saved-tests").json()] == [saved["id"]]
+        assert client.delete(f"/api/saved-tests/{saved['id']}").status_code == 204
+        assert client.get("/api/saved-tests").json() == []
+
+
+def test_saved_test_rejects_invalid_payload(tmp_path):
+    with api(tmp_path, []) as client:
+        response = client.post("/api/saved-tests", json={"name": "", "url": "not-a-url", "goal": "short"})
+        assert response.status_code == 422
+
+
 def test_private_url_is_rejected_when_not_allowed(tmp_path):
     with api(tmp_path, [], allow_private_urls=False) as client:
         response = client.post(
@@ -121,6 +144,8 @@ def test_live_api_protects_all_routes_without_key(tmp_path):
     protected_routes = [
         ("GET", "/api/runs"),
         ("GET", "/api/stats"),
+        ("GET", "/api/saved-tests"),
+        ("POST", "/api/saved-tests"),
         ("GET", f"/api/runs/{run_id}"),
         ("POST", f"/api/runs/{run_id}/cancel"),
         ("GET", f"/api/runs/{run_id}/approval"),

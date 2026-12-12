@@ -97,3 +97,12 @@ export const EVENT_NAMES = [
   "approval_result",
   "run_finished",
 ] as const;
+
+
+export interface SavedTest {
+  id: string;
+  name: string;
+  url: string;
+  goal: string;
+  created_at: string;
+}

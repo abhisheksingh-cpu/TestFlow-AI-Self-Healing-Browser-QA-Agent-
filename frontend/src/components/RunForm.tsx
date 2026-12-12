@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import type { SavedTest } from "@/lib/types";
 import { createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 
@@ -14,7 +15,7 @@ interface Credential {
   value: string;
 }
 
-export default function RunForm({ onCreated }: { onCreated: (runId: string) => void }) {
+export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId: string) => void; selectedTest?: SavedTest | null }) {
   const [url, setUrl] = useState("http://localhost:8080");
   const [goal, setGoal] = useState(
     "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
@@ -23,6 +24,15 @@ export default function RunForm({ onCreated }: { onCreated: (runId: string) => v
   const [maxSteps, setMaxSteps] = useState(15);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedTest) return;
+    setUrl(selectedTest.url);
+    setGoal(selectedTest.goal);
+    setMaxSteps(15);
+    setCredentials([{ key: "password", value: "" }]);
+  }, [selectedTest]);
+
 
   const updateCredential = (index: number, patch: Partial<Credential>) =>
     setCredentials((list) => list.map((c, i) => (i === index ? { ...c, ...patch } : c)));
