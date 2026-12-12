@@ -6,7 +6,9 @@ on:
       - "backend/**"
       - ".github/workflows/backend-tests.yml"
   push:
-    branches: ["main"]
+    branches:
+      - "main"
+      - "fix/gemini-fallback-time-budget"
     paths:
       - "backend/**"
       - ".github/workflows/backend-tests.yml"
