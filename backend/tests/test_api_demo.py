@@ -33,3 +33,9 @@ def test_demo_mode_refuses_free_form_runs(tmp_path):
 def test_scenarios_are_not_available_on_a_normal_install(tmp_path):
     with api(tmp_path, []) as client:
         assert client.post("/api/runs", json={"scenario": "checkout"}).status_code == 422
+
+
+def test_demo_api_is_public_without_key(tmp_path):
+    with api(tmp_path, [], headers={}, **DEMO) as client:
+        assert client.get("/api/config").status_code == 200
+        assert client.get("/api/runs").status_code == 200

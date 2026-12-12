@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import secrets
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from app.api.auth import require_api_key
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 
 from app.agent.approval import ApprovalGate
@@ -27,7 +29,10 @@ from app.models.api import (
 from app.runner import RunManager
 from app.security import UrlNotAllowedError
 
-router = APIRouter(prefix="/api")
+router = APIRouter(
+    prefix="/api",
+    dependencies=[Depends(require_api_key)],
+)
 
 # run ids are uuid4 hex; validating the shape also blocks path traversal in file routes
 RunId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
@@ -38,14 +43,15 @@ ACTIVE = ("queued", "running", "needs_approval")
 
 @router.get("/config", response_model=AppConfig)
 async def app_config(request: Request) -> AppConfig:
-    """Tells the dashboard whether this is the public demo (scenario picker) or a normal install."""
+    """Tells the dashboard whether this is the public demo or a normal install."""
     settings = request.app.state.settings
     return AppConfig(
         demo_mode=settings.demo_mode,
         replay=bool(settings.llm_cassette_path) and settings.llm_cassette_mode == "replay",
-        scenarios=[ScenarioInfo(id=s.id, title=s.title, description=s.description, goal=s.goal) for s in SCENARIOS]
-        if settings.demo_mode
-        else [],
+        scenarios=[
+            ScenarioInfo(id=s.id, title=s.title, description=s.description, goal=s.goal)
+            for s in SCENARIOS
+        ] if settings.demo_mode else [],
     )
 
 
@@ -54,6 +60,22 @@ async def create_run(
     body: CreateRunRequest, request: Request, manager: RunManager = Depends(get_manager)
 ) -> CreateRunResponse:
     settings = request.app.state.settings
+
+    if not settings.demo_mode:
+        if not settings.api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Live API authentication is not configured",
+            )
+
+        supplied_key = request.headers.get("X-API-Key", "")
+        if not secrets.compare_digest(supplied_key, settings.api_key):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or missing API key",
+            )
+
+
     if settings.demo_mode:
         try:
             body = resolve(body, settings.demo_base_url)

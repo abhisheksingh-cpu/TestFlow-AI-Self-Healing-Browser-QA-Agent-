@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     allowed_domains: str = ""  # comma separated, extra domains the agent may visit
     cors_origins: str = "http://localhost:3000"
     rate_limit_per_minute: int = 10
+    api_key: str = ""
 
     @property
     def allowed_domain_set(self) -> set[str]:

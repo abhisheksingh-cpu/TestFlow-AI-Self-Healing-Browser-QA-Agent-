@@ -1,21 +1,35 @@
+
 /** Every call to the TestFlow API lives here, so components never build URLs or parse errors. */
 import type { AppConfig, CreateRunBody, RunSummary } from "./types";
 
-/** Where the API lives. "same-origin" (or empty) means the same site that serves this dashboard.
- *
- * "same-origin" exists because on Windows setting an environment variable to an empty string
- * DELETES it, so an empty value cannot be used to ask for a same-origin build there.
- */
 export function resolveApiUrl(raw: string | undefined): string {
-  if (raw === undefined) return "http://localhost:8000"; // local development default
+  if (raw === undefined) return "http://localhost:8000";
   if (raw === "" || raw === "same-origin") return "";
   return raw.replace(/\/$/, "");
 }
 
 export const API_URL = resolveApiUrl(process.env.NEXT_PUBLIC_API_URL);
 
+/** Runtime credentials stay in this browser tab's session. */
+export function getApiKey(): string {
+  if (typeof window === "undefined") return "";
+  return sessionStorage.getItem("testflow_api_key") ?? "";
+}
+
+export function setApiKey(key: string): void {
+  if (typeof window !== "undefined") {
+    sessionStorage.setItem("testflow_api_key", key);
+  }
+}
+
+export function clearApiKey(): void {
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem("testflow_api_key");
+  }
+}
+
 export class ApiError extends Error {
-  status: number; // 0 = the server could not be reached at all
+  status: number;
 
   constructor(message: string, status: number) {
     super(message);
@@ -30,29 +44,40 @@ async function readError(res: Response): Promise<string> {
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail)) {
       return detail
-        .map((d: { msg?: string; loc?: unknown[] }) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg ?? "invalid"}`)
+        .map((d: { msg?: string; loc?: unknown[] }) =>
+          `${(d.loc ?? []).slice(1).join(".")}: ${d.msg ?? "invalid"}`
+        )
         .join("; ");
     }
   } catch {
-    /* the body was not JSON, fall through */
+    /* the body was not JSON */
   }
   return `Request failed (${res.status})`;
 }
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  const key = getApiKey();
+
+  if (key && path !== "/api/config") {
+    headers.set("X-API-Key", key);
+  }
+
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, init);
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers,
+    });
   } catch {
-    // The browser gives the same error for "server is down" and "request blocked by CORS", so name both.
     const page = typeof window !== "undefined" ? window.location.origin : "this page";
     const where = API_URL || "this site";
     throw new ApiError(
-      `Cannot reach the TestFlow API at ${where}. Check that the server is running (open ${API_URL}/health) ` +
-        `and that the backend's CORS_ORIGINS includes ${page}.`,
+      `Cannot reach the TestFlow API at ${where}. Check that the server is running (open ${API_URL}/health) and that the backend's CORS_ORIGINS includes ${page}.`,
       0,
     );
   }
+
   if (!res.ok) throw new ApiError(await readError(res), res.status);
   return res;
 }
@@ -72,7 +97,6 @@ export const createRun = (body: CreateRunBody) =>
 
 export const fetchConfig = () => requestJson<AppConfig>("/api/config");
 
-/** Demo mode: the visitor picks a built-in scenario; the server decides the URL, goal and limits. */
 export const createScenarioRun = (scenario: string) =>
   requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost({ scenario }));
 
@@ -84,11 +108,14 @@ export const cancelRun = (runId: string) =>
 export const decideApproval = (runId: string, approved: boolean) =>
   requestJson<{ approved: boolean }>(`/api/runs/${runId}/approval`, jsonPost({ approved }));
 
-/** The next two exist only on a Week 2 backend; a 404 means "not available yet". */
-export const fetchScript = async (runId: string) => (await send(`/api/runs/${runId}/script`)).text();
-export const fetchReport = async (runId: string) => (await send(`/api/runs/${runId}/report`)).text();
+export const fetchScript = async (runId: string) =>
+  (await send(`/api/runs/${runId}/script`)).text();
 
-/** Screenshot URLs from the API are relative ("/api/runs/..."); make them absolute. */
-export const screenshotSrc = (url: string) => (url.startsWith("http") ? url : `${API_URL}${url}`);
+export const fetchReport = async (runId: string) =>
+  (await send(`/api/runs/${runId}/report`)).text();
 
-export const eventsUrl = (runId: string) => `${API_URL}/api/runs/${runId}/events`;
+export const screenshotSrc = (url: string) =>
+  url.startsWith("http") ? url : `${API_URL}${url}`;
+
+export const eventsUrl = (runId: string) =>
+  `${API_URL}/api/runs/${runId}/events`;

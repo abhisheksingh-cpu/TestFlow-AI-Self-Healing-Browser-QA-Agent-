@@ -1,3 +1,4 @@
+
 import time
 from contextlib import contextmanager
 
@@ -12,17 +13,24 @@ GOAL = {"url": "http://demo.test/", "goal": "Sign up and add a product to the ca
 
 
 @contextmanager
-def api(tmp_path, replies, **overrides):
+def api(tmp_path, replies, headers=None, **overrides):
     options = {
         "data_dir": tmp_path,
         "use_vision": False,
         "allow_private_urls": True,
         "database_url": f"sqlite+aiosqlite:///{tmp_path / 'api.db'}",
+        "api_key": "test-api-key",
     }
     options.update(overrides)
     settings = Settings(_env_file=None, **options)
-    app = create_app(settings=settings, llm=FakeLLM(replies), runtime=FakeRuntime(FakeBrowser()))
-    with TestClient(app) as client:  # the with-block runs startup and shutdown
+    app = create_app(
+        settings=settings,
+        llm=FakeLLM(replies),
+        runtime=FakeRuntime(FakeBrowser()),
+    )
+    with TestClient(
+        app, headers=headers if headers is not None else {"X-API-Key": "test-api-key"}
+    ) as client:
         yield client
 
 
@@ -63,14 +71,23 @@ def test_sse_replays_only_missed_events(tmp_path):
     with api(tmp_path, [CLICK_1, DONE]) as client:
         run_id = client.post("/api/runs", json=GOAL).json()["run_id"]
         wait_until_finished(client, run_id)
-        with client.stream("GET", f"/api/runs/{run_id}/events", headers={"Last-Event-ID": "1000000"}) as stream:
+
+        with client.stream(
+            "GET",
+            f"/api/runs/{run_id}/events",
+            headers={"Last-Event-ID": "1000000"},
+        ) as stream:
             body = "".join(stream.iter_text())
-        assert body == ""  # nothing newer than that id
+
+        assert body == ""
 
 
 def test_private_url_is_rejected_when_not_allowed(tmp_path):
     with api(tmp_path, [], allow_private_urls=False) as client:
-        response = client.post("/api/runs", json={**GOAL, "url": "http://127.0.0.1:8000"})
+        response = client.post(
+            "/api/runs",
+            json={**GOAL, "url": "http://127.0.0.1:8000"},
+        )
         assert response.status_code == 422
 
 
@@ -84,3 +101,56 @@ def test_unknown_run_returns_404(tmp_path):
     with api(tmp_path, []) as client:
         assert client.get("/api/runs/" + "a" * 32).status_code == 404
         assert client.get("/api/runs/not-a-valid-id").status_code == 422
+
+def test_live_run_rejects_missing_api_key(tmp_path):
+    with api(tmp_path, [], headers={}) as client:
+        response = client.post("/api/runs", json=GOAL)
+
+    assert response.status_code == 401
+
+def test_live_run_rejects_invalid_api_key(tmp_path):
+    with api(tmp_path, [], headers={"X-API-Key": "wrong-key"}) as client:
+        response = client.post("/api/runs", json=GOAL)
+
+    assert response.status_code == 401
+
+
+def test_live_api_protects_all_routes_without_key(tmp_path):
+    run_id = "a" * 32
+
+    protected_routes = [
+        ("GET", "/api/runs"),
+        ("GET", "/api/stats"),
+        ("GET", f"/api/runs/{run_id}"),
+        ("POST", f"/api/runs/{run_id}/cancel"),
+        ("GET", f"/api/runs/{run_id}/approval"),
+        ("POST", f"/api/runs/{run_id}/approval"),
+        ("GET", f"/api/runs/{run_id}/script"),
+        ("GET", f"/api/runs/{run_id}/report"),
+        ("GET", f"/api/runs/{run_id}/steps/0/screenshot"),
+        ("GET", f"/api/runs/{run_id}/events"),
+    ]
+
+    with api(tmp_path, [], headers={}) as client:
+        for method, path in protected_routes:
+            response = client.request(
+                method,
+                path,
+                json={"approved": True} if method == "POST" else None,
+            )
+            assert response.status_code == 401, (
+                f"{method} {path}: expected 401, got {response.status_code}"
+            )
+
+
+def test_health_and_config_are_public_without_key(tmp_path):
+    with api(tmp_path, [], headers={}) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/api/config").status_code == 200
+
+
+def test_live_api_returns_503_when_key_is_not_configured(tmp_path):
+    with api(tmp_path, [], headers={}, api_key="") as client:
+        response = client.get("/api/runs")
+
+    assert response.status_code == 503
