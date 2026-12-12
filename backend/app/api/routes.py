@@ -22,6 +22,7 @@ from app.models.api import (
     AppConfig,
     ApprovalDecision,
     CreateRunRequest,
+    CreateSuiteRequest,
     CreateRunResponse,
     PendingApproval,
     RunDetail,
@@ -29,6 +30,7 @@ from app.models.api import (
     SaveTestRequest,
     SavedTest,
     ScenarioInfo,
+    TestSuite,
 )
 from app.runner import RunManager
 from app.security import UrlNotAllowedError
@@ -114,6 +116,26 @@ async def list_saved_tests(repo: RunRepository = Depends(get_repo)) -> list[Save
 async def delete_saved_test(test_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], repo: RunRepository = Depends(get_repo)) -> None:
     if not await repo.delete_saved_test(test_id):
         raise HTTPException(status_code=404, detail="Saved test not found")
+
+
+@router.post("/suites", response_model=TestSuite, status_code=201)
+async def create_suite(body: CreateSuiteRequest, repo: RunRepository = Depends(get_repo)) -> TestSuite:
+    """Create a named collection of saved tests. Test definitions remain independently reusable."""
+    existing = await repo.get_saved_tests_by_ids(body.test_ids)
+    if len(existing) != len(body.test_ids):
+        raise HTTPException(status_code=422, detail="One or more saved tests no longer exist")
+    return await repo.create_suite(body.name.strip(), body.test_ids)
+
+
+@router.get("/suites", response_model=list[TestSuite])
+async def list_suites(repo: RunRepository = Depends(get_repo)) -> list[TestSuite]:
+    return await repo.list_suites()
+
+
+@router.delete("/suites/{suite_id}", status_code=204)
+async def delete_suite(suite_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], repo: RunRepository = Depends(get_repo)) -> None:
+    if not await repo.delete_suite(suite_id):
+        raise HTTPException(status_code=404, detail="Test suite not found")
 
 
 @router.get("/stats")

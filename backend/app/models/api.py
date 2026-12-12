@@ -95,3 +95,24 @@ class SavedTest(BaseModel):
     url: str
     goal: str
     created_at: datetime
+
+
+class CreateSuiteRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    test_ids: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("test_ids")
+    @classmethod
+    def unique_test_ids(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("A test can only appear once in a suite")
+        if any(not re.fullmatch(r"[a-f0-9]{32}", item) for item in value):
+            raise ValueError("Invalid saved test id")
+        return value
+
+
+class TestSuite(BaseModel):
+    id: str
+    name: str
+    test_ids: list[str]
+    created_at: datetime

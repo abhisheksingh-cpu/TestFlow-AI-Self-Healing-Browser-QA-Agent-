@@ -6,9 +6,9 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.tables import EventRow, RunRow, SavedTestRow, StepRow, utcnow
+from app.db.tables import EventRow, RunRow, SavedTestRow, StepRow, TestSuiteRow, utcnow
 from app.models.agent import Outcome, StepRecord
-from app.models.api import RunDetail, RunSummary, SavedTest
+from app.models.api import RunDetail, RunSummary, SavedTest, TestSuite
 from app.stats import summarize_runs
 
 
@@ -50,6 +50,36 @@ class RunRepository:
             await session.delete(row)
             await session.commit()
             return True
+
+    async def create_suite(self, name: str, test_ids: list[str]) -> TestSuite:
+        row = TestSuiteRow(id=uuid.uuid4().hex, name=name, test_ids=test_ids)
+        async with self._sessions() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+            return TestSuite(id=row.id, name=row.name, test_ids=row.test_ids, created_at=row.created_at)
+
+    async def list_suites(self) -> list[TestSuite]:
+        async with self._sessions() as session:
+            result = await session.execute(select(TestSuiteRow).order_by(TestSuiteRow.created_at.desc()))
+            return [TestSuite(id=r.id, name=r.name, test_ids=r.test_ids or [], created_at=r.created_at) for r in result.scalars()]
+
+    async def delete_suite(self, suite_id: str) -> bool:
+        async with self._sessions() as session:
+            row = await session.get(TestSuiteRow, suite_id)
+            if row is None:
+                return False
+            await session.delete(row)
+            await session.commit()
+            return True
+
+    async def get_saved_tests_by_ids(self, test_ids: list[str]) -> list[SavedTest]:
+        if not test_ids:
+            return []
+        async with self._sessions() as session:
+            result = await session.execute(select(SavedTestRow).where(SavedTestRow.id.in_(test_ids)))
+            by_id = {r.id: r for r in result.scalars()}
+            return [SavedTest(id=by_id[i].id, name=by_id[i].name, url=by_id[i].url, goal=by_id[i].goal, created_at=by_id[i].created_at) for i in test_ids if i in by_id]
 
     async def set_status(self, run_id: str, status: str) -> None:
         async with self._sessions() as session:
