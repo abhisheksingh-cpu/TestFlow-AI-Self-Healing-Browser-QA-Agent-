@@ -115,6 +115,7 @@ class RunRepository:
                 created_at=row.created_at,
                 finished_at=row.finished_at,
                 summary=row.summary,
+                duration_seconds=(row.metrics or {}).get("duration_seconds"),
                 bug=row.bug,
                 metrics=row.metrics,
                 steps=steps,
@@ -131,6 +132,8 @@ class RunRepository:
                     status=r.status,
                     created_at=r.created_at,
                     finished_at=r.finished_at,
+                    summary=r.summary,
+                    duration_seconds=(r.metrics or {}).get("duration_seconds"),
                 )
                 for r in result.scalars()
             ]
