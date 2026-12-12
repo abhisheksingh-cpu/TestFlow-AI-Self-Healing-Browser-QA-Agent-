@@ -166,6 +166,8 @@ export default function Home() {
               <RunForm onCreated={handleCreated} selectedTest={savedTest} />
             )}
 
+            <SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} />
+
             <RecentRuns
               runs={runs}
               loading={loading}
