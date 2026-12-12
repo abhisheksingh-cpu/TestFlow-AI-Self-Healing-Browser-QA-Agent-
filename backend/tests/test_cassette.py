@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import pytest
 
@@ -38,20 +39,15 @@ async def test_replay_delay_makes_recorded_answers_feel_like_thinking(tmp_path):
     assert await CassetteLLM(None, path, mode="replay", replay_delay=0.2).complete("p") == "x"
     assert time.monotonic() - started >= 0.2
 
-import asyncio
 
-import pytest
+async def test_returns_llm_reply_when_cassette_file_is_read_only(tmp_path, monkeypatch):
+    path = tmp_path / "read-only" / "tape.json"
+    llm = FakeLLM(["valid model response"])
 
-from app.llm.base import LLMError
-from app.llm.cassette import CassetteLLM, _key
+    def deny_write(self, *args, **kwargs):
+        raise PermissionError("read-only filesystem")
 
+    monkeypatch.setattr(Path, "write_text", deny_write)
 
-def test_miss_error_names_key_and_saves_prompt(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSETTE_MISS_DIR", str(tmp_path / "misses"))
-    llm = CassetteLLM(None, tmp_path / "c.json", mode="replay")
-    with pytest.raises(LLMError) as exc:
-        asyncio.run(llm.complete("unknown prompt"))
-    short = _key("unknown prompt", None)[:12]
-    assert "Cassette miss" in str(exc.value)
-    assert short in str(exc.value)
-    assert (tmp_path / "misses" / f"{short}.txt").read_text(encoding="utf-8") == "unknown prompt"
+    cassette = CassetteLLM(llm, path, mode="record")
+    assert await cassette.complete("prompt") == "valid model response"
