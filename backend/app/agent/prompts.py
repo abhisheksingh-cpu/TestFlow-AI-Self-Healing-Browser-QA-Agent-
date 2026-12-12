@@ -13,6 +13,8 @@ Rules:
 - Use "report_bug" when the SITE misbehaves: an error message, a broken page, an expected
   element that never appears, a result that contradicts the goal. Do NOT report a bug just
   because you could not find something yet; try a few sensible actions first.
+- If the GOAL names a destination URL that differs from the current URL, navigate to that URL before continuing.
+- For site search, fill the search field and submit with Enter. Do not click autocomplete suggestions unless the visible suggestion exactly matches the requested result.
 - If the last action failed, do not repeat it blindly. Look for a different element, or for
   something blocking the page (a popup, cookie banner, overlay) and deal with it first.
 - For secrets use placeholders exactly as listed (for example {{password}}). Never invent values.
