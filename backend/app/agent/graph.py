@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import safe_page_text, verified_evidence
+from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import get_next_plan
 from app.agent.prompts import build_prompt
@@ -82,6 +82,7 @@ class GraphAgent(Agent):
         self._tracer = tracer
         self._checkpointer = checkpointer
         self._start_text = ""  # what the page showed before the agent did anything
+        self._start_title = ""
 
     async def run(
         self,
@@ -98,6 +99,7 @@ class GraphAgent(Agent):
         graph = self._build_graph(browser, credentials, max_steps, allowed, set(), started)
         await browser.open(start_url)
         self._start_text = await safe_page_text(browser)
+        self._start_title = await safe_page_title(browser)
         final = await graph.ainvoke(
             {
                 "goal": goal,
@@ -369,7 +371,13 @@ class GraphAgent(Agent):
             action = AgentAction.model_validate(state["action"])
             evidence = None
             if action.action == "done":
-                evidence = verified_evidence(action.evidence, await safe_page_text(browser), self._start_text)
+                evidence = verified_evidence(
+                    action.evidence,
+                    await safe_page_text(browser),
+                    self._start_text,
+                    page_title=await safe_page_title(browser),
+                    start_title=self._start_title,
+                )
             verified = action.action != "done" or evidence is not None
             error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
             step = self._step(
