@@ -73,6 +73,10 @@ class PlaywrightSession:
         """Visible text of the page. Used by the evaluation suite to check the final state."""
         return (await self._page.inner_text("body"))[:limit]
 
+    async def page_title(self) -> str:
+        """The current document title, used as an independent completion signal."""
+        return await self._page.title()
+
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         try:
             if action.action == "click" and element:

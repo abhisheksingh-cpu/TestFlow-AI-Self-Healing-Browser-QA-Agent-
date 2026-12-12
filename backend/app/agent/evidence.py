@@ -19,18 +19,34 @@ def _clean(text: str) -> str:
     return " ".join(text.split())
 
 
-def verified_evidence(evidence: str | None, page_text: str, start_text: str) -> str | None:
-    """Return the evidence exactly as the page spells it, or None if it cannot be trusted."""
+def verified_evidence(
+    evidence: str | None,
+    page_text: str,
+    start_text: str,
+    page_title: str = "",
+    start_title: str = "",
+) -> str | None:
+    """Verify evidence against final visible text or title, excluding content present at start."""
     if not evidence:
         return None
     wanted = _clean(evidence)
     if not MIN_LENGTH <= len(wanted) <= MAX_LENGTH:
         return None
     pattern = re.compile(re.escape(wanted), re.IGNORECASE)
-    if pattern.search(_clean(start_text)):
-        return None  # it was already there before the agent did anything
-    found = pattern.search(_clean(page_text))
+    if pattern.search(_clean(start_text)) or pattern.search(_clean(start_title)):
+        return None  # it was already present before the agent did anything
+    final_content = _clean(f"{page_title}\n{page_text}")
+    found = pattern.search(final_content)
     return found.group(0) if found else None  # the page's own spelling and capitals
+
+
+async def safe_page_title(browser: Any) -> str:
+    """The document title, or empty text when the browser cannot provide it."""
+    try:
+        return await browser.page_title()
+    except Exception:
+        log.debug("Could not read the page title", exc_info=True)
+        return ""
 
 
 async def safe_page_text(browser: Any) -> str:
