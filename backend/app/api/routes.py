@@ -24,6 +24,8 @@ from app.models.api import (
     PendingApproval,
     RunDetail,
     RunSummary,
+    SaveTestRequest,
+    SavedTest,
     ScenarioInfo,
 )
 from app.runner import RunManager
@@ -93,6 +95,23 @@ async def create_run(
 @router.get("/runs", response_model=list[RunSummary])
 async def list_runs(repo: RunRepository = Depends(get_repo)) -> list[RunSummary]:
     return await repo.list_runs()
+
+
+@router.post("/saved-tests", response_model=SavedTest, status_code=201)
+async def create_saved_test(body: SaveTestRequest, repo: RunRepository = Depends(get_repo)) -> SavedTest:
+    """Save a reusable test definition. Credential values are deliberately never accepted."""
+    return await repo.create_saved_test(body.name.strip(), str(body.url), body.goal.strip())
+
+
+@router.get("/saved-tests", response_model=list[SavedTest])
+async def list_saved_tests(repo: RunRepository = Depends(get_repo)) -> list[SavedTest]:
+    return await repo.list_saved_tests()
+
+
+@router.delete("/saved-tests/{test_id}", status_code=204)
+async def delete_saved_test(test_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], repo: RunRepository = Depends(get_repo)) -> None:
+    if not await repo.delete_saved_test(test_id):
+        raise HTTPException(status_code=404, detail="Saved test not found")
 
 
 @router.get("/stats")
