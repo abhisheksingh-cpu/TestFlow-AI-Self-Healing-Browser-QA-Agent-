@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, createSavedTest, fetchReport, fetchScript } from "@/lib/api";
+import { ApiError, createSavedTest, fetchEvidenceBundle, fetchReport, fetchScript } from "@/lib/api";
 import { formatCount, formatSeconds, isActive, slug } from "@/lib/format";
 import type { RunState } from "@/lib/runState";
 import ErrorBanner from "./ErrorBanner";
@@ -58,6 +58,24 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
       const blobUrl = URL.createObjectURL(new Blob([text], { type: "text/x-python" }));
       link.href = blobUrl;
       link.download = `test_${slug(state.goal)}.py`;
+      link.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      setExportMessage(exportError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadEvidence() {
+    setBusy(true);
+    setExportMessage(null);
+    try {
+      const blob = await fetchEvidenceBundle(runId as string);
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `testflow-evidence-${(runId as string).slice(0, 8)}.zip`;
       link.click();
       URL.revokeObjectURL(blobUrl);
     } catch (err) {
@@ -145,8 +163,11 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={downloadScript} className={`${button} bg-teal-700 text-white hover:bg-teal-800`}>
-          Download test
+        <button type="button" disabled={busy} onClick={downloadEvidence} className={`${button} bg-teal-700 text-white hover:bg-teal-800`}>
+          Download evidence (.zip)
+        </button>
+        <button type="button" disabled={busy} onClick={downloadScript} className={`${button} border border-gray-500 bg-white hover:bg-gray-100`}>
+          Download test script
         </button>
         <button type="button" disabled={busy} onClick={toggleReport} className={`${button} border border-gray-500 bg-white hover:bg-gray-100`}>
           {report !== null ? "Hide report" : "Show report"}

@@ -114,6 +114,9 @@ export const fetchScript = async (runId: string) =>
 export const fetchReport = async (runId: string) =>
   (await send(`/api/runs/${runId}/report`)).text();
 
+export const fetchEvidenceBundle = async (runId: string): Promise<Blob> =>
+  (await send(`/api/runs/${runId}/evidence`)).blob();
+
 export const fetchScreenshot = async (url: string): Promise<Blob> =>
   (await send(url)).blob();
 

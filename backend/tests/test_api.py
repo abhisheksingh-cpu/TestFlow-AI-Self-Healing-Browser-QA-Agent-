@@ -1,5 +1,8 @@
 
+import io
+import json
 import time
+import zipfile
 from contextlib import contextmanager
 
 from fastapi.testclient import TestClient
@@ -70,6 +73,24 @@ def test_full_run_is_stored_and_streamed(tmp_path):
         assert history[0]["status"] == "passed"
         assert history[0]["summary"] == run["summary"]
         assert history[0]["duration_seconds"] == run["duration_seconds"]
+
+
+def test_evidence_bundle_contains_report_run_data_and_screenshots(tmp_path):
+    with api(tmp_path, [CLICK_1, DONE]) as client:
+        run_id = client.post("/api/runs", json=GOAL).json()["run_id"]
+        run = wait_until_finished(client, run_id)
+        response = client.get(f"/api/runs/{run_id}/evidence")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(response.content)) as bundle:
+            names = set(bundle.namelist())
+            assert {"README.txt", "report.md", "run.json"} <= names
+            assert "screenshots/step_1.png" in names
+            assert "PASSED" in bundle.read("report.md").decode()
+            exported = json.loads(bundle.read("run.json"))
+            assert exported["id"] == run_id
+            assert exported["status"] == run["status"]
+            assert bundle.read("screenshots/step_1.png")
 
 
 def test_sse_replays_only_missed_events(tmp_path):
@@ -157,6 +178,7 @@ def test_live_api_protects_all_routes_without_key(tmp_path):
         ("POST", f"/api/runs/{run_id}/approval"),
         ("GET", f"/api/runs/{run_id}/script"),
         ("GET", f"/api/runs/{run_id}/report"),
+        ("GET", f"/api/runs/{run_id}/evidence"),
         ("GET", f"/api/runs/{run_id}/steps/0/screenshot"),
         ("GET", f"/api/runs/{run_id}/events"),
     ]
