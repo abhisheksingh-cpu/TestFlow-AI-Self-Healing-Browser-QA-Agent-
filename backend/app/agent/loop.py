@@ -195,13 +195,19 @@ class Agent:
                     evidence = None
                     if action.action == "done":
                         evidence = verified_evidence(action.evidence, await safe_page_text(browser), start_text)
+                    verified = action.action != "done" or evidence is not None
+                    error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
                     step = self._make_step(
-                        step_no, action, element, observation, shot_url, step_llm_ms, "ok", evidence=evidence
+                        step_no, action, element, observation, shot_url, step_llm_ms,
+                        "ok" if verified else "failed", evidence=evidence, error=error
                     )
                     history.append(step)
                     await self._rec.step(step)
                     if action.action == "done":
-                        return outcome("passed", action.summary or "Goal achieved")
+                        return outcome(
+                            "passed" if verified else "failed",
+                            action.summary or "Goal achieved" if verified else error,
+                        )
                     bug = BugInfo(
                         title=action.bug_title or "", expected=action.expected or "", actual=action.actual or ""
                     )
