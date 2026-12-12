@@ -54,12 +54,22 @@ export default function TestSuites() {
         setProgress(`Running ${index + 1}/${suiteTests.length}: ${test.name}`);
         const started = await createRun({ url: test.url, goal: test.goal });
         let run = await fetchRun(started.run_id);
-        const deadline = Date.now() + 240_000;
+        // Approval pauses are still active runs. Keep waiting long enough for the
+        // configured human-approval window and tell the user where to approve it.
+        const deadline = Date.now() + 600_000;
         while (!TERMINAL.has(run.status) && Date.now() < deadline) {
+          if (run.status === "needs_approval") {
+            setProgress(`Waiting for approval on ${test.name}. Select this run in Recent runs and approve or reject the requested action.`);
+          }
           await new Promise((resolve) => setTimeout(resolve, 1500));
           run = await fetchRun(started.run_id);
         }
-        results.push(`${test.name}: ${TERMINAL.has(run.status) ? run.status.toUpperCase() : "TIMED OUT"}`);
+        if (!TERMINAL.has(run.status)) {
+          results.push(`${test.name}: TIMED OUT — suite stopped; this run may still be active`);
+          break;
+        }
+        results.push(`${test.name}: ${run.status.toUpperCase()}`);
+        if (run.status === "needs_approval") break;
       }
       setProgress(`Suite complete — ${results.filter((r) => r.endsWith("PASSED")).length}/${results.length} passed\n${results.join("\n")}`);
     } catch (err) {
