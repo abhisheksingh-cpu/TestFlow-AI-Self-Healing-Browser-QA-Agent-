@@ -80,3 +80,17 @@ class AppConfig(BaseModel):
     demo_mode: bool
     replay: bool  # True when the AI's answers are recordings, not live calls
     scenarios: list[ScenarioInfo] = Field(default_factory=list)
+
+
+class SaveTestRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=500)
+
+
+class SavedTest(BaseModel):
+    id: str
+    name: str
+    url: str
+    goal: str
+    created_at: datetime
