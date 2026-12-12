@@ -7,6 +7,8 @@ import ResultPanel from "@/components/ResultPanel";
 import RunForm from "@/components/RunForm";
 import RunView from "@/components/RunView";
 import ScenarioPicker from "@/components/ScenarioPicker";
+import SavedTests from "@/components/SavedTests";
+import type { SavedTest } from "@/lib/types";
 import {
   API_URL,
   getApiKey,
@@ -22,6 +24,8 @@ export default function Home() {
   const [keyReady, setKeyReady] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
+  const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
+  const [savedTestsVersion, setSavedTestsVersion] = useState(0);
   const config = useConfig();
 
   useEffect(() => {
@@ -40,6 +44,7 @@ export default function Home() {
   const state = useRunStream(hasAccess ? selected : null, refresh);
 
   function handleCreated(runId: string) {
+    setSavedTest(null);
     setSelected(runId);
     void refresh();
   }
@@ -158,7 +163,7 @@ export default function Home() {
                 onCreated={handleCreated}
               />
             ) : (
-              <RunForm onCreated={handleCreated} />
+              <RunForm onCreated={handleCreated} selectedTest={savedTest} />
             )}
 
             <RecentRuns
@@ -176,7 +181,7 @@ export default function Home() {
           </div>
 
           <div className="w-full lg:w-96 lg:shrink-0">
-            <ResultPanel state={state} />
+            <ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} />
           </div>
         </main>
       )}
