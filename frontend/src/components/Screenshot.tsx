@@ -15,11 +15,13 @@ export default function Screenshot({
   link?: boolean;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
     setSrc(null);
+    setFailed(false);
     fetchScreenshot(url)
       .then((blob) => {
         if (!active) return;
@@ -27,7 +29,7 @@ export default function Screenshot({
         setSrc(objectUrl);
       })
       .catch(() => {
-        if (active) setSrc(null);
+        if (active) setFailed(true);
       });
     return () => {
       active = false;
@@ -38,7 +40,7 @@ export default function Screenshot({
   if (!src) {
     return (
       <div className={`${className} flex items-center justify-center bg-gray-100 text-center text-[10px] text-gray-500`}>
-        Loading screenshot...
+        {failed ? "Screenshot unavailable" : "Loading screenshot..."}
       </div>
     );
   }
