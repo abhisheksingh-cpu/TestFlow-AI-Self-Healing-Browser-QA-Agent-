@@ -55,6 +55,15 @@ class CassetteLLM:
             raise LLMError(f"Cassette miss: no recorded reply for this prompt ({detail})")
         reply = await self._inner.complete(prompt, image_png)
         self._data[key] = reply
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(json.dumps(self._data, indent=1), encoding="utf-8")
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._path.write_text(json.dumps(self._data, indent=1), encoding="utf-8")
+        except OSError:
+            # Recording is an optional cache/diagnostic feature. A read-only or
+            # ephemeral deployment filesystem must never discard a valid LLM reply.
+            log.warning(
+                "Could not persist LLM cassette to %s; continuing without disk recording",
+                self._path,
+                exc_info=True,
+            )
         return reply
