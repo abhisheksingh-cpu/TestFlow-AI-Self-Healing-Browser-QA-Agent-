@@ -49,7 +49,7 @@ export default function RunView({ state }: { state: RunState }) {
   const connectionText = CONNECTION_TEXT[state.connection];
 
   return (
-    <section aria-labelledby="run-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby="run-title" className="panel-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 id="run-title" className="text-base font-semibold">{state.goal || "Run in progress"}</h2>
