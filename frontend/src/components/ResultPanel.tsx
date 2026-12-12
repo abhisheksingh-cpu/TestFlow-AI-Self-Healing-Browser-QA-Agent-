@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, fetchReport, fetchScript } from "@/lib/api";
+import { ApiError, createSavedTest, fetchReport, fetchScript } from "@/lib/api";
 import { formatCount, formatSeconds, isActive, slug } from "@/lib/format";
 import type { RunState } from "@/lib/runState";
 import ErrorBanner from "./ErrorBanner";
@@ -30,10 +30,12 @@ function exportError(err: unknown): string {
   return err instanceof Error ? err.message : "Something went wrong";
 }
 
-export default function ResultPanel({ state }: { state: RunState }) {
+export default function ResultPanel({ state, onSaved }: { state: RunState; onSaved?: () => void }) {
   const [report, setReport] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testName, setTestName] = useState("");
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const { outcome, runId } = state;
   if (!runId) return null;
@@ -60,6 +62,25 @@ export default function ResultPanel({ state }: { state: RunState }) {
       URL.revokeObjectURL(blobUrl);
     } catch (err) {
       setExportMessage(exportError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCurrentTest() {
+    if (!testName.trim()) {
+      setSaveMessage("Enter a name for this test.");
+      return;
+    }
+    setBusy(true);
+    setSaveMessage(null);
+    try {
+      await createSavedTest({ name: testName.trim(), url: state.url, goal: state.goal });
+      setSaveMessage("Test saved. You can reuse it from Saved tests.");
+      setTestName("");
+      onSaved?.();
+    } catch (err) {
+      setSaveMessage(err instanceof Error ? err.message : "Could not save test");
     } finally {
       setBusy(false);
     }
@@ -110,6 +131,18 @@ export default function ResultPanel({ state }: { state: RunState }) {
           <Tile label="Estimated cost" value={`$${outcome.est_cost_usd}`} />
         ) : null}
       </dl>
+
+      {outcome.status === "passed" && (
+        <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 p-3">
+          <label htmlFor="saved-test-name" className="block text-sm font-semibold text-gray-900">Save this test for reuse</label>
+          <div className="mt-2 flex gap-2">
+            <input id="saved-test-name" value={testName} onChange={(event) => setTestName(event.target.value)} maxLength={100} placeholder="e.g. Verify article title" className="min-w-0 flex-1 rounded-lg border border-gray-400 bg-white px-3 py-2 text-sm text-gray-900" />
+            <button type="button" disabled={busy} onClick={() => void saveCurrentTest()} className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">Save</button>
+          </div>
+          <p className="mt-1 text-xs text-gray-700">Only the URL and instructions are saved. Credential values are never stored.</p>
+          {saveMessage && <p role="status" className="mt-2 text-xs text-gray-800">{saveMessage}</p>}
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={downloadScript} className={`${button} bg-teal-700 text-white hover:bg-teal-800`}>
