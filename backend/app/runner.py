@@ -16,9 +16,17 @@ from app.llm.base import LLMClient, LLMError
 from app.models.agent import Outcome, StepRecord
 from app.models.api import CreateRunRequest
 from app.observability import Tracer, metrics_fields, start_metrics
-from app.security import UrlNotAllowedError, validate_url
+from app.security import UrlNotAllowedError, redact, validate_url
 
 log = logging.getLogger(__name__)
+
+
+def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str:
+    """Return a useful, bounded diagnostic without leaking runtime credentials."""
+    message = redact(str(exc).strip(), credentials).replace("\n", " ").replace("\r", " ")
+    if not message:
+        message = "No exception message was provided"
+    return f"Unexpected error ({type(exc).__name__}): {message[:240]}"
 
 
 class DbRecorder:
@@ -142,6 +150,6 @@ class RunManager:
         except Exception as exc:  # last resort: never leave a run stuck in "running"
             log.exception("Run %s crashed", run_id)
             outcome = Outcome(
-                status="error", summary=f"Unexpected error: {type(exc).__name__}", **metrics_fields(settings)
+                status="error", summary=unexpected_error_summary(exc, credentials), **metrics_fields(settings)
             )
         await self._repo.finish_run(run_id, outcome)
