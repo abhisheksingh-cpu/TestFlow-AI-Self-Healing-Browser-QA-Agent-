@@ -8,6 +8,7 @@ import RunForm from "@/components/RunForm";
 import RunView from "@/components/RunView";
 import ScenarioPicker from "@/components/ScenarioPicker";
 import SavedTests from "@/components/SavedTests";
+import TestSuites from "@/components/TestSuites";
 import type { SavedTest } from "@/lib/types";
 import {
   API_URL,
@@ -167,6 +168,7 @@ export default function Home() {
             )}
 
             <SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} />
+            <TestSuites />
 
             <RecentRuns
               runs={runs}
