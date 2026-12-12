@@ -1,6 +1,6 @@
 
 /** Every call to the TestFlow API lives here, so components never build URLs or parse errors. */
-import type { AppConfig, CreateRunBody, RunSummary, SavedTest } from "./types";
+import type { AppConfig, CreateRunBody, RunSummary, SavedTest, TestSuite } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
   if (raw === undefined) return "http://localhost:8000";
@@ -131,3 +131,10 @@ export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal">) 
 
 export const deleteSavedTest = async (testId: string) =>
   send(`/api/saved-tests/${testId}`, { method: "DELETE" });
+
+
+export const listSuites = () => requestJson<TestSuite[]>("/api/suites");
+export const createSuite = (body: { name: string; test_ids: string[] }) =>
+  requestJson<TestSuite>("/api/suites", jsonPost(body));
+export const deleteSuite = (suiteId: string) => send(`/api/suites/${suiteId}`, { method: "DELETE" });
+export const fetchRun = (runId: string) => requestJson<{ id: string; status: string; summary: string | null }>(`/api/runs/${runId}`);
