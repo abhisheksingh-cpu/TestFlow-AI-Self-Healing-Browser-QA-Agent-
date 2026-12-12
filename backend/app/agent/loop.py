@@ -10,7 +10,7 @@ import time
 from typing import Protocol
 from urllib.parse import urlparse
 
-from app.agent.evidence import safe_page_text, verified_evidence
+from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
 from app.agent.parser import get_next_plan
 from app.agent.prompts import build_prompt
 from app.browser.base import ActionError, BrowserPort
@@ -128,6 +128,7 @@ class Agent:
 
         await browser.open(start_url)
         start_text = await safe_page_text(browser)  # what the page showed before the agent did anything
+        start_title = await safe_page_title(browser)
 
         while step_no < max_steps:
             await self._check_page_url(browser.url, allowed, checked)
@@ -195,7 +196,13 @@ class Agent:
                 if action.action in ("done", "report_bug"):
                     evidence = None
                     if action.action == "done":
-                        evidence = verified_evidence(action.evidence, await safe_page_text(browser), start_text)
+                        evidence = verified_evidence(
+                            action.evidence,
+                            await safe_page_text(browser),
+                            start_text,
+                            page_title=await safe_page_title(browser),
+                            start_title=start_title,
+                        )
                     verified = action.action != "done" or evidence is not None
                     error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
                     step = self._make_step(
