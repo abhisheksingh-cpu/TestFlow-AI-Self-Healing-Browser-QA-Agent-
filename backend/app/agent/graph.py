@@ -39,7 +39,7 @@ from app.models.agent import (
     StepRecord,
 )
 from app.observability import Tracer, current_metrics, metrics_fields
-from app.security import PlaceholderError, redact, substitute_placeholders
+from app.security import PlaceholderError, redact, site_domain_for_start, substitute_placeholders
 
 
 class AgentState(TypedDict, total=False):
@@ -93,7 +93,8 @@ class GraphAgent(Agent):
         max_steps: int,
     ) -> Outcome:
         started = time.monotonic()
-        allowed = {(urlparse(start_url).hostname or "").lower()} | self._settings.allowed_domain_set
+        start_host = (urlparse(start_url).hostname or "").lower()
+        allowed = {site_domain_for_start(start_host)} | self._settings.allowed_domain_set
         graph = self._build_graph(browser, credentials, max_steps, allowed, set(), started)
         await browser.open(start_url)
         self._start_text = await safe_page_text(browser)

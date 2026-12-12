@@ -50,9 +50,19 @@ async def validate_url(url: str, *, allow_private: bool) -> str:
     return host.lower()
 
 
+def site_domain_for_start(host: str) -> str:
+    """Normalize a conventional www start host so sibling site subdomains remain in scope.
+
+    Example: starting at www.wikipedia.org must also permit en.wikipedia.org after redirect.
+    This only removes the conventional www label; it does not broaden arbitrary nested hosts.
+    """
+    host = host.lower().rstrip(".")
+    return host[4:] if host.startswith("www.") else host
+
+
 def host_allowed(host: str, allowed: set[str]) -> bool:
     """A host is allowed if it equals an allowed domain or is a subdomain of one."""
-    host = host.lower()
+    host = host.lower().rstrip(".")
     return any(host == d or host.endswith("." + d) for d in allowed)
 
 
