@@ -47,10 +47,11 @@ class RunSummary(BaseModel):
     status: RunStatus
     created_at: datetime
     finished_at: datetime | None = None
+    summary: str | None = None
+    duration_seconds: float | None = None
 
 
 class RunDetail(RunSummary):
-    summary: str | None = None
     bug: BugInfo | None = None
     metrics: dict[str, float | int | None] | None = None
     steps: list[StepRecord] = Field(default_factory=list)
