@@ -22,11 +22,10 @@ export interface StepRecord {
   error: string | null;
   url: string;
   screenshot_url: string;
-  // added in Week 2, so optional against a Week 1 backend
   element_role?: string;
   issues?: string[];
   llm_ms?: number;
-  evidence?: string | null; // done step: page text that proves the goal, verified by the backend
+  evidence?: string | null;
 }
 
 export interface BugInfo {
@@ -35,7 +34,6 @@ export interface BugInfo {
   actual: string;
 }
 
-/** The final result of a run (the data of the run_finished event). */
 export interface Outcome {
   status: RunStatus;
   summary: string;
@@ -43,7 +41,6 @@ export interface Outcome {
   steps: number;
   heals: number;
   duration_seconds: number;
-  // Week 2 metrics, optional against a Week 1 backend
   llm_calls?: number;
   input_tokens?: number;
   output_tokens?: number;
@@ -58,6 +55,8 @@ export interface RunSummary {
   status: RunStatus;
   created_at: string;
   finished_at: string | null;
+  summary?: string | null;
+  duration_seconds?: number | null;
 }
 
 export interface PendingApproval {
@@ -81,10 +80,9 @@ export interface ScenarioInfo {
   goal: string;
 }
 
-/** What the server says about itself: a normal install or the public demo. */
 export interface AppConfig {
   demo_mode: boolean;
-  replay: boolean; // true when the AI's answers are recordings, not live calls
+  replay: boolean;
   scenarios: ScenarioInfo[];
 }
 
@@ -97,7 +95,6 @@ export const EVENT_NAMES = [
   "approval_result",
   "run_finished",
 ] as const;
-
 
 export interface SavedTest {
   id: string;
