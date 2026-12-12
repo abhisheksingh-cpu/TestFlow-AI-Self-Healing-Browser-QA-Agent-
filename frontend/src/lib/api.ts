@@ -114,8 +114,8 @@ export const fetchScript = async (runId: string) =>
 export const fetchReport = async (runId: string) =>
   (await send(`/api/runs/${runId}/report`)).text();
 
-export const screenshotSrc = (url: string) =>
-  url.startsWith("http") ? url : `${API_URL}${url}`;
+export const fetchScreenshot = async (url: string): Promise<Blob> =>
+  (await send(url)).blob();
 
 export const eventsUrl = (runId: string) =>
   `${API_URL}/api/runs/${runId}/events`;
