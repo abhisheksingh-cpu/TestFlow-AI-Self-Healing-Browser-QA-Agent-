@@ -51,6 +51,12 @@ def create_app(
         async with AsyncExitStack() as stack:  # closes the checkpointer connection on shutdown
             checkpointer = await open_checkpointer(settings, stack)
             llm_client = llm or build_llm(settings)  # fail fast on a missing API key
+            log.info(
+                "LLM configuration: provider=%s primary=%s fallback=%s",
+                settings.llm_provider,
+                settings.gemini_model,
+                settings.gemini_fallback_model or "disabled",
+            )
             cache = build_cache(settings.redis_url)
             tracer = build_tracer(settings)
             gate = ApprovalGate()
