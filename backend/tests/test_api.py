@@ -239,3 +239,22 @@ def test_test_suite_routes_require_api_key(tmp_path):
     with api(tmp_path, [], headers={}) as client:
         assert client.get("/api/suites").status_code == 401
         assert client.post("/api/suites", json={"name": "Suite", "test_ids": []}).status_code == 401
+
+
+
+def test_unexpected_error_summary_includes_message_and_redacts_credentials():
+    from app.runner import unexpected_error_summary
+
+    error = RuntimeError("browser crashed while using top-secret-value")
+    summary = unexpected_error_summary(error, {"password": "top-secret-value"})
+
+    assert summary.startswith("Unexpected error (RuntimeError):")
+    assert "browser crashed" in summary
+    assert "top-secret-value" not in summary
+    assert "***" in summary
+
+
+def test_unexpected_error_summary_handles_empty_exception_message():
+    from app.runner import unexpected_error_summary
+
+    assert "No exception message was provided" in unexpected_error_summary(Exception(), {})
