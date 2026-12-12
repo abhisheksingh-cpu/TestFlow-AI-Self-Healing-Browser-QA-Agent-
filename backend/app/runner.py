@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str:
     """Return a useful, bounded diagnostic without leaking runtime credentials."""
-    message = redact(str(exc).strip(), credentials).replace("\\n", " ").replace("\\r", " ")
+    message = redact(str(exc).strip(), credentials).replace("\n", " ").replace("\r", " ")
     if not message:
         message = "No exception message was provided"
     return f"Unexpected error ({type(exc).__name__}): {message[:240]}"
