@@ -1,5 +1,5 @@
 import { describeStep } from "@/lib/format";
-import { screenshotSrc } from "@/lib/api";
+import Screenshot from "./Screenshot";
 import type { StepRecord } from "@/lib/types";
 
 function Pill({ text, style }: { text: string; style: string }) {
@@ -65,15 +65,11 @@ export default function StepCard({ step }: { step: StepRecord }) {
       </div>
 
       {step.screenshot_url && (
-        <a href={screenshotSrc(step.screenshot_url)} target="_blank" rel="noreferrer" className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={screenshotSrc(step.screenshot_url)}
-            alt={`Page at step ${step.index}`}
-            loading="lazy"
-            className="h-20 w-32 rounded-md border border-gray-300 object-cover object-top"
-          />
-        </a>
+        <Screenshot
+          url={step.screenshot_url}
+          alt={`Page at step ${step.index}`}
+          className="h-20 w-32 shrink-0 rounded-md border border-gray-300 object-cover object-top"
+        />
       )}
     </li>
   );
