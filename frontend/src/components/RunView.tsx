@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cancelRun, screenshotSrc } from "@/lib/api";
+import { cancelRun } from "@/lib/api";
 import { describeStep, isActive } from "@/lib/format";
 import type { RunState } from "@/lib/runState";
 import ApprovalBanner from "./ApprovalBanner";
 import ErrorBanner from "./ErrorBanner";
 import StatusBadge from "./StatusBadge";
 import StepCard from "./StepCard";
+import Screenshot from "./Screenshot";
 
 const CONNECTION_TEXT = {
   idle: "",
@@ -99,9 +100,12 @@ export default function RunView({ state }: { state: RunState }) {
               {state.live.title && <p className="text-xs text-gray-600">Page: {state.live.title}</p>}
             </div>
             {state.live.screenshotUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={screenshotSrc(state.live.screenshotUrl)} alt={`Current page at step ${state.live.index}`}
-                className="h-20 w-32 shrink-0 rounded-md border border-gray-300 object-cover object-top" />
+              <Screenshot
+                url={state.live.screenshotUrl}
+                alt={`Current page at step ${state.live.index}`}
+                className="h-20 w-32 shrink-0 rounded-md border border-gray-300 object-cover object-top"
+                link={false}
+              />
             )}
           </li>
         )}
