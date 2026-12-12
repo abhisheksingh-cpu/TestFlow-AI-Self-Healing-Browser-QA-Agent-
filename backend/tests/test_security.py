@@ -5,6 +5,7 @@ from app.security import (
     UrlNotAllowedError,
     host_allowed,
     redact,
+    site_domain_for_start,
     substitute_placeholders,
     validate_url,
 )
@@ -43,3 +44,16 @@ def test_placeholder_substitution_and_redaction():
     assert redact("typed s3cret in field", creds) == "typed *** in field"
     with pytest.raises(PlaceholderError):
         substitute_placeholders("{{missing}}", creds)
+
+
+
+def test_www_start_host_allows_language_subdomains_after_redirect():
+    allowed = {site_domain_for_start("www.wikipedia.org")}
+    assert host_allowed("en.wikipedia.org", allowed)
+    assert host_allowed("www.wikipedia.org", allowed)
+    assert not host_allowed("wikipedia.org.evil.example", allowed)
+    assert not host_allowed("evil.example", allowed)
+
+
+def test_non_www_start_host_is_not_broadened():
+    assert site_domain_for_start("shop.example.com") == "shop.example.com"
