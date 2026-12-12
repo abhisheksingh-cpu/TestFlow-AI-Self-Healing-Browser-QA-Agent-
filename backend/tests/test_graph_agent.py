@@ -61,6 +61,14 @@ async def run(agent, browser, credentials=None, max_steps=10):
     )
 
 
+async def test_done_without_visible_evidence_cannot_pass(tmp_path):
+    agent, browser, rec, _ = build(tmp_path, [reply(action="done", summary="Goal achieved")])
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed"
+    assert "Completion was not verified" in outcome.summary
+    assert rec.steps[-1].status == "failed"
+
+
 async def test_goal_achieved(tmp_path):
     agent, browser, _rec, _ = build(tmp_path, [CLICK_1, DONE])
     outcome = await run(agent, browser)
