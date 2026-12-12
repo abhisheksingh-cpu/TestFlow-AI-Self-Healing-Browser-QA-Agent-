@@ -19,7 +19,7 @@ class FakeBrowser:
     def __init__(
         self, observations: list[Observation] | None = None, fail_times: int = 0, page_texts: list[str] | None = None
     ) -> None:
-        self._page_texts = page_texts or ["Fake page text"]
+        self._page_texts = page_texts or ["Initial page", "Fake page text"]
         self._observations = observations or [make_obs("Sign up", "Checkout")]
         self.fail_times = fail_times
         self.performed: list[tuple] = []
@@ -99,5 +99,5 @@ CLICK_3 = reply(action="click", element_ref=3)
 CLICK_1 = reply(action="click", element_ref=1)
 CLICK_2 = reply(action="click", element_ref=2)
 DONE_WITH_EVIDENCE = reply(action="done", summary="Goal achieved", evidence="Order confirmed")
-DONE = reply(action="done", summary="Goal achieved")
+DONE = reply(action="done", summary="Goal achieved", evidence="Fake page text")
 BUG = reply(action="report_bug", bug_title="Cart broken", expected="item in cart", actual="HTTP 500")
