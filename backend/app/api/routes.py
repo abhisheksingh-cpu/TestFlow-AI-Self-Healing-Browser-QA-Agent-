@@ -3,12 +3,14 @@
 import asyncio
 import json
 import secrets
+import io
+import zipfile
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from app.api.auth import require_api_key
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
 from app.api.deps import get_gate, get_manager, get_repo, rate_limit
@@ -181,6 +183,28 @@ async def run_report(
     if format == "json":
         return run
     return PlainTextResponse(markdown_report(run), media_type="text/markdown")
+
+
+
+@router.get("/runs/{run_id}/evidence")
+async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> Response:
+    """Download a portable evidence bundle for a completed run."""
+    run = await _finished_run(repo, run_id)
+    data_dir = request.app.state.settings.data_dir
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("report.md", markdown_report(run))
+        bundle.writestr("run.json", run.model_dump_json(indent=2))
+        screenshot_dir = data_dir / "runs" / run_id
+        for step in run.steps:
+            if step.screenshot_url:
+                screenshot_path = screenshot_dir / f"step_{step.index}.png"
+                if screenshot_path.is_file():
+                    bundle.write(screenshot_path, f"screenshots/step_{step.index}.png")
+        bundle.writestr("README.txt", "TestFlow evidence bundle\n\nreport.md: human-readable execution report\nrun.json: structured run, step, and metric data\nscreenshots/: captured browser evidence when available\n")
+    filename = f"testflow-evidence-{run_id[:8]}.zip"
+    return Response(content=archive.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.get("/runs/{run_id}/steps/{index}/screenshot")
