@@ -206,3 +206,36 @@ def test_live_api_returns_503_when_key_is_not_configured(tmp_path):
         response = client.get("/api/runs")
 
     assert response.status_code == 503
+
+
+def test_test_suites_can_be_created_listed_and_deleted(tmp_path):
+    with api(tmp_path, []) as client:
+        saved = client.post("/api/saved-tests", json={
+            "name": "Article title",
+            "url": "https://en.wikipedia.org/wiki/Machine_learning",
+            "goal": "Open the article and verify its page title",
+        }).json()
+        created = client.post("/api/suites", json={
+            "name": "Smoke suite", "test_ids": [saved["id"]],
+        })
+        assert created.status_code == 201
+        suite = created.json()
+        assert suite["name"] == "Smoke suite"
+        assert suite["test_ids"] == [saved["id"]]
+        assert client.get("/api/suites").json()[0]["id"] == suite["id"]
+        assert client.delete(f"/api/suites/{suite['id']}").status_code == 204
+        assert client.get("/api/suites").json() == []
+
+
+def test_test_suite_rejects_missing_saved_test(tmp_path):
+    with api(tmp_path, []) as client:
+        response = client.post("/api/suites", json={
+            "name": "Broken suite", "test_ids": ["a" * 32],
+        })
+        assert response.status_code == 422
+
+
+def test_test_suite_routes_require_api_key(tmp_path):
+    with api(tmp_path, [], headers={}) as client:
+        assert client.get("/api/suites").status_code == 401
+        assert client.post("/api/suites", json={"name": "Suite", "test_ids": []}).status_code == 401
