@@ -38,7 +38,7 @@ export default function SavedTests({
   }
 
   return (
-    <section aria-labelledby="saved-tests-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby="saved-tests-title" className="panel-card p-5">
       <h2 id="saved-tests-title" className="mb-2 text-base font-semibold">Saved tests</h2>
       {error && <ErrorBanner message={error} />}
       {!error && tests.length === 0 && <p className="text-sm text-gray-600">Save a successful run to reuse it later.</p>}

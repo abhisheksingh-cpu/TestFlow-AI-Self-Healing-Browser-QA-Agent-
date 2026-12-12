@@ -6,8 +6,7 @@ import { createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
-const FIELD =
-  "w-full rounded-lg border border-gray-500 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
+const FIELD = "field-control";
 const LABEL = "mb-1 mt-3 block text-sm font-semibold";
 
 interface Credential {
@@ -68,7 +67,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-gray-200 bg-white p-5">
+    <form onSubmit={submit} className="panel-card p-5">
       <h2 className="text-base font-semibold">New test run</h2>
 
       <label htmlFor="url" className={LABEL}>Website URL</label>

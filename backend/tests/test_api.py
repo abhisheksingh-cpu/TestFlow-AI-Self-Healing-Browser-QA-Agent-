@@ -64,7 +64,12 @@ def test_full_run_is_stored_and_streamed(tmp_path):
         assert "event: run_finished" in body
 
         assert client.get(f"/api/runs/{run_id}/steps/1/screenshot").status_code == 200
-        assert client.get("/api/runs").json()[0]["id"] == run_id
+        history = client.get("/api/runs").json()
+        assert history[0]["id"] == run_id
+        assert history[0]["goal"] == GOAL["goal"]
+        assert history[0]["status"] == "passed"
+        assert history[0]["summary"] == run["summary"]
+        assert history[0]["duration_seconds"] == run["duration_seconds"]
 
 
 def test_sse_replays_only_missed_events(tmp_path):
