@@ -178,6 +178,7 @@ def test_live_api_protects_all_routes_without_key(tmp_path):
         ("POST", f"/api/runs/{run_id}/approval"),
         ("GET", f"/api/runs/{run_id}/script"),
         ("GET", f"/api/runs/{run_id}/report"),
+        ("GET", f"/api/runs/{run_id}/evidence"),
         ("GET", f"/api/runs/{run_id}/steps/0/screenshot"),
         ("GET", f"/api/runs/{run_id}/events"),
     ]
