@@ -4,7 +4,6 @@ import type { RunState } from "@/lib/runState";
 import { isActive } from "@/lib/format";
 import Screenshot from "./Screenshot";
 import CompanionMascot from "./CompanionMascot";
-import FlowCursor from "./FlowCursor";
 
 export default function LiveBrowserStage({ state }: { state: RunState }) {
   const active = isActive(state.status);
@@ -28,9 +27,6 @@ export default function LiveBrowserStage({ state }: { state: RunState }) {
         {screenshot ? (
           <div className="browser-screenshot-frame">
             <Screenshot url={screenshot} alt="Latest browser page captured during this test" className="browser-viewport-image" link={false} />
-            {state.status === "running" && state.live?.cursor && (
-              <FlowCursor x={state.live.cursor.x} y={state.live.cursor.y} viewportWidth={state.live.cursor.viewport_width} viewportHeight={state.live.cursor.viewport_height} kind={state.live.cursor.kind} target={state.live.action?.element_label ?? ""} />
-            )}
           </div>
         ) : (
           <div className="browser-stage-empty">
