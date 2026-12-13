@@ -8,6 +8,7 @@ import ScenarioPicker from "@/components/ScenarioPicker";
 import CompanionPanel from "@/components/CompanionPanel";
 import SavedTests from "@/components/SavedTests";
 import TestSuites from "@/components/TestSuites";
+import LearnedWorkflows from "@/components/LearnedWorkflows";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -108,6 +109,7 @@ export default function Home() {
           </div>
           <div className="sidebar-section">
             <div className="sidebar-section-title">LIBRARY</div>
+            {!config.demo_mode && <div className="sidebar-panel"><LearnedWorkflows onCreated={handleCreated} /></div>}
             <div className="sidebar-panel"><SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} /></div>
             {!config.demo_mode && <div className="sidebar-panel"><TestSuites /></div>}
           </div>
