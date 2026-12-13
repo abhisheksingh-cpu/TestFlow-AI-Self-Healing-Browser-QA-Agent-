@@ -132,7 +132,9 @@ export default function TestSuites() {
   }
 
   return (
-    <section aria-labelledby="suites-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <details className="sidebar-disclosure">
+      <summary><span>Test suites</span><span className="sidebar-disclosure-count">{suites.length}</span></summary>
+      <section aria-labelledby="suites-title" className="sidebar-disclosure-content">
       <h2 id="suites-title" className="mb-2 text-base font-semibold">Test suites</h2>
       <p className="mb-3 text-xs text-gray-600">
         Group saved tests, run them sequentially on the server, and track every execution.
@@ -239,6 +241,7 @@ export default function TestSuites() {
       )}
       {busy && <p role="status" className="mt-3 whitespace-pre-line rounded-lg bg-gray-100 p-3 text-xs text-gray-800">{progress || "Working..."}</p>}
       {!busy && progress && <p role="status" className="mt-3 whitespace-pre-line rounded-lg bg-gray-100 p-3 text-xs text-gray-800">{progress}</p>}
-    </section>
+      </section>
+    </details>
   );
 }

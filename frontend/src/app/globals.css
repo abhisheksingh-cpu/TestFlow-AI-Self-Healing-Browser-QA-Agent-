@@ -267,3 +267,98 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 @media (prefers-reduced-motion: reduce) {
   .coworker-topbar .brand-mark img { animation:none !important; }
 }
+
+
+/* Final polish: Flow is a recognizable brand icon, not a bouncing toy in the header. */
+.coworker-topbar .brand-mark img {
+  width:44px;
+  height:44px;
+  animation:none !important;
+  transform:none !important;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.2));
+}
+.coworker-topbar .brand-mark:hover img { animation:none !important; }
+
+/* Turn the left library into a calm, scannable navigation list. */
+.coworker-sidebar { padding:18px 14px 16px !important; }
+.coworker-sidebar .sidebar-section { margin-top:18px !important; }
+.coworker-sidebar .sidebar-section-title {
+  margin:0 0 9px !important;
+  padding:0 4px !important;
+  color:#929baa !important;
+  font-size:10px !important;
+  font-weight:800 !important;
+  letter-spacing:.14em !important;
+}
+.coworker-sidebar .sidebar-panel {
+  margin:0 !important;
+  padding:0 !important;
+  border:0 !important;
+  background:transparent !important;
+  box-shadow:none !important;
+}
+.sidebar-disclosure {
+  margin:0 0 7px;
+  overflow:hidden;
+  border:1px solid #262b34;
+  border-radius:10px;
+  background:#13161b;
+}
+.sidebar-disclosure > summary {
+  display:flex;
+  min-height:42px;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:0 12px;
+  color:#e9edf5;
+  cursor:pointer;
+  list-style:none;
+  font-size:12px;
+  font-weight:700;
+}
+.sidebar-disclosure > summary::-webkit-details-marker { display:none; }
+.sidebar-disclosure > summary::after {
+  content:"+";
+  color:#8792a4;
+  font-size:17px;
+  font-weight:400;
+}
+.sidebar-disclosure[open] > summary::after { content:"−"; }
+.sidebar-disclosure-count {
+  margin-left:auto;
+  color:#9ca8bb;
+  font-size:11px;
+  font-weight:600;
+}
+.sidebar-disclosure-content {
+  padding:0 11px 12px !important;
+  border-top:1px solid #252a33;
+  background:transparent !important;
+}
+.sidebar-disclosure-content > h2,
+.sidebar-disclosure-content h2 {
+  color:#f0f2f6 !important;
+  font-size:12px !important;
+  font-weight:700 !important;
+}
+.sidebar-disclosure-content p {
+  color:#aab3c2 !important;
+}
+.sidebar-disclosure-content .rounded-xl,
+.sidebar-disclosure-content .rounded-lg {
+  border-color:#2b313c !important;
+  background:#171b22 !important;
+}
+.sidebar-disclosure-content button { font-size:11px; }
+.learned-disclosure .sidebar-disclosure-content { padding-top:9px !important; }
+.coworker-sidebar .sidebar-heading {
+  padding:0 4px 15px !important;
+  border-bottom:1px solid #2a2f38 !important;
+}
+.coworker-sidebar .workspace-avatar {
+  flex:none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .coworker-topbar .brand-mark img { animation:none !important; }
+}

@@ -38,7 +38,9 @@ export default function SavedTests({
   }
 
   return (
-    <section aria-labelledby="saved-tests-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <details className="sidebar-disclosure">
+      <summary><span>Saved tests</span><span className="sidebar-disclosure-count">{tests.length}</span></summary>
+      <section aria-labelledby="saved-tests-title" className="sidebar-disclosure-content">
       <h2 id="saved-tests-title" className="mb-2 text-base font-semibold">Saved tests</h2>
       {error && <ErrorBanner message={error} />}
       {!error && tests.length === 0 && <p className="text-sm text-gray-600">Save a successful run to reuse it later.</p>}
@@ -58,6 +60,7 @@ export default function SavedTests({
           </li>
         ))}
       </ul>
-    </section>
+      </section>
+    </details>
   );
 }
