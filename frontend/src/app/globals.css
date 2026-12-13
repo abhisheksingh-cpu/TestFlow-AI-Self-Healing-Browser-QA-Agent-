@@ -725,18 +725,7 @@ html, body { background:#141618 !important; }
 /* Give Saved tests and Test suites a calmer, evenly spaced expanded layout. */
 #saved-tests-nav > summary,
 #test-suites-nav > summary { min-height:46px; padding:0 14px; }
-#saved-tests-nav > summary::after,
-#test-suites-nav > summary::after {
-  display:grid;
-  width:23px;
-  height:23px;
-  place-items:center;
-  border:1px solid #414b59;
-  border-radius:7px;
-  background:#202630;
-  color:#d4dce7;
-  font-size:16px;
-}
+/* Preserve the native + / − disclosure glyph; only adjust row spacing. */
 #saved-tests-nav[open],
 #test-suites-nav[open] { border-color:#3b4655; background:#151a21; }
 #saved-tests-nav .sidebar-disclosure-content,
