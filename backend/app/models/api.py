@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
 from app.models.agent import BugInfo, StepRecord
 
+GOAL_MAX_LENGTH = 5000
+
 RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
 SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error", "cancelled"]
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -15,7 +17,7 @@ _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 class CreateRunRequest(BaseModel):
     url: HttpUrl | None = None
-    goal: str | None = Field(default=None, min_length=10, max_length=500)
+    goal: str | None = Field(default=None, min_length=10, max_length=GOAL_MAX_LENGTH)
     credentials: dict[str, str] | None = None
     max_steps: int | None = Field(default=None, ge=1, le=30)
     scenario: str | None = Field(default=None, max_length=40)
