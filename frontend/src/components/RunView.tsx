@@ -8,7 +8,6 @@ import ApprovalBanner from "./ApprovalBanner";
 import ErrorBanner from "./ErrorBanner";
 import StatusBadge from "./StatusBadge";
 import StepCard from "./StepCard";
-import Screenshot from "./Screenshot";
 
 const CONNECTION_TEXT = {
   idle: "",
@@ -98,16 +97,7 @@ export default function RunView({ state }: { state: RunState }) {
               </p>
               {state.live.action && <p className="text-sm text-gray-700">{state.live.action.reasoning}</p>}
               {state.live.title && <p className="text-xs text-gray-600">Page: {state.live.title}</p>}
-            </div>
-            {state.live.screenshotUrl && (
-              <Screenshot
-                url={state.live.screenshotUrl}
-                alt={`Current page at step ${state.live.index}`}
-                className="h-20 w-32 shrink-0 rounded-md border border-gray-300 object-cover object-top"
-                link={false}
-              />
-            )}
-          </li>
+            </div>          </li>
         )}
       </ol>
       <div ref={endRef} />
