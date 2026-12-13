@@ -169,12 +169,12 @@ class PlaywrightRuntime:
     async def start(self) -> None:
         self._playwright = await async_playwright().start()
         try:
-            self._browser = await self._playwright.chromium.launch(
-                headless=self._settings.headless,
-                channel=self._settings.browser_channel or None,  # None = bundled Chromium
-                # inside containers Chromium cannot use its sandbox, and /dev/shm is tiny
-                args=["--no-sandbox", "--disable-dev-shm-usage"] if self._settings.browser_no_sandbox else [],
-            )
+            engine = getattr(self._playwright, self._settings.browser_engine)
+            launch_options = {"headless": self._settings.headless}
+            if self._settings.browser_engine == "chromium":
+                launch_options["channel"] = self._settings.browser_channel or None
+                launch_options["args"] = ["--no-sandbox", "--disable-dev-shm-usage"] if self._settings.browser_no_sandbox else []
+            self._browser = await engine.launch(**launch_options)
         except Exception:
             await self._playwright.stop()  # do not leave the Playwright driver process running
             raise

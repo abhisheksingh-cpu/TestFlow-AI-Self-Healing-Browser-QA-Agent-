@@ -56,7 +56,7 @@ RUN NODE="$(python -c 'import os, playwright; print(os.path.join(os.path.dirname
     fi
 
 # 2d. Chromium and the system libraries it needs. This step runs its own apt-get update.
-RUN playwright install --with-deps chromium \
+RUN playwright install --with-deps chromium firefox webkit \
  && rm -rf /var/lib/apt/lists/* \
  && chmod -R a+rX /opt/pw-browsers
 
