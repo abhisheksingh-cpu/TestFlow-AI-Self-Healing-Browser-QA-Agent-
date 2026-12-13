@@ -19,7 +19,7 @@ def _valid(password, stored):
         return False
 
 def _cookie(response, token):
-    response.set_cookie("testflow_session", token, httponly=True, secure=True, samesite="lax", path="/", max_age=1209600)
+    response.set_cookie("testflow_session", token, httponly=True, secure=True, samesite="none", path="/", max_age=1209600)
 
 @router.post("/register", status_code=201)
 async def register(request: Request):
