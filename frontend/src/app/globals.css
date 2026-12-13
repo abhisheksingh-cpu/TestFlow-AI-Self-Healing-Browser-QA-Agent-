@@ -489,29 +489,6 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 @keyframes flow-body-happy { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-8px) scale(1.04)} }
 @keyframes flow-spark-pop { 0%,100%{transform:scale(.65) rotate(0)} 50%{transform:scale(1.1) rotate(35deg)} }
 
-/* Floating AI cursor. It is visual-only and never captures pointer events. */
-.flow-cursor { position:fixed; z-index:80; top:0; left:0; width:42px; height:42px; pointer-events:none; will-change:transform; transform:translate3d(-100px,-100px,0); filter:drop-shadow(0 5px 7px rgba(0,0,0,.18)); }
-.flow-cursor-body { position:absolute; inset:3px 5px 5px 3px; display:block; border:1px solid rgba(255,255,255,.95); border-radius:44% 48% 45% 49%; background:radial-gradient(ellipse at 32% 21%,#fff 0 12%,#f9fafc 38%,#d9dde5 75%,#aeb5c1 100%); box-shadow:inset -5px -6px 9px rgba(78,87,102,.18),inset 3px 4px 7px #fff,0 3px 8px rgba(10,15,25,.17); transform:perspective(100px) rotateX(8deg) rotateY(var(--flow-tilt,0deg)); animation:flow-cursor-hover 2.8s ease-in-out infinite; }
-.flow-cursor-shine { position:absolute; top:5px; left:7px; width:14px; height:6px; border-radius:50%; background:rgba(255,255,255,.95); filter:blur(1px); transform:rotate(-25deg); }
-.flow-cursor-eye { position:absolute; top:16px; width:4px; height:7px; border-radius:50%; background:#151922; }
-.flow-cursor-eye-left { left:12px; }
-.flow-cursor-eye-right { right:11px; }
-.flow-cursor-mouth { position:absolute; left:19px; top:25px; width:5px; height:3px; border-bottom:1px solid #515864; border-radius:50%; }
-.flow-cursor-hand { position:absolute; top:23px; width:7px; height:10px; border-radius:99px; background:linear-gradient(90deg,#b9bfca,#fff,#d5d9e1); }
-.flow-cursor-hand-left { left:-4px; transform:rotate(25deg); }
-.flow-cursor-hand-right { right:-4px; transform:rotate(-25deg); }
-.flow-cursor-shadow { position:absolute; left:10px; bottom:0; width:22px; height:5px; border-radius:50%; background:rgba(10,15,25,.16); filter:blur(3px); }
-.flow-cursor[data-mood="curious"] .flow-cursor-body { transform:perspective(100px) rotateX(13deg) rotateY(13deg) scale(1.05); }
-.flow-cursor[data-mood="click"] .flow-cursor-body { transform:perspective(100px) rotateX(20deg) scale(.9); }
-.flow-cursor[data-mood="click"] .flow-cursor-eye { height:3px; top:18px; }
-@keyframes flow-cursor-hover { 0%,100%{translate:0 0} 50%{translate:0 -4px} }
-@media (prefers-reduced-motion:reduce) {
-  .flow-mascot-body,.flow-mascot-spark,.flow-cursor-body { animation:none !important; }
-  .flow-cursor { display:none; }
-}
-@media (max-width:640px) { .flow-cursor { width:34px; height:34px; opacity:.82; } }
-
-
 /* Restore the original simple pearl-face Flow from the user's reference. */
 .flow-mascot-body {
   width: 88% !important;
@@ -529,84 +506,6 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .flow-mascot-eye--right { right:27% !important; }
 .flow-mascot-mouth { left:46% !important; top:63% !important; width:9% !important; height:5% !important; }
 .flow-mascot-shadow { opacity:.55; }
-
-/* The autonomous pointer lives only inside the browser preview, never over the user's desktop. */
-.browser-viewport { position:relative !important; }
-.flow-browser-cursor {
-  position:absolute;
-  z-index:5;
-  top:22%;
-  left:20%;
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  gap:1px;
-  pointer-events:none;
-  filter:drop-shadow(0 3px 4px rgba(0,0,0,.38));
-  animation:flow-browser-cursor-path 6.4s ease-in-out infinite;
-  will-change:transform;
-}
-.flow-browser-cursor-shape { width:39px; height:43px; overflow:visible; }
-.flow-browser-cursor-label {
-  margin-left:20px;
-  border:1px solid rgba(158,175,255,.35);
-  border-radius:999px;
-  padding:2px 5px;
-  background:rgba(13,17,26,.88);
-  color:#cbd5ff;
-  font:700 7px/1 ui-sans-serif,system-ui,sans-serif;
-  letter-spacing:.12em;
-}
-@keyframes flow-browser-cursor-path {
-  0%,100% { transform:translate3d(0,0,0) rotate(-8deg); }
-  18% { transform:translate3d(54px,18px,0) rotate(4deg); }
-  38% { transform:translate3d(118px,4px,0) rotate(13deg); }
-  57% { transform:translate3d(154px,62px,0) rotate(-2deg); }
-  76% { transform:translate3d(78px,86px,0) rotate(-12deg); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .flow-browser-cursor { animation:none !important; }
-}
-@media (max-width:640px) {
-  .flow-browser-cursor-shape { width:31px; height:35px; }
-}
-
-
-/* Browser pointer: recognisable OS-style arrow, contained by the preview. */
-.browser-viewport { position:relative !important; }
-.flow-browser-cursor {
-  position:absolute; z-index:8; left:8%; top:12%;
-  display:flex; flex-direction:column; align-items:flex-start;
-  pointer-events:none; filter:drop-shadow(0 2px 2px rgba(0,0,0,.8));
-  animation:flow-cursor-route 5.8s cubic-bezier(.45,0,.25,1) infinite;
-  will-change:left,top;
-}
-.flow-browser-cursor-shape { width:25px; height:34px; overflow:visible; }
-.flow-browser-cursor-caption {
-  margin:2px 0 0 17px; padding:2px 5px; border-radius:4px;
-  background:rgba(8,11,16,.86); color:#fff;
-  font:600 8px/1.2 ui-sans-serif,system-ui,sans-serif;
-  letter-spacing:.02em; white-space:nowrap;
-}
-.flow-browser-cursor--click .flow-browser-cursor-shape { animation:flow-pointer-click .55s ease-in-out infinite; }
-.flow-browser-click-ring {
-  position:absolute; left:3px; top:5px; width:20px; height:20px;
-  border:1.5px solid #65e5b0; border-radius:50%;
-  animation:flow-click-ripple .9s ease-out infinite;
-}
-@keyframes flow-cursor-route {
-  0%,100% { left:8%; top:12%; }
-  20% { left:36%; top:18%; }
-  42% { left:61%; top:34%; }
-  64% { left:43%; top:62%; }
-  82% { left:76%; top:48%; }
-}
-@keyframes flow-pointer-click { 0%,100% { transform:scale(1); } 45% { transform:scale(.88); } }
-@keyframes flow-click-ripple { 0% { transform:scale(.45); opacity:.9; } 100% { transform:scale(1.7); opacity:0; } }
-@media (prefers-reduced-motion:reduce) {
-  .flow-browser-cursor { animation:none !important; }
-  .flow-browser-cursor--click .flow-browser-cursor-shape,.flow-browser-click-ring { animation:none !important; }
-}
 
 /* High-contrast result surface: keep every metric readable on the dark workspace. */
 .result-panel {
@@ -634,42 +533,3 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .result-save-button:hover { background:#0a9481 !important; }
 .result-panel > div:last-of-type button { min-height:42px; }
 
-/* Actual Playwright target position: no autonomous CSS route or synthetic path. */
-.browser-screenshot-frame {
-  position:relative;
-  flex:none;
-  width:min(100%, 604px);
-  aspect-ratio:16 / 9;
-  max-height:340px;
-}
-.browser-screenshot-frame .browser-viewport-image {
-  width:100%;
-  height:100%;
-  max-height:none;
-  object-fit:fill;
-}
-.flow-browser-cursor {
-  position:absolute !important;
-  z-index:8;
-  top:0;
-  left:0;
-  display:block;
-  pointer-events:none;
-  transform:translate(-1px,-1px);
-  animation:none !important;
-  transition:left .16s ease-out, top .16s ease-out;
-  filter:drop-shadow(0 2px 2px rgba(0,0,0,.8));
-}
-.flow-browser-cursor-shape { display:block; width:25px; height:34px; }
-.flow-browser-cursor-caption { display:none; }
-.flow-browser-cursor--click .flow-browser-cursor-shape { animation:none !important; }
-.flow-browser-click-ring {
-  position:absolute;
-  left:3px;
-  top:5px;
-  width:20px;
-  height:20px;
-  border:1.5px solid #65e5b0;
-  border-radius:50%;
-  animation:flow-click-ripple .65s ease-out 1;
-}
