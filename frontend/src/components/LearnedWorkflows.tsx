@@ -40,12 +40,11 @@ export default function LearnedWorkflows({ onCreated }: { onCreated: (runId: str
   }
 
   return (
-    <section className="learned-workflows" aria-label="Learned browser workflows">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold text-[#35443a]">Learned workflows</h2>
-        <button type="button" onClick={() => void refresh()} className="text-[10px] text-[#718076] hover:text-[#287747]">Refresh</button>
-      </div>
-      <p className="mt-1 text-[10px] leading-relaxed text-[#8a968d]">Routines you explicitly saved with the Chrome observer.</p>
+    <details className="sidebar-disclosure learned-disclosure">
+      <summary><span>Learned workflows</span><span className="sidebar-disclosure-count">{items.length}</span></summary>
+      <section className="learned-workflows sidebar-disclosure-content" aria-label="Learned browser workflows">
+        <div className="mb-2 flex justify-end"><button type="button" onClick={() => void refresh()} className="text-[10px] text-[#aab3c2] hover:text-white">Refresh</button></div>
+        <p className="mb-2 text-[11px] leading-relaxed text-[#aab3c2]">Routines saved from your Chrome activity.</p>
       {loading ? <p className="py-3 text-xs text-[#87938a]">Loading workflows…</p> : items.length === 0 ? (
         <p className="py-3 text-xs leading-relaxed text-[#87938a]">No learned workflows yet. Install the TestFlow Observer extension and record a routine.</p>
       ) : (
@@ -63,6 +62,7 @@ export default function LearnedWorkflows({ onCreated }: { onCreated: (runId: str
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-[10px] text-red-700">{error}</p>}
-    </section>
+      </section>
+    </details>
   );
 }
