@@ -14,7 +14,7 @@ import ReleaseReadiness from "@/components/ReleaseReadiness";
 import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
-import TeamWorkspace from "@/components/TeamWorkspace";
+import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
@@ -33,7 +33,7 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
-  const [savedTestsVersion, setSavedTestsVersion] = useState(0);
+  const [savedTestsVersion, setSavedTestsVersion] = useState(0);\n  const [settingsOpen, setSettingsOpen] = useState(false);
   const config = useConfig();
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export default function Home() {
           <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> {account?.workspace.name ?? "QA desk"}</span>
         </div>
         <div className="flex items-center gap-3">
-          <CommandPalette />
+          <CommandPalette />\n          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Settings</button>}
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
           {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
