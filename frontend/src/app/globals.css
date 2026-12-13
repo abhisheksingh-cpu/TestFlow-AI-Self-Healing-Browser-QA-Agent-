@@ -4,25 +4,22 @@
 
 @layer base {
   body {
-    @apply text-slate-900 antialiased;
+    @apply bg-slate-50 text-slate-900 antialiased;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     line-height: 1.5;
-    background:
-      radial-gradient(ellipse at 8% 4%, rgba(221, 214, 254, .62), transparent 34rem),
-      radial-gradient(ellipse at 94% 18%, rgba(251, 207, 232, .48), transparent 32rem),
-      #f8f7fc;
+    background-color: #f8fafc;
   }
   button, input, textarea { font: inherit; }
-  ::selection { background: #ddd6fe; color: #3b0764; }
+  ::selection { background: #bfdbfe; color: #1e3a8a; }
 }
 
 .app-header {
-  background: linear-gradient(112deg, #49338d 0%, #7152bb 48%, #a65da7 100%);
-  box-shadow: 0 10px 32px rgba(81, 57, 142, .18);
+  background: #1d4ed8;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .10);
 }
 .brand-mark { animation: brand-float 4s ease-in-out infinite; }
 .companion-hero {
-  background: linear-gradient(125deg, #5d45a6 0%, #8061c7 55%, #bd73b5 100%);
+  background: #2563eb;
 }
 .companion-orb {
   position: absolute;
@@ -42,10 +39,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.chat-assistant { border: 1px solid #eee9fb; background: #f7f4ff; color: #44356d; border-bottom-left-radius: 6px; }
-.chat-user { background: linear-gradient(120deg, #7659bc, #9b65bd); color: white; border-bottom-right-radius: 6px; }
-.companion-send { background: linear-gradient(110deg, #6d50b3, #a65eac); box-shadow: 0 8px 18px rgba(112, 77, 177, .22); }
-.companion-send:hover { box-shadow: 0 10px 22px rgba(112, 77, 177, .3); }
+.chat-assistant { border: 1px solid #dbeafe; background: #eff6ff; color: #1e3a8a; border-bottom-left-radius: 6px; }
+.chat-user { background: #2563eb; color: white; border-bottom-right-radius: 6px; }
+.companion-send { background: #2563eb; box-shadow: 0 5px 14px rgba(37, 99, 235, .18); }
+.companion-send:hover { background: #1d4ed8; box-shadow: 0 7px 16px rgba(37, 99, 235, .22); }
 .voice-button { min-height: 36px; }
 .companion-shell { animation: panel-enter .45s ease-out both; }
 .workspace-label { min-height: 38px; }
@@ -54,10 +51,10 @@
 .report p, .report ul, .report ol { @apply my-2; }
 .report ul { @apply list-disc pl-5; }
 .report ol { @apply list-decimal pl-5; }
-.report code { @apply rounded bg-violet-100 px-1 font-mono text-xs; }
+.report code { @apply rounded bg-blue-100 px-1 font-mono text-xs; }
 .report table { @apply my-2 w-full border-collapse text-xs; }
-.report th, .report td { @apply border border-violet-100 px-2 py-1 text-left; }
-.report th { @apply bg-violet-50; }
+.report th, .report td { @apply border border-blue-200 px-2 py-1 text-left; }
+.report th { @apply bg-blue-50; }
 
 @keyframes brand-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(5deg); } }
 @keyframes avatar-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-4deg); } }
