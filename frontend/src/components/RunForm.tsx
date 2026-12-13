@@ -9,6 +9,7 @@ const KEY_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
 const FIELD =
   "w-full rounded-lg border border-gray-500 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
 const LABEL = "mb-1 mt-3 block text-sm font-semibold";
+const MAX_GOAL_LENGTH = 5000;
 
 interface Credential {
   key: string;
@@ -46,6 +47,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
       return setError("Enter a full website address, for example http://localhost:8080");
     }
     if (goal.trim().length < 10) return setError("Describe the goal in at least 10 characters.");
+    if (goal.length > MAX_GOAL_LENGTH) return setError(`Keep the goal under ${MAX_GOAL_LENGTH.toLocaleString()} characters.`);
     const filled = credentials.filter((c) => c.key.trim() || c.value);
     if (filled.some((c) => !KEY_PATTERN.test(c.key.trim()))) {
       return setError("Credential names use lowercase letters, digits and _ (for example password).");
@@ -74,9 +76,22 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
       <label htmlFor="url" className={LABEL}>Website URL</label>
       <input id="url" type="text" value={url} onChange={(e) => setUrl(e.target.value)} className={FIELD} />
 
-      <label htmlFor="goal" className={LABEL}>What should the agent do?</label>
-      <textarea id="goal" rows={4} value={goal} onChange={(e) => setGoal(e.target.value)} className={`${FIELD} resize-none`} />
-      <p className="mt-1 text-xs text-gray-600">Write {"{{name}}"} where a secret goes, and add it below.</p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <label htmlFor="goal" className="text-sm font-semibold">What should the agent do?</label>
+        <span id="goal-counter" aria-live="polite" className={`text-xs tabular-nums ${goal.length >= MAX_GOAL_LENGTH ? "font-semibold text-amber-700" : "text-gray-500"}`}>
+          {goal.length.toLocaleString()} / {MAX_GOAL_LENGTH.toLocaleString()}
+        </span>
+      </div>
+      <textarea
+        id="goal"
+        rows={5}
+        maxLength={MAX_GOAL_LENGTH}
+        aria-describedby="goal-help goal-counter"
+        value={goal}
+        onChange={(e) => setGoal(e.target.value)}
+        className={`${FIELD} resize-y`}
+      />
+      <p id="goal-help" className="mt-1 text-xs text-gray-600">Describe the task in detail. Write {"{{name}}"} where a secret goes, and add it below.</p>
 
       <p className={LABEL}>Test credentials (the AI never sees the values)</p>
       <div className="space-y-2">
