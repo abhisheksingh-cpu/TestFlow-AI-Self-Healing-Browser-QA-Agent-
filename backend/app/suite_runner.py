@@ -1,0 +1,133 @@
+"""Server-managed sequential suite execution with durable progress records."""
+
+import asyncio
+import logging
+import time
+
+from app.config import Settings
+from app.db.repository import RunRepository
+from app.models.api import CreateRunRequest, SuiteExecution, SuiteExecutionResult
+from app.runner import RunManager
+
+log = logging.getLogger(__name__)
+TERMINAL_RUNS = {"passed", "failed", "error", "cancelled"}
+
+
+class SuiteRunManager:
+    """Orchestrates saved tests sequentially and persists progress after each state change."""
+
+    def __init__(self, *, repo: RunRepository, runs: RunManager, settings: Settings) -> None:
+        self._repo = repo
+        self._runs = runs
+        self._settings = settings
+        self._tasks: dict[str, asyncio.Task] = {}
+
+    async def start(self, suite_id: str) -> SuiteExecution | None:
+        suite = await self._repo.get_suite(suite_id)
+        if suite is None:
+            return None
+        tests = await self._repo.get_saved_tests_by_ids(suite.test_ids)
+        if len(tests) != len(suite.test_ids):
+            raise ValueError("This suite references a saved test that no longer exists. Edit the suite before running it.")
+        if not tests:
+            raise ValueError("Add at least one saved test to this suite before running it.")
+
+        execution = await self._repo.create_suite_execution(suite.id, suite.name)
+        task = asyncio.create_task(self._execute(execution.id, tests))
+        self._tasks[execution.id] = task
+        task.add_done_callback(lambda _task: self._tasks.pop(execution.id, None))
+        return execution
+
+    async def shutdown(self) -> None:
+        for task in list(self._tasks.values()):
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+
+    async def _save(
+        self,
+        execution_id: str,
+        status: str,
+        results: list[SuiteExecutionResult],
+        summary: str | None = None,
+        *,
+        finished: bool = False,
+    ) -> None:
+        await self._repo.update_suite_execution(
+            execution_id,
+            status=status,
+            results=[item.model_dump() for item in results],
+            summary=summary,
+            finished=finished,
+        )
+
+    async def _execute(self, execution_id: str, tests: list) -> None:
+        results: list[SuiteExecutionResult] = []
+        await self._save(execution_id, "running", results)
+        try:
+            for test in tests:
+                result = SuiteExecutionResult(
+                    test_id=test.id,
+                    test_name=test.name,
+                    status="queued",
+                )
+                results.append(result)
+                await self._save(execution_id, "running", results)
+                try:
+                    run_id = await self._runs.start_run(
+                        CreateRunRequest(url=test.url, goal=test.goal)
+                    )
+                    result.run_id = run_id
+                    result.status = "running"
+                    await self._save(execution_id, "running", results)
+
+                    # Allow the configured agent timeout plus the human approval window.
+                    deadline = time.monotonic() + (
+                        self._settings.run_timeout_seconds
+                        + self._settings.approval_timeout_seconds
+                        + 60
+                    )
+                    status = await self._repo.get_status(run_id)
+                    while status in {"queued", "running", "needs_approval"} and time.monotonic() < deadline:
+                        result.status = status
+                        await self._save(execution_id, "running", results)
+                        await asyncio.sleep(1)
+                        status = await self._repo.get_status(run_id)
+
+                    if status not in TERMINAL_RUNS:
+                        await self._runs.cancel(run_id)
+                        result.status = "error"
+                        result.summary = "Timed out while waiting for this test to finish."
+                    else:
+                        detail = await self._repo.get_run(run_id)
+                        result.status = status
+                        result.summary = detail.summary if detail else "Run finished; details are unavailable."
+                except Exception as exc:
+                    log.exception("Suite execution %s failed to start test %s", execution_id, test.id)
+                    result.status = "error"
+                    result.summary = f"{type(exc).__name__}: {str(exc)[:180]}"
+
+                await self._save(execution_id, "running", results)
+
+            statuses = [item.status for item in results]
+            if statuses and all(status == "passed" for status in statuses):
+                final_status = "passed"
+                summary = f"All {len(results)} tests passed."
+            elif "failed" in statuses:
+                final_status = "failed"
+                summary = f"{statuses.count('passed')} of {len(results)} tests passed; at least one test failed."
+            elif "error" in statuses:
+                final_status = "error"
+                summary = f"{statuses.count('passed')} of {len(results)} tests passed; one or more tests had an execution error."
+            else:
+                final_status = "cancelled"
+                summary = "The suite did not complete."
+            await self._save(execution_id, final_status, results, summary, finished=True)
+        except asyncio.CancelledError:
+            await self._save(
+                execution_id,
+                "error",
+                results,
+                "The suite runner stopped before execution completed.",
+                finished=True,
+            )
