@@ -23,6 +23,7 @@ class Base(DeclarativeBase):
     pass
 
 current_workspace_id: ContextVar[str | None] = ContextVar("testflow_workspace_id", default=None)
+current_actor_id: ContextVar[str | None] = ContextVar("testflow_actor_id", default=None)
 
 class WorkspaceOwned:
     workspace_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)

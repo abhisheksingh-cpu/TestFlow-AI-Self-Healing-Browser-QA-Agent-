@@ -20,6 +20,7 @@ from app.codegen.report import markdown_report
 from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
 from app.db.tables import ActivityRow, RunCommentRow, current_workspace_id
+from app.audit import record_activity
 from sqlalchemy import select
 import uuid
 from app.demo import SCENARIOS, DemoError, resolve
@@ -190,7 +191,9 @@ async def create_learned_workflow(
     observed_origins = {f"{urlsplit(str(event.url)).scheme}://{urlsplit(str(event.url)).netloc}" for event in body.events}
     if observed_origins != {origin}:
         raise HTTPException(status_code=422, detail="All observed steps must belong to the workflow's declared origin")
-    return await repo.create_workflow(body)
+    workflow = await repo.create_workflow(body)
+    await record_activity(request.app.state.sessions, "workflow_created", details={"workflow_id": workflow.id, "name": workflow.name})
+    return workflow
 
 
 @router.get("/workflows", response_model=list[LearnedWorkflow])
@@ -209,6 +212,7 @@ async def delete_learned_workflow(
         raise HTTPException(status_code=403, detail="Workflow learning is unavailable in replay demo mode")
     if not await repo.delete_workflow(workflow_id):
         raise HTTPException(status_code=404, detail="Learned workflow not found")
+    await record_activity(request.app.state.sessions, "workflow_deleted", details={"workflow_id": workflow_id})
 
 
 @router.post("/runs", status_code=202, response_model=CreateRunResponse, dependencies=[Depends(rate_limit)])
@@ -229,16 +233,7 @@ async def create_run(
     except UrlNotAllowedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
-    workspace_id = current_workspace_id.get()
-    if workspace_id:
-        async with request.app.state.sessions() as db:
-            db.add(ActivityRow(
-                id=uuid.uuid4().hex,
-                workspace_id=workspace_id,
-                action="run_created",
-                details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]},
-            ))
-            await db.commit()
+    await record_activity(request.app.state.sessions, "run_created", details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]})
     return CreateRunResponse(run_id=run_id, status="queued")
 
 
@@ -248,9 +243,11 @@ async def list_runs(repo: RunRepository = Depends(get_repo)) -> list[RunSummary]
 
 
 @router.post("/saved-tests", response_model=SavedTest, status_code=201)
-async def create_saved_test(body: SaveTestRequest, repo: RunRepository = Depends(get_repo)) -> SavedTest:
+async def create_saved_test(body: SaveTestRequest, request: Request, repo: RunRepository = Depends(get_repo)) -> SavedTest:
     """Save a reusable test definition. Credential values are deliberately never accepted."""
-    return await repo.create_saved_test(body.name.strip(), str(body.url), body.goal.strip())
+    saved = await repo.create_saved_test(body.name.strip(), str(body.url), body.goal.strip())
+    await record_activity(request.app.state.sessions, "saved_test_created", details={"test_id": saved.id, "name": saved.name})
+    return saved
 
 
 @router.get("/saved-tests", response_model=list[SavedTest])
@@ -259,17 +256,20 @@ async def list_saved_tests(repo: RunRepository = Depends(get_repo)) -> list[Save
 
 
 @router.delete("/saved-tests/{test_id}", status_code=204)
-async def delete_saved_test(test_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], repo: RunRepository = Depends(get_repo)) -> None:
+async def delete_saved_test(test_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], request: Request, repo: RunRepository = Depends(get_repo)) -> None:
     if not await repo.delete_saved_test(test_id):
         raise HTTPException(status_code=404, detail="Saved test not found")
+    await record_activity(request.app.state.sessions, "saved_test_deleted", details={"test_id": test_id})
 
 
 @router.post("/suites", response_model=TestSuite, status_code=201)
-async def create_suite(body: CreateSuiteRequest, repo: RunRepository = Depends(get_repo)) -> TestSuite:
+async def create_suite(body: CreateSuiteRequest, request: Request, repo: RunRepository = Depends(get_repo)) -> TestSuite:
     existing = await repo.get_saved_tests_by_ids(body.test_ids)
     if len(existing) != len(body.test_ids):
         raise HTTPException(status_code=422, detail="One or more saved tests no longer exist")
-    return await repo.create_suite(body.name.strip(), body.test_ids)
+    suite = await repo.create_suite(body.name.strip(), body.test_ids)
+    await record_activity(request.app.state.sessions, "suite_created", details={"suite_id": suite.id, "name": suite.name, "test_count": len(suite.test_ids)})
+    return suite
 
 
 @router.get("/suites", response_model=list[TestSuite])
@@ -278,9 +278,10 @@ async def list_suites(repo: RunRepository = Depends(get_repo)) -> list[TestSuite
 
 
 @router.delete("/suites/{suite_id}", status_code=204)
-async def delete_suite(suite_id: SuiteId, repo: RunRepository = Depends(get_repo)) -> None:
+async def delete_suite(suite_id: SuiteId, request: Request, repo: RunRepository = Depends(get_repo)) -> None:
     if not await repo.delete_suite(suite_id):
         raise HTTPException(status_code=404, detail="Test suite not found")
+    await record_activity(request.app.state.sessions, "suite_deleted", details={"suite_id": suite_id})
 
 
 @router.post("/suites/{suite_id}/executions", status_code=202, response_model=SuiteExecution, dependencies=[Depends(rate_limit)])
@@ -293,6 +294,7 @@ async def start_suite_execution(suite_id: SuiteId, request: Request, manager: Su
         raise HTTPException(status_code=422, detail=str(exc)) from None
     if execution is None:
         raise HTTPException(status_code=404, detail="Test suite not found")
+    await record_activity(request.app.state.sessions, "suite_execution_started", details={"suite_id": suite_id, "execution_id": execution.id})
     return execution
 
 

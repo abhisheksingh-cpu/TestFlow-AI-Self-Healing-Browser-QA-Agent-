@@ -3,7 +3,10 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id
+from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id, current_actor_id
+from app.audit import record_activity
+from app.email import send_invitation_email
+from urllib.parse import quote
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
@@ -34,6 +37,7 @@ async def register(request: Request):
         user, ws = UserRow(id=uuid.uuid4().hex,email=email,password_hash=_hash(password)), WorkspaceRow(id=uuid.uuid4().hex,name=name)
         db.add_all([user,ws]); await db.flush()
         db.add(MembershipRow(id=uuid.uuid4().hex,user_id=user.id,workspace_id=ws.id,role="owner"))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=ws.id, user_id=user.id, action="account_registered", details={"email": email}))
         token=secrets.token_urlsafe(48)
         db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=ws.id,expires_at=datetime.now(UTC)+timedelta(days=14)))
         await db.commit()
@@ -48,7 +52,9 @@ async def login(request: Request):
         member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==user.id).order_by(MembershipRow.created_at))).scalars().first()
         if not member: raise HTTPException(403,"No workspace membership")
         ws=await db.get(WorkspaceRow,member.workspace_id); token=secrets.token_urlsafe(48)
-        db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=member.workspace_id,expires_at=datetime.now(UTC)+timedelta(days=14))); await db.commit()
+        db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=member.workspace_id,expires_at=datetime.now(UTC)+timedelta(days=14)))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=member.workspace_id, user_id=user.id, action="account_login", details={}))
+        await db.commit()
     response=JSONResponse({"user":{"email":user.email},"workspace":{"id":ws.id,"name":ws.name,"role":member.role}}); _cookie(response,token); return response
 
 @router.post("/logout")
@@ -57,7 +63,10 @@ async def logout(request: Request):
     if token:
         async with request.app.state.sessions() as db:
             row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
-            if row: await db.delete(row); await db.commit()
+            if row:
+                db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=row.workspace_id, user_id=row.user_id, action="account_logout", details={}))
+                await db.delete(row)
+                await db.commit()
     response=JSONResponse({"logged_out":True}); response.delete_cookie("testflow_session",path="/"); return response
 
 @router.get("/me")
@@ -116,14 +125,42 @@ async def create_invitation(request: Request):
         raise HTTPException(403, "Admins can invite members but cannot grant admin access")
     token = secrets.token_urlsafe(32)
     async with request.app.state.sessions() as db:
+        workspace = await db.get(WorkspaceRow, workspace_id)
+        if not workspace:
+            raise HTTPException(404, "Workspace not found")
         db.add(InvitationRow(id=uuid.uuid4().hex, workspace_id=workspace_id, email=invited_email,
             role=invited_role, token_hash=hashlib.sha256(token.encode()).hexdigest(),
             expires_at=datetime.now(UTC) + timedelta(days=7)))
         db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
             action="member_invited", details={"email": invited_email, "role": invited_role}))
         await db.commit()
-    return {"email": invited_email, "role": invited_role, "invite_token": token,
-            "expires_in_days": 7, "note": "Share this one-time token with the invitee; email delivery is not configured."}
+        workspace_name = workspace.name
+
+    settings = request.app.state.settings
+    if settings.resend_api_key and settings.email_from:
+        invite_url = f"{settings.app_base_url.rstrip('/')}/?invite={quote(token, safe='')}"
+        try:
+            await send_invitation_email(
+                api_key=settings.resend_api_key, sender=settings.email_from,
+                recipient=invited_email, workspace_name=workspace_name,
+                inviter_email=email, role=invited_role, invite_url=invite_url,
+            )
+            await record_activity(request.app.state.sessions, "invitation_email_sent",
+                workspace_id=workspace_id, user_id=user_id,
+                details={"email": invited_email, "role": invited_role, "delivery": "sent"})
+            return {"email": invited_email, "role": invited_role, "delivery": "sent",
+                    "invite_url": invite_url, "expires_in_days": 7}
+        except Exception as exc:
+            await record_activity(request.app.state.sessions, "invitation_email_failed",
+                workspace_id=workspace_id, user_id=user_id,
+                details={"email": invited_email, "error_type": type(exc).__name__})
+            return {"email": invited_email, "role": invited_role, "delivery": "failed",
+                    "invite_token": token, "expires_in_days": 7,
+                    "note": "Email delivery failed. Share this one-time token securely instead."}
+
+    return {"email": invited_email, "role": invited_role, "delivery": "not_configured",
+            "invite_token": token, "expires_in_days": 7,
+            "note": "Configure RESEND_API_KEY and EMAIL_FROM to send invitations automatically."}
 
 
 @router.post("/invitations/accept")
@@ -200,11 +237,14 @@ async def remove_member(member_id: str, request: Request):
 async def workspace_activity(request: Request):
     user_id, email, workspace_id, role = await _identity(request)
     async with request.app.state.sessions() as db:
-        rows = (await db.execute(select(ActivityRow).where(
-            ActivityRow.workspace_id == workspace_id
-        ).order_by(ActivityRow.created_at.desc()).limit(100))).scalars().all()
-        return {"events": [{"id": row.id, "action": row.action, "details": row.details,
-            "created_at": row.created_at.isoformat()} for row in rows]}
+        rows = (await db.execute(select(ActivityRow, UserRow.email).outerjoin(
+            UserRow, UserRow.id == ActivityRow.user_id
+        ).where(ActivityRow.workspace_id == workspace_id)
+         .order_by(ActivityRow.created_at.desc(), ActivityRow.id.desc()).limit(101))).all()
+        events = [{"id": row.id, "action": row.action, "details": row.details,
+            "user_id": row.user_id, "actor_email": actor_email,
+            "created_at": row.created_at.isoformat()} for row, actor_email in rows[:100]]
+        return {"events": events, "next_cursor": events[-1]["id"] if len(rows) > 100 and events else None}
 
 async def require_api_key(request: Request):
     settings=request.app.state.settings
@@ -219,15 +259,21 @@ async def require_api_key(request: Request):
                 member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
                 if member:
                     marker=current_workspace_id.set(row.workspace_id)
+                    actor_marker=current_actor_id.set(row.user_id)
                     try: yield
-                    finally: current_workspace_id.reset(marker)
+                    finally:
+                        current_actor_id.reset(actor_marker)
+                        current_workspace_id.reset(marker)
                     return
     if not settings.api_key:
         raise HTTPException(503, "Live API authentication is not configured")
     key=request.headers.get("X-API-Key","")
     if secrets.compare_digest(key,settings.api_key):
         marker=current_workspace_id.set("legacy")
+        actor_marker=current_actor_id.set(None)
         try: yield
-        finally: current_workspace_id.reset(marker)
+        finally:
+            current_actor_id.reset(actor_marker)
+            current_workspace_id.reset(marker)
         return
     raise HTTPException(401,"Sign in to your TestFlow workspace")
