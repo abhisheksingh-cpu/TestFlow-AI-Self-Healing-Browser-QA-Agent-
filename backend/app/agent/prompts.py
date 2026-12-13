@@ -94,7 +94,7 @@ def build_prompt(
     issues = "\n".join(f"- {i}" for i in observation.recent_issues) or "(none)"
     secrets = ", ".join("{{" + p + "}}" for p in placeholders) or "(none)"
     error_block = f"\nLAST ACTION FAILED: {last_error}\n" if last_error else ""
-    retrieval_goal = bool(re.search(r"\\b(find|search|browse|list|look up|identify|compare|research|jobs?|roles?|openings|articles?|products?)\\b", goal, re.IGNORECASE))
+    retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|jobs?|roles?|openings|articles?|products?|inspect|explore)\b", goal, re.IGNORECASE))
     page_content = observation.visible_text[:5000] if retrieval_goal else "(omitted for non-retrieval tasks)"
     return (
         f"{RULES}\n\nGOAL: {goal}\nStep {step_index} of at most {max_steps}.\n"
