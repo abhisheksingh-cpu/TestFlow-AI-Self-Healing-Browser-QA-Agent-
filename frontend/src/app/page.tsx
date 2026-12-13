@@ -68,26 +68,29 @@ export default function Home() {
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
 
   if (config === null) {
-    return <main className="min-h-screen bg-[#f7faf7] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-white" /></main>;
+    return <main className="min-h-screen bg-[#141618] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-[#1a1d20]" /></main>;
   }
 
   if (needsKey) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f7faf7] px-6 py-12">
-        <section className="w-full max-w-md rounded-2xl border border-[#e2eae3] bg-white p-7">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#398457]">TestFlow workspace</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#17231b]">{authMode === "login" ? "Welcome back." : "Create your workspace."}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#68766c]">Sign in or create an account. Your tests and runs are isolated to your workspace.</p>
+      <main className="auth-page">
+        <section className="auth-card w-full max-w-md rounded-2xl p-7">
+          <div className="auth-brand">
+            <span className="auth-flow-mark flow-mascot flow-mascot--idle"><img src="/flow-mark.svg" alt="Flow, your TestFlow QA companion" /></span>
+            <span className="auth-brand-name">TESTFLOW</span>
+          </div>
+          <h1 className="mt-5 text-2xl font-semibold tracking-tight">{authMode === "login" ? "Welcome back." : "Hey, welcome to TestFlow."}</h1>
+          <p className="mt-2 text-sm leading-relaxed">{authMode === "login" ? "Good to see you again. Flow is ready when you are." : "Your new QA teammate is happy you're here. Let's make testing feel effortless."}</p>
           <form onSubmit={handleAuthSubmit} className="mt-6 space-y-3">
-            <label className="block text-sm font-medium text-[#26352b]">Email</label>
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" />
-            {authMode === "register" && <><label className="block text-sm font-medium text-[#26352b]">Workspace name</label><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={100} required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" /></>}
-            <label className="block text-sm font-medium text-[#26352b]">Password</label>
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} minLength={12} required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" />
-            {authError && <p role="alert" className="text-sm text-red-600">{authError}</p>}
-            <button type="submit" className="w-full rounded-lg bg-[#287747] px-4 py-3 text-sm font-semibold text-white">{authMode === "login" ? "Sign in" : "Create account"}</button>
+            <label className="auth-label block text-sm font-medium">Email</label>
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required className="auth-input w-full rounded-lg px-4 py-3 text-sm" />
+            {authMode === "register" && <><label className="auth-label block text-sm font-medium">Workspace name</label><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={100} required className="auth-input w-full rounded-lg px-4 py-3 text-sm" /></>}
+            <label className="auth-label block text-sm font-medium">Password</label>
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} minLength={12} required className="auth-input w-full rounded-lg px-4 py-3 text-sm" />
+            {authError && <p role="alert" className="text-sm text-red-400">{authError}</p>}
+            <button type="submit" className="auth-submit w-full rounded-lg px-4 py-3 text-sm font-semibold">{authMode === "login" ? "Sign in" : "Create account"}</button>
           </form>
-          <button type="button" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }} className="mt-4 text-sm font-medium text-[#287747]">{authMode === "login" ? "New to TestFlow? Create an account" : "Already have an account? Sign in"}</button>
+          <button type="button" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }} className="auth-switch mt-5 text-sm font-medium">{authMode === "login" ? "New to TestFlow? Create an account" : "Already have an account? Sign in"}</button>
         </section>
       </main>
     );

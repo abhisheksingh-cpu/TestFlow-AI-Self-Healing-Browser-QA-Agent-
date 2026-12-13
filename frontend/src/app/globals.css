@@ -591,3 +591,43 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .visual-regression button { border:1px solid #465262; border-radius:6px; padding:7px 10px; color:#edf1f6; font-size:11px; font-weight:600; }
 .visual-regression button:disabled { opacity:.4; cursor:not-allowed; }
 .visual-regression .vr-muted { color:#8994a3; font-size:11px; }
+
+
+/* Auth experience: Flow greets users before they enter the workspace. */
+.auth-page {
+  display:flex;
+  min-height:100vh;
+  align-items:center;
+  justify-content:center;
+  padding:48px 24px;
+  background:#111315 !important;
+  color:#f4f5f6 !important;
+}
+.auth-card {
+  border:1px solid #34383d;
+  background:#1a1d20;
+  box-shadow:0 24px 80px rgba(0,0,0,.32);
+}
+.auth-brand { display:flex; align-items:center; gap:12px; }
+.auth-flow-mark { width:64px; height:64px; }
+.auth-flow-mark img { width:100%; height:100%; object-fit:contain; }
+.auth-brand-name { color:#f3f4f6; font-size:11px; font-weight:800; letter-spacing:.2em; }
+.auth-card h1 { color:#fff; }
+.auth-card > p { color:#a7adb5; }
+.auth-label { margin-top:13px; color:#d8dce2; }
+.auth-input { border:1px solid #3b4149; background:#111418; color:#f5f6f7; outline:none; }
+.auth-input:focus { border-color:#aeb6c2; box-shadow:0 0 0 3px rgba(174,182,194,.12); }
+.auth-submit { background:#f4f5f6; color:#111315; transition:background .16s ease, transform .16s ease; }
+.auth-submit:hover { background:#dfe2e6; transform:translateY(-1px); }
+.auth-switch { color:#c3cad3; }
+.auth-switch:hover { color:#fff; }
+@media (prefers-reduced-motion:reduce) { .auth-flow-mark { animation:none !important; } }
+
+/* Neutral charcoal workspace background; keep surfaces subtly differentiated. */
+html, body { background:#141618 !important; }
+.coworker-app { background:#141618 !important; }
+.coworker-grid { background:#141618 !important; }
+.coworker-conversation { background:#141618 !important; }
+.coworker-sidebar, .coworker-context { background:#191c1f !important; }
+.coworker-topbar, .conversation-heading, .context-heading, .conversation-footnote { background:#191c1f !important; }
+.conversation-body { background:#141618 !important; }
