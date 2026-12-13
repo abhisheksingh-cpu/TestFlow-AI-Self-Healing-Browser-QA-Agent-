@@ -52,6 +52,9 @@ def test_invitation_fallback_acceptance_and_workspace_audit(tmp_path):
             assert accepted.status_code == 200
             assert accepted.json()["workspace_id"] == workspace_id
             assert teammate.get("/api/auth/me").json()["workspace"]["id"] == workspace_id
+            teammate.post("/api/auth/logout")
+            teammate.post("/api/auth/login", json={"email": "teammate@example.com", "password": "another-correct-horse-battery"})
+            assert teammate.get("/api/auth/me").json()["workspace"]["id"] == workspace_id
 
         activity = owner.get("/api/auth/activity").json()
         actions = {event["action"] for event in activity["events"]}

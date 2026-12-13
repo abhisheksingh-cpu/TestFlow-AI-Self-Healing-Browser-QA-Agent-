@@ -57,7 +57,7 @@ async def login(request: Request):
     async with request.app.state.sessions() as db:
         user=(await db.execute(select(UserRow).where(UserRow.email==email))).scalar_one_or_none()
         if not user or not _valid(password,user.password_hash): raise HTTPException(401,"Email or password is incorrect")
-        member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==user.id).order_by(MembershipRow.created_at))).scalars().first()
+        member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==user.id).order_by(MembershipRow.created_at.desc()))).scalars().first()
         if not member: raise HTTPException(403,"No workspace membership")
         ws=await db.get(WorkspaceRow,member.workspace_id); token=secrets.token_urlsafe(48)
         db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=member.workspace_id,expires_at=datetime.now(UTC)+timedelta(days=14)))
