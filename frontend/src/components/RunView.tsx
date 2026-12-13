@@ -97,7 +97,8 @@ export default function RunView({ state }: { state: RunState }) {
               </p>
               {state.live.action && <p className="text-sm text-gray-700">{state.live.action.reasoning}</p>}
               {state.live.title && <p className="text-xs text-gray-600">Page: {state.live.title}</p>}
-            </div>          </li>
+            </div>
+          </li>
         )}
       </ol>
       <div ref={endRef} />
