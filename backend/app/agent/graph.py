@@ -257,10 +257,13 @@ class GraphAgent(Agent):
             action = AgentAction.model_validate(state["plan"][position])
             element = self._element(state, action)
             number = state["step_index"] + 1
+            cursor_reader = getattr(browser, "cursor_position", None)
+            cursor_position = await cursor_reader(action, element) if cursor_reader else None
             await rec.event(
                 "action",
                 {
                     "index": number,
+                    "cursor_position": cursor_position,
                     "action": action.action,
                     "element_ref": action.element_ref,
                     "element_label": element.text if element else "",

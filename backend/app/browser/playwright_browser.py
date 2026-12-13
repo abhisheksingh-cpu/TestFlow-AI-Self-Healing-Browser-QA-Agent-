@@ -100,6 +100,45 @@ class PlaywrightSession:
         """The current document title, used as an independent completion signal."""
         return await self._page.title()
 
+    async def cursor_position(self, action: AgentAction, element: PageElement | None) -> dict | None:
+        """Return the real target point in page-viewport pixels for the live preview."""
+        try:
+            if action.action in ("click", "type") and element:
+                for selector in element.locators:
+                    locator = self._page.locator(selector).first
+                    if await locator.count() == 0 or not await locator.is_visible():
+                        continue
+                    await locator.scroll_into_view_if_needed()
+                    box = await locator.bounding_box()
+                    if box:
+                        viewport = self._page.viewport_size or {"width": 1280, "height": 720}
+                        return {
+                            "x": round(box["x"] + box["width"] / 2, 1),
+                            "y": round(box["y"] + box["height"] / 2, 1),
+                            "viewport_width": viewport["width"],
+                            "viewport_height": viewport["height"],
+                            "kind": action.action,
+                        }
+            if action.action == "press_key":
+                box = await self._page.evaluate("""() => {
+                    const el = document.activeElement;
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return {x:r.x, y:r.y, width:r.width, height:r.height};
+                }""")
+                if box:
+                    viewport = self._page.viewport_size or {"width": 1280, "height": 720}
+                    return {
+                        "x": round(box["x"] + box["width"] / 2, 1),
+                        "y": round(box["y"] + box["height"] / 2, 1),
+                        "viewport_width": viewport["width"],
+                        "viewport_height": viewport["height"],
+                        "kind": "press_key",
+                    }
+        except PlaywrightError:
+            return None
+        return None
+
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         try:
             if action.action == "click" and element:
