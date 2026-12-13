@@ -87,7 +87,7 @@ export default function Home() {
             <p className="mt-2 text-sm leading-relaxed text-slate-600">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
             <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
               <label htmlFor="api-key" className="block text-sm font-bold text-slate-700">API key</label>
-              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
               <button type="submit" className="companion-send w-full rounded-full px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
             </form>
           </section>
