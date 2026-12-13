@@ -73,8 +73,6 @@ export default function FlowCursor() {
         <span className="flow-cursor-eye flow-cursor-eye-left" />
         <span className="flow-cursor-eye flow-cursor-eye-right" />
         <span className="flow-cursor-mouth" />
-        <span className="flow-cursor-hand flow-cursor-hand-left" />
-        <span className="flow-cursor-hand flow-cursor-hand-right" />
       </span>
     </div>
   );
