@@ -14,7 +14,7 @@ import ReleaseReadiness from "@/components/ReleaseReadiness";
 import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
-import TeamWorkspace from "@/components/TeamWorkspace";
+import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
@@ -34,6 +34,7 @@ export default function Home() {
   const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
   const [savedTestsVersion, setSavedTestsVersion] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const config = useConfig();
 
   useEffect(() => {
@@ -66,6 +67,10 @@ export default function Home() {
   }
 
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
+
+  if (settingsOpen && account) {
+    return <SettingsPanel account={account} onBack={() => setSettingsOpen(false)} onSignOut={handleSignOut} onAccountUpdated={setAccount} />;
+  }
 
   if (config === null) {
     return <main className="min-h-screen bg-[#141618] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-[#1a1d20]" /></main>;
@@ -110,6 +115,7 @@ export default function Home() {
         </div>
         <div className="flex items-center gap-3">
           <CommandPalette />
+          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Settings</button>}
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
           {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
@@ -117,8 +123,6 @@ export default function Home() {
       </header>
 
       {config.demo_mode && <div className="border-b border-[#e4ece5] bg-[#f1f8f2] px-5 py-2 text-center text-xs text-[#42634b]">Live demo · A real browser runs against the practice shop. {config.replay ? "Recorded AI responses keep this demo consistent." : ""}</div>}
-
-      {!config.demo_mode && account && <TeamWorkspace role={account.workspace.role} />}
 
       <main className="coworker-grid">
         <aside className="coworker-sidebar" aria-label="Workspace navigation">

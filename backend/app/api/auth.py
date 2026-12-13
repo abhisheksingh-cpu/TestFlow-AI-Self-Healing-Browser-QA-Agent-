@@ -49,7 +49,7 @@ async def register(request: Request):
         token=secrets.token_urlsafe(48)
         db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=ws.id,expires_at=datetime.now(UTC)+timedelta(days=14)))
         await db.commit()
-    response=JSONResponse({"user":{"email":email},"workspace":{"id":ws.id,"name":ws.name,"role":"owner"}}); _cookie(response,token); return response
+    response=JSONResponse({"user":{"email":email},"workspace":{"id":ws.id,"name":ws.name,"role":"owner"}}, status_code=201); _cookie(response,token); return response
 
 @router.post("/login")
 async def login(request: Request):
@@ -299,3 +299,63 @@ async def require_api_key(request: Request):
             current_workspace_id.reset(marker)
         return
     raise HTTPException(401,"Sign in to your TestFlow workspace")
+
+
+@router.get("/settings")
+async def account_settings(request: Request):
+    """Return safe, non-secret runtime settings for the signed-in workspace."""
+    user_id, email, workspace_id, role = await _identity(request)
+    settings = request.app.state.settings
+    return {
+        "provider": settings.llm_provider,
+        "model": settings.active_model,
+        "vision_enabled": settings.use_vision,
+        "browser_engine": settings.browser_engine,
+        "headless": settings.headless,
+        "page_timeout_ms": settings.page_timeout_ms,
+        "action_timeout_ms": settings.action_timeout_ms,
+        "max_steps_default": settings.max_steps_default,
+        "max_concurrent_runs": settings.max_concurrent_runs,
+        "email_invites_enabled": bool(settings.resend_api_key and settings.email_from and settings.app_base_url),
+        "workspace_role": role,
+    }
+
+
+@router.patch("/workspace")
+async def rename_workspace(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(403, "Only workspace owners and admins can rename this workspace")
+    body = await request.json()
+    name = str(body.get("name", "")).strip()
+    if not name or len(name) > 100:
+        raise HTTPException(422, "Workspace name must contain 1 to 100 characters")
+    async with request.app.state.sessions() as db:
+        workspace = await db.get(WorkspaceRow, workspace_id)
+        if not workspace:
+            raise HTTPException(404, "Workspace not found")
+        previous = workspace.name
+        workspace.name = name
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="workspace_renamed", details={"previous_name": previous, "name": name}))
+        await db.commit()
+    return {"workspace": {"id": workspace_id, "name": name, "role": role}}
+
+
+@router.post("/password")
+async def change_password(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    body = await request.json()
+    current = str(body.get("current_password", ""))
+    new = str(body.get("new_password", ""))
+    if not 12 <= len(new) <= 256:
+        raise HTTPException(422, "New password must be at least 12 characters")
+    async with request.app.state.sessions() as db:
+        user = await db.get(UserRow, user_id)
+        if not user or not _valid(current, user.password_hash):
+            raise HTTPException(400, "Current password is incorrect")
+        user.password_hash = _hash(new)
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="account_password_changed", details={}))
+        await db.commit()
+    return {"updated": True}
