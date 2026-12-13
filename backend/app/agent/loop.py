@@ -324,14 +324,19 @@ class Agent:
         else:
             target = normalize(action.value)
 
+        def previous_target(step: StepRecord) -> str:
+            if action.action == "click":
+                return normalize(step.element_label)
+            if action.action == "type":
+                return f"{normalize(step.element_label)}|{normalize(step.value_display)}"
+            if action.action == "navigate":
+                return normalize((step.value_display or "").rstrip("/"))
+            return normalize(step.value_display)
+
         return any(
             step.status == "ok"
             and step.action == action.action
             and normalize(step.url.rstrip("/")) == current_url
-            and (
-                normalize(step.element_label) == target
-                if action.action in ("click", "type")
-                else normalize(step.value_display.rstrip("/") if action.action == "navigate" and step.value_display else step.value_display) == target
-            )
+            and previous_target(step) == target
             for step in history
         )
