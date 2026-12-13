@@ -315,3 +315,51 @@ def test_suite_execution_is_disabled_in_public_demo_mode(tmp_path):
 
     assert response.status_code == 403
     assert response.json()["detail"] == "Suite execution is disabled in the public demo"
+
+
+def test_account_settings_workspace_rename_and_password_change(tmp_path):
+    with api(tmp_path, []) as client:
+        registered = client.post("/api/auth/register", json={
+            "email": "settings@example.test",
+            "password": "initial-password-123",
+            "workspace_name": "Original workspace",
+        })
+        assert registered.status_code == 201
+        token = registered.cookies["testflow_session"]
+        client.cookies.set("testflow_session", token, domain="testserver", path="/")
+
+        settings = client.get("/api/auth/settings")
+        assert settings.status_code == 200
+        assert settings.json()["provider"] == "gemini"
+        assert "gemini_api_key" not in settings.json()
+        assert "openai_api_key" not in settings.json()
+
+        renamed = client.patch("/api/auth/workspace", json={"name": "Quality Engineering"})
+        assert renamed.status_code == 200
+        assert renamed.json()["workspace"]["name"] == "Quality Engineering"
+
+        changed = client.post("/api/auth/password", json={
+            "current_password": "initial-password-123",
+            "new_password": "replacement-password-456",
+        })
+        assert changed.status_code == 200
+        assert changed.json()["updated"] is True
+
+        rejected = client.post("/api/auth/password", json={
+            "current_password": "initial-password-123",
+            "new_password": "another-password-789",
+        })
+        assert rejected.status_code == 400
+
+
+def test_workspace_rename_requires_owner_or_admin(tmp_path):
+    with api(tmp_path, []) as client:
+        registered = client.post("/api/auth/register", json={
+            "email": "owner-settings@example.test",
+            "password": "initial-password-123",
+            "workspace_name": "Owner workspace",
+        })
+        token = registered.cookies["testflow_session"]
+        client.cookies.set("testflow_session", token, domain="testserver", path="/")
+        assert client.patch("/api/auth/workspace", json={"name": ""}).status_code == 422
+        assert client.patch("/api/auth/workspace", json={"name": "  "}).status_code == 422
