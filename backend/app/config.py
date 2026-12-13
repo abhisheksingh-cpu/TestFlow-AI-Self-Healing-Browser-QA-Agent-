@@ -35,14 +35,14 @@ class Settings(BaseSettings):
     browser_channel: str = ""  # "" = bundled Chromium; "msedge" or "chrome" = a browser installed on the PC
     page_timeout_ms: int = 15000
     action_timeout_ms: int = 3000
-    max_elements: int = 60
+    max_elements: int = 40
 
     # Agent limits (a run must always terminate)
-    max_steps_default: int = 15
+    max_steps_default: int = 10
     max_actions_per_call: int = 1  # 1 = one action per AI request; 4 = fewer requests per run
     run_timeout_seconds: int = 180
     max_heal_attempts: int = 2
-    max_concurrent_runs: int = 2
+    max_concurrent_runs: int = 1
 
     # Week 2: agent engine, human approval, tracing, cost
     agent_engine: Literal["loop", "graph"] = "loop"  # "graph" = LangGraph version

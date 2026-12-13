@@ -174,7 +174,19 @@ class PlaywrightRuntime:
             launch_options = {"headless": self._settings.headless}
             if self._settings.browser_engine == "chromium":
                 launch_options["channel"] = self._settings.browser_channel or None
-                launch_options["args"] = ["--no-sandbox", "--disable-dev-shm-usage"] if self._settings.browser_no_sandbox else []
+                launch_options["args"] = [
+                    "--disable-dev-shm-usage",
+                    "--disable-background-networking",
+                    "--disable-extensions",
+                    "--disable-default-apps",
+                    "--disable-sync",
+                    "--disable-translate",
+                    "--no-first-run",
+                    "--mute-audio",
+                    "--disable-gpu",
+                ]
+                if self._settings.browser_no_sandbox:
+                    launch_options["args"].append("--no-sandbox")
             self._browser = await engine.launch(**launch_options)
         except Exception:
             await self._playwright.stop()  # do not leave the Playwright driver process running
