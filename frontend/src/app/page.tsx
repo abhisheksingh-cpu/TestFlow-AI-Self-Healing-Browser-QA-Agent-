@@ -1,21 +1,15 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import RecentRuns from "@/components/RecentRuns";
 import ResultPanel from "@/components/ResultPanel";
-import RunForm from "@/components/RunForm";
 import RunView from "@/components/RunView";
 import ScenarioPicker from "@/components/ScenarioPicker";
+import CompanionPanel from "@/components/CompanionPanel";
 import SavedTests from "@/components/SavedTests";
 import TestSuites from "@/components/TestSuites";
 import type { SavedTest } from "@/lib/types";
-import {
-  API_URL,
-  getApiKey,
-  setApiKey,
-  clearApiKey,
-} from "@/lib/api";
+import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -34,14 +28,8 @@ export default function Home() {
     setKeyReady(true);
   }, []);
 
-  const hasAccess =
-    config?.demo_mode === true || (keyReady && hasKey);
-
-  const { runs, loading, error, refresh } = useRuns(
-    4000,
-    hasAccess,
-  );
-
+  const hasAccess = config?.demo_mode === true || (keyReady && hasKey);
+  const { runs, loading, error, refresh } = useRuns(4000, hasAccess);
   const state = useRunStream(hasAccess ? selected : null, refresh);
 
   function handleCreated(runId: string) {
@@ -52,10 +40,8 @@ export default function Home() {
 
   function handleKeySubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     const trimmed = keyInput.trim();
     if (!trimmed) return;
-
     setApiKey(trimmed);
     setHasKey(true);
     setKeyInput("");
@@ -69,126 +55,65 @@ export default function Home() {
     setSelected(null);
   }
 
-  const needsKey =
-    config !== null && !config.demo_mode && keyReady && !hasKey;
+  const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
 
   return (
     <div className="min-h-screen">
-      <header className="flex flex-wrap items-center justify-between gap-2 bg-gray-900 px-6 py-3 text-white">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-xl font-bold">TestFlow AI</h1>
-          <span className="text-sm text-gray-300">
-            Plain-English tests for any website
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="rounded-full border border-gray-400 px-3 py-1 text-xs text-gray-200">
-            API: {API_URL || "this site"}
-          </span>
-
-          {hasAccess && config && !config.demo_mode && (
-            <button
-              type="button"
-              onClick={handleClearKey}
-              className="rounded border border-gray-500 px-3 py-1 text-xs text-gray-200 hover:bg-gray-700"
-            >
-              Sign out
-            </button>
-          )}
+      <header className="app-header px-5 py-4 text-white sm:px-7">
+        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="brand-mark flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-xl font-black shadow-inner" aria-hidden="true">✳</div>
+            <div>
+              <h1 className="text-xl font-extrabold tracking-tight">TestFlow</h1>
+              <p className="text-xs text-white/75">Your AI QA teammate</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] text-white/85">API · {API_URL || "this site"}</span>
+            {hasAccess && config && !config.demo_mode && <button type="button" onClick={handleClearKey} className="rounded-full border border-white/30 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15">Sign out</button>}
+          </div>
         </div>
       </header>
 
-      {config?.demo_mode && (
-        <p className="bg-teal-900 px-6 py-2 text-sm text-teal-50">
-          Live demo: a real browser runs the agent on a practice shop you can see in the screenshots.
-          {config.replay
-            ? " The AI's answers are recordings of earlier runs, so the demo uses no AI quota and always behaves the same."
-            : ""}
-        </p>
-      )}
+      {config?.demo_mode && <p className="bg-violet-950 px-6 py-2 text-center text-xs text-violet-50">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
 
       {config === null ? (
-        <main className="mx-auto max-w-xl px-6 py-12">
-          <div
-            aria-busy="true"
-            className="h-56 animate-pulse rounded-xl bg-gray-200"
-          />
-        </main>
+        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-violet-100" /></main>
       ) : needsKey ? (
         <main className="mx-auto max-w-md px-6 py-16">
-          <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Authenticate with TestFlow
-            </h2>
-
-            <p className="mt-2 text-sm text-gray-600">
-              Enter the API key supplied by the TestFlow administrator.
-              It will remain in this browser session only.
-            </p>
-
-            <form onSubmit={handleKeySubmit} className="mt-5 space-y-4">
-              <label
-                htmlFor="api-key"
-                className="block text-sm font-medium text-gray-700"
-              >
-                API key
-              </label>
-
-              <input
-                id="api-key"
-                type="password"
-                autoComplete="off"
-                value={keyInput}
-                onChange={(event) => setKeyInput(event.target.value)}
-                placeholder="Enter your API key"
-                required
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
-
-              <button
-                type="submit"
-                className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-700"
-              >
-                Connect
-              </button>
+          <section className="rounded-[28px] border border-white bg-white p-7 shadow-xl shadow-violet-200/50">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-2xl text-violet-700">✳</div>
+            <h2 className="text-xl font-extrabold text-slate-900">Welcome to TestFlow</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
+            <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
+              <label htmlFor="api-key" className="block text-sm font-bold text-slate-700">API key</label>
+              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-violet-200 bg-violet-50/50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+              <button type="submit" className="companion-send w-full rounded-full px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
             </form>
           </section>
         </main>
       ) : (
-        <main className="mx-auto flex max-w-[1360px] flex-wrap items-start gap-5 px-6 py-5">
-          <div className="flex w-full flex-col gap-5 lg:w-80 lg:shrink-0">
-            {config.demo_mode ? (
-              <ScenarioPicker
-                scenarios={config.scenarios}
-                onCreated={handleCreated}
-              />
-            ) : (
-              <RunForm onCreated={handleCreated} selectedTest={savedTest} />
-            )}
-
+        <main className="mx-auto flex max-w-[1480px] flex-wrap items-start gap-5 px-4 py-6 sm:px-6 lg:gap-6">
+          <div className="flex w-full flex-col gap-5 lg:w-[340px] lg:shrink-0">
+            {config.demo_mode ? <ScenarioPicker scenarios={config.scenarios} onCreated={handleCreated} /> : <CompanionPanel onCreated={handleCreated} selectedTest={savedTest} runState={state} />}
             <SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} />
-            <TestSuites />
-
-            <RecentRuns
-              runs={runs}
-              loading={loading}
-              error={error}
-              selected={selected}
-              onSelect={setSelected}
-              onRetry={refresh}
-            />
+            {!config.demo_mode && <TestSuites />}
+            <RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} />
           </div>
-
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[420px] space-y-5">
+            <div className="workspace-label flex items-center justify-between px-1">
+              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-500">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
+              <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-sm">REAL BROWSER</span>
+            </div>
             <RunView state={state} />
           </div>
-
-          <div className="w-full lg:w-96 lg:shrink-0">
+          <div className="w-full lg:w-[340px] lg:shrink-0">
+            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-500">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
             <ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} />
           </div>
         </main>
       )}
+      <footer className="mx-auto max-w-[1480px] px-6 pb-7 pt-2 text-center text-[11px] text-slate-400">TestFlow · AI-assisted browser QA with evidence-backed results</footer>
     </div>
   );
 }

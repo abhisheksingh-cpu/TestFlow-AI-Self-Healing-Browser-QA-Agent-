@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TestFlow AI",
-  description: "Describe a test in plain English and watch an AI agent run it in a real browser.",
+  title: "TestFlow — Your AI QA Teammate",
+  description: "Talk to your AI QA teammate. Describe a user journey and watch TestFlow explore, verify, and report with browser evidence.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
