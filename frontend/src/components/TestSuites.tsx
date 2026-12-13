@@ -89,13 +89,16 @@ export default function TestSuites() {
       <h2 id="suites-title" className="mb-2 text-base font-semibold">Test suites</h2>
       <p className="mb-3 text-xs text-gray-600">Group saved tests and execute them sequentially. Each run is recorded in Recent runs.</p>
       {error && <ErrorBanner message={error} />}
-      {tests.length === 0 ? (
-        <p className="text-sm text-gray-600">Save at least one successful test before creating a suite.</p>
-      ) : (
-        <form onSubmit={saveSuite} className="space-y-2">
-          <label className="block text-sm font-medium" htmlFor="suite-name">Suite name</label>
-          <input id="suite-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required placeholder="e.g. Checkout regression" className="w-full rounded-lg border border-gray-400 px-3 py-2 text-sm" />
-          <p className="text-xs font-semibold text-gray-700">Include saved tests</p>
+      <form onSubmit={saveSuite} className="space-y-2">
+        <label className="block text-sm font-medium" htmlFor="suite-name">Suite name</label>
+        <input id="suite-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required placeholder="e.g. Checkout regression" className="w-full rounded-lg border border-gray-400 px-3 py-2 text-sm" />
+        <p className="text-xs font-semibold text-gray-700">Choose tests to include</p>
+        {tests.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
+            <p className="text-sm font-medium text-gray-800">No saved tests yet</p>
+            <p className="mt-1 text-xs text-gray-600">Create and run a test first. When it passes, choose “Save this test for reuse” in the Result panel. You only need to save it once—adding it to a suite never requires rerunning it.</p>
+          </div>
+        ) : (
           <div className="max-h-40 space-y-2 overflow-y-auto rounded-lg border border-gray-200 p-2">
             {tests.map((test) => (
               <label key={test.id} className="flex items-start gap-2 text-sm">
@@ -104,9 +107,9 @@ export default function TestSuites() {
               </label>
             ))}
           </div>
-          <button type="submit" disabled={busy || !name.trim() || selected.length === 0} className="w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Create suite</button>
-        </form>
-      )}
+        )}
+        <button type="submit" disabled={busy || tests.length === 0 || !name.trim() || selected.length === 0} className="w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Create suite</button>
+      </form>
       {suites.length > 0 && <div className="mt-4 space-y-2">
         <h3 className="text-sm font-semibold">Your suites</h3>
         {suites.map((suite) => (
