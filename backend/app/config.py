@@ -31,6 +31,7 @@ class Settings(BaseSettings):
 
     # Browser
     headless: bool = True
+    browser_engine: Literal["chromium", "firefox", "webkit"] = "chromium"
     browser_channel: str = ""  # "" = bundled Chromium; "msedge" or "chrome" = a browser installed on the PC
     page_timeout_ms: int = 15000
     action_timeout_ms: int = 3000

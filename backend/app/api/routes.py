@@ -5,6 +5,8 @@ import json
 import secrets
 import io
 import zipfile
+import re
+from PIL import Image, ImageChops
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
@@ -310,6 +312,52 @@ async def quality_insights(
     from app.quality import build_quality_insights
     runs = await repo.list_runs(limit=limit)
     return build_quality_insights(runs)
+
+
+@router.get("/visual/baselines")
+async def list_visual_baselines(request: Request) -> dict:
+    folder = request.app.state.settings.data_dir / "visual-baselines"
+    folder.mkdir(parents=True, exist_ok=True)
+    return {"baselines": sorted(path.stem for path in folder.glob("*.png") if path.is_file())}
+
+
+@router.put("/visual/baselines/{baseline_key}")
+async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", baseline_key):
+        raise HTTPException(status_code=422, detail="Baseline key must be 1-64 letters, digits, _ or -")
+    payload = await request.body()
+    if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        raise HTTPException(status_code=415, detail="Upload a PNG image no larger than 8 MB")
+    folder = request.app.state.settings.data_dir / "visual-baselines"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{baseline_key}.png").write_bytes(payload)
+    return {"saved": True, "baseline": baseline_key, "bytes": len(payload)}
+
+
+@router.post("/visual/compare/{run_id}/{step_index}")
+async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotated[str, Query(min_length=1, max_length=64)], request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", baseline):
+        raise HTTPException(status_code=422, detail="Invalid baseline key")
+    run = await _finished_run(repo, run_id)
+    if not any(step.index == step_index for step in run.steps):
+        raise HTTPException(status_code=404, detail="Run step not found")
+    root = request.app.state.settings.data_dir
+    baseline_path = root / "visual-baselines" / f"{baseline}.png"
+    actual_path = root / "runs" / run_id / f"step_{step_index}.png"
+    if not baseline_path.is_file() or not actual_path.is_file():
+        raise HTTPException(status_code=404, detail="Baseline or run screenshot is missing")
+    try:
+        with Image.open(baseline_path) as expected_source, Image.open(actual_path) as actual_source:
+            expected, actual = expected_source.convert("RGB"), actual_source.convert("RGB")
+            if expected.size != actual.size:
+                return {"match": False, "reason": "dimension_mismatch", "baseline_size": expected.size, "actual_size": actual.size, "changed_percent": 100.0}
+            diff = ImageChops.difference(expected, actual).convert("L")
+            changed = sum(1 for pixel in diff.getdata() if pixel > 12)
+            total = expected.width * expected.height
+            changed_percent = round(changed / total * 100, 3) if total else 0.0
+            return {"match": changed_percent <= 0.5, "reason": "pixel_difference", "changed_percent": changed_percent, "threshold_percent": 0.5, "width": expected.width, "height": expected.height}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Could not compare PNG images") from exc
 
 
 @router.get("/stats")
