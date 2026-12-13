@@ -75,7 +75,7 @@ export default function Home() {
         </div>
       </header>
 
-      {config?.demo_mode && <p className="bg-violet-950 px-6 py-2 text-center text-xs text-violet-50">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
+      {config?.demo_mode && <p className="bg-slate-800 px-6 py-2 text-center text-xs text-white">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
 
       {config === null ? (
         <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-blue-100" /></main>
