@@ -21,6 +21,27 @@ from app.security import UrlNotAllowedError, redact, validate_url
 log = logging.getLogger(__name__)
 
 
+def _container_memory_usage_percent() -> float | None:
+    """Read the container memory controller when available (cgroup v2 or v1)."""
+    candidates = (
+        (Path("/sys/fs/cgroup/memory.current"), Path("/sys/fs/cgroup/memory.max")),
+        (Path("/sys/fs/cgroup/memory/memory.usage_in_bytes"), Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")),
+    )
+    for usage_path, limit_path in candidates:
+        try:
+            usage_raw = usage_path.read_text().strip()
+            limit_raw = limit_path.read_text().strip()
+            if limit_raw == "max":
+                continue
+            usage, limit = int(usage_raw), int(limit_raw)
+            # cgroup v1 may report a huge sentinel value when no limit is configured.
+            if 0 < limit < (1 << 60):
+                return min(100.0, usage * 100.0 / limit)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str:
     """Return a useful, bounded diagnostic without leaking runtime credentials."""
     message = redact(str(exc).strip(), credentials).replace("\n", " ").replace("\r", " ")
@@ -131,6 +152,14 @@ class RunManager:
                 metadata={"run_id": run_id, "engine": settings.agent_engine},
             ) as root:
                 async with self._slots:  # queued runs wait here
+                    memory_percent = _container_memory_usage_percent()
+                    if memory_percent is not None:
+                        log.info("Run %s starting at %.1f%% of the container memory limit", run_id, memory_percent)
+                        if memory_percent >= 90.0:
+                            raise RuntimeError(
+                                f"Browser run not started: container memory is already at {memory_percent:.0f}% "
+                                "of its limit. Wait for memory to recover and retry."
+                            )
                     await self._repo.set_status(run_id, "running")
                     await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                     async with self._runtime.new_session() as browser:
