@@ -65,7 +65,7 @@ EXTRACT_JS = r"""
     if ((role === "button" || role === "link") && label) locators.push(`role=${role}[name="${q(label)}"]`);
     locators.push(cssPath(el));
 
-    out.push({ role, text: label, inputType: type, placeholder: ph || "", href: role === "link" && /^https?:\\/\\//i.test(el.href) ? el.href.split(/[?#]/)[0] : "", locators });
+    out.push({ role, text: label, inputType: type, placeholder: ph || "", href: role === "link" && (el.href.startsWith("http://") || el.href.startsWith("https://")) ? el.href.split(/[?#]/)[0] : "", locators });
   }
   return out;
 }
