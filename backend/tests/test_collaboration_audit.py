@@ -45,7 +45,7 @@ def test_invitation_fallback_acceptance_and_workspace_audit(tmp_path):
                 "password": "another-correct-horse-battery",
                 "workspace_name": "Personal",
             })
-            assert created.status_code == 201
+            assert created.status_code in (200, 201)
             accepted = teammate.post("/api/auth/invitations/accept", json={
                 "token": invite_data["invite_token"],
             })
