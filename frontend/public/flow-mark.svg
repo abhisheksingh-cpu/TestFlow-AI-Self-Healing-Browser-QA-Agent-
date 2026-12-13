@@ -6,5 +6,5 @@
 <ellipse cx="37" cy="44" rx="7.5" ry="12" transform="rotate(-25 37 44)" fill="#101114"/><ellipse cx="65" cy="35" rx="6.2" ry="10.5" transform="rotate(-25 65 35)" fill="#101114"/>
 <path d="M47 57q7 7 14-1q-1 12-9 12q-7-2-5-11Z" fill="#16151a"/><path d="M51 63q5 0 6 5q-2 7-6 4q-4-3 0-9Z" fill="#ff7297"/>
 <ellipse cx="30" cy="83" rx="8" ry="5" fill="#e5e7ef" stroke="#b8bdcb"/><ellipse cx="62" cy="84" rx="9" ry="5" fill="#e5e7ef" stroke="#b8bdcb"/>
-<path d="M9 59q-6 4-3 10M87 51q7 3 5 9" fill="none" stroke="#9aabff" stroke-width="2.5" stroke-linecap="round"/><path d="M79 12l3-5m4 8 5-3" stroke="#9aabff" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M79 12l3-5m4 8 5-3" stroke="#9aabff" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
