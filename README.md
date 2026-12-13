@@ -200,3 +200,17 @@ npm run build
 ## License
 
 MIT
+
+## Workspace invitations and audit history
+
+TestFlow can deliver workspace invitations through [Resend](https://resend.com). Configure these environment variables on the backend service:
+
+- `RESEND_API_KEY`: Resend API key.
+- `EMAIL_FROM`: a sender address verified in Resend, for example `TestFlow <invites@yourdomain.com>`.
+- `APP_BASE_URL`: the public dashboard URL used to construct invitation links.
+
+When email delivery is configured, invitations are sent directly to the invited address. The link requires the recipient to sign in with that same email address and then accepts the invitation into the target workspace. The token is stored only as a SHA-256 hash. If email is not configured or delivery fails, the owner/admin receives a one-time token fallback.
+
+Workspace audit history is append-only and workspace-scoped. It records account and membership events, invitations and delivery, test and suite mutations, run lifecycle and approval actions, comments, workflows, and visual baseline changes. Sensitive metadata keys (passwords, tokens, API keys, cookies and credentials) are redacted. Older entries can be loaded through cursor pagination.
+
+Email delivery is optional; SQLite and the existing API-key workflow remain supported.

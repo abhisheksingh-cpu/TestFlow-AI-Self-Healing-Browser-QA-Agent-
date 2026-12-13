@@ -254,7 +254,7 @@ class RunRepository:
                 session.add(ActivityRow(
                     id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=current_actor_id.get(),
                     action="run_finished", details={"run_id": run_id, "status": outcome.status,
-                    "summary": (outcome.summary or "")[:240]},
+                    "summary_available": bool(outcome.summary)},
                 ))
             await session.commit()
 

@@ -23,6 +23,7 @@ from app.db.tables import ActivityRow, RunCommentRow, current_workspace_id
 from app.audit import record_activity
 from sqlalchemy import select
 import uuid
+from urllib.parse import urlsplit
 from app.demo import SCENARIOS, DemoError, resolve
 from app.llm.base import LLMError
 from app.models.api import (
@@ -233,7 +234,7 @@ async def create_run(
     except UrlNotAllowedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
-    await record_activity(request.app.state.sessions, "run_created", details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]})
+    await record_activity(request.app.state.sessions, "run_created", details={"run_id": run_id, "site_host": urlsplit(str(body.url)).hostname})
     return CreateRunResponse(run_id=run_id, status="queued")
 
 
@@ -395,7 +396,7 @@ async def create_run_comment(run_id: RunId, request: Request, repo: RunRepositor
     async with request.app.state.sessions() as db:
         row = RunCommentRow(id=uuid.uuid4().hex, workspace_id=workspace_id, run_id=run_id, user_id=user_id, author_email=email, body=message)
         db.add(row)
-        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id, action="run_commented", details={"run_id": run_id, "comment_preview": message[:120]}))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id, action="run_commented", details={"run_id": run_id, "comment_id": row.id}))
         await db.commit()
         return {"id": row.id, "author": email, "body": message, "created_at": row.created_at.isoformat()}
 
