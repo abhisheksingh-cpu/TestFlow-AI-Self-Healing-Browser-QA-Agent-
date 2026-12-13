@@ -298,3 +298,20 @@ def test_unexpected_error_summary_includes_message_and_redacts_credentials():
 def test_unexpected_error_summary_handles_empty_exception_message():
     from app.runner import unexpected_error_summary
     assert "No exception message was provided" in unexpected_error_summary(Exception(), {})
+
+
+def test_suite_execution_is_disabled_in_public_demo_mode(tmp_path):
+    with api(tmp_path, [], demo_mode=True) as client:
+        saved = client.post("/api/saved-tests", json={
+            "name": "Demo restriction check",
+            "url": "https://example.com/",
+            "goal": "Open the homepage and verify the page title",
+        }).json()
+        suite = client.post("/api/suites", json={
+            "name": "Demo suite",
+            "test_ids": [saved["id"]],
+        }).json()
+        response = client.post(f"/api/suites/{suite['id']}/executions")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Suite execution is disabled in the public demo"
