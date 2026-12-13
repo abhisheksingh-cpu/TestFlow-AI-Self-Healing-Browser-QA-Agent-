@@ -65,11 +65,16 @@ export default function StepCard({ step }: { step: StepRecord }) {
       </div>
 
       {step.screenshot_url && (
-        <Screenshot
-          url={step.screenshot_url}
-          alt={`Page at step ${step.index}`}
-          className="h-20 w-32 shrink-0 rounded-md border border-gray-300 object-cover object-top"
-        />
+        <details className="mt-3 w-full">
+          <summary className="w-fit cursor-pointer select-none rounded-md border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+            View screenshot
+          </summary>
+          <Screenshot
+            url={step.screenshot_url}
+            alt={`Full page evidence at step ${step.index}`}
+            className="mt-2 block max-h-80 w-full max-w-2xl rounded-lg border border-gray-300 object-contain object-top"
+          />
+        </details>
       )}
     </li>
   );
