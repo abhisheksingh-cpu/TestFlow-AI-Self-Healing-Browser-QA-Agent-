@@ -584,3 +584,10 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .quality-insights .qi-test { border-top:1px solid #29313b; padding:10px 0; }
 .quality-insights .qi-flaky { color:#f2bd65; }
 .quality-insights .qi-stable { color:#8ac7a0; }
+
+
+.visual-regression { border:1px solid #303843; background:#11151b; color:#e8edf4; border-radius:12px; padding:14px; margin:14px 0; }
+.visual-regression input { background:#0c1016!important; color:#edf1f6!important; border:1px solid #3a4553!important; border-radius:6px; padding:7px 9px; min-width:0; }
+.visual-regression button { border:1px solid #465262; border-radius:6px; padding:7px 10px; color:#edf1f6; font-size:11px; font-weight:600; }
+.visual-regression button:disabled { opacity:.4; cursor:not-allowed; }
+.visual-regression .vr-muted { color:#8994a3; font-size:11px; }
