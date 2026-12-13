@@ -254,8 +254,8 @@ class Agent:
                     if not approved:
                         return outcome("failed", "Stopped: a reviewer rejected the action, or approval timed out")
 
-                # Loop detection: the same successful action three times in a row.
-                if self._is_repeating(history, action):
+                # Loop detection: do not repeat a successful target from the same source page.
+                if self._is_repeating(history, action, element, observation.url):
                     return outcome("failed", "Stopped: the agent kept repeating the same action")
 
                 try:
@@ -297,12 +297,46 @@ class Agent:
         return outcome("failed", f"Step limit of {max_steps} reached without completing the goal")
 
     @staticmethod
-    def _is_repeating(history: list[StepRecord], action: AgentAction) -> bool:
-        recent = history[-2:]
-        return len(recent) == 2 and all(
-            s.status == "ok"
-            and s.action == action.action
-            and s.element_ref == action.element_ref
-            and s.value_display == action.value
-            for s in recent
+    def _is_repeating(
+        history: list[StepRecord],
+        action: AgentAction,
+        element: PageElement | None = None,
+        page_url: str = "",
+    ) -> bool:
+        """Stop an action already completed for the same target on the same page.
+
+        Comparing only element IDs misses navigation cycles because IDs can change after
+        every observation. The stable target label plus source URL catches those cycles
+        without blocking a legitimate retry after a failed action.
+        """
+        def normalize(value: str | None) -> str:
+            return " ".join((value or "").split()).casefold()
+
+        current_url = normalize(page_url.rstrip("/"))
+        if action.action in ("click", "type"):
+            target = normalize(element.text if element else "")
+            if not target and action.element_ref is not None:
+                target = f"ref:{action.element_ref}"
+            if action.action == "type":
+                target = f"{target}|{normalize(action.value)}"
+        elif action.action == "navigate":
+            target = normalize((action.value or "").rstrip("/"))
+        else:
+            target = normalize(action.value)
+
+        def previous_target(step: StepRecord) -> str:
+            if action.action == "click":
+                return normalize(step.element_label)
+            if action.action == "type":
+                return f"{normalize(step.element_label)}|{normalize(step.value_display)}"
+            if action.action == "navigate":
+                return normalize((step.value_display or "").rstrip("/"))
+            return normalize(step.value_display)
+
+        return any(
+            step.status == "ok"
+            and step.action == action.action
+            and normalize(step.url.rstrip("/")) == current_url
+            and previous_target(step) == target
+            for step in history
         )
