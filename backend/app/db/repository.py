@@ -3,7 +3,7 @@
 import uuid
 from typing import NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
@@ -202,12 +202,28 @@ class RunRepository:
             await session.commit()
             return len(rows)
 
-    async def set_status(self, run_id: str, status: str) -> None:
+    async def set_status(self, run_id: str, status: str) -> bool:
+        """Apply only forward, non-terminal run transitions.
+
+        The conditional UPDATE makes this safe when cancellation, approval and
+        execution completion race across async tasks or server workers.
+        """
+        allowed_sources = {
+            "running": ("queued", "running", "needs_approval"),
+            "needs_approval": ("running",),
+        }
+        sources = allowed_sources.get(status)
+        if sources is None:
+            raise ValueError(f"Unsupported active run status: {status}")
+
         async with self._sessions() as session:
-            row = await session.get(RunRow, run_id)
-            if row is not None:
-                row.status = status
-                await session.commit()
+            result = await session.execute(
+                update(RunRow)
+                .where(RunRow.id == run_id, RunRow.status.in_(sources))
+                .values(status=status)
+            )
+            await session.commit()
+            return result.rowcount == 1
 
     async def get_status(self, run_id: str) -> str | None:
         async with self._sessions() as session:
@@ -240,14 +256,26 @@ class RunRepository:
         """Set the final status AND append run_finished in ONE transaction,
         so a reader never sees a finished run without its closing event."""
         async with self._sessions() as session:
-            row = await session.get(RunRow, run_id)
-            if row is None:
+            result = await session.execute(
+                update(RunRow)
+                .where(
+                    RunRow.id == run_id,
+                    RunRow.status.in_(("queued", "running", "needs_approval")),
+                )
+                .values(
+                    status=outcome.status,
+                    summary=outcome.summary,
+                    bug=outcome.bug.model_dump() if outcome.bug else None,
+                    metrics=outcome.model_dump(exclude={"status", "summary", "bug"}),
+                    finished_at=utcnow(),
+                )
+            )
+            # A competing completion already won, or the run no longer exists.
+            # Do not append a second terminal event or overwrite its outcome.
+            if result.rowcount != 1:
+                await session.rollback()
                 return
-            row.status = outcome.status
-            row.summary = outcome.summary
-            row.bug = outcome.bug.model_dump() if outcome.bug else None
-            row.metrics = outcome.model_dump(exclude={"status", "summary", "bug"})
-            row.finished_at = utcnow()
+
             session.add(EventRow(run_id=run_id, type="run_finished", data=outcome.model_dump()))
             workspace_id = current_workspace_id.get()
             if workspace_id and workspace_id != "legacy":
@@ -303,14 +331,24 @@ class RunRepository:
                 select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval"]))
             )
             rows = list(result.scalars())
+            closed = 0
             for row in rows:
-                row.status = "error"
-                row.summary = "Server restarted before the run finished"
-                row.finished_at = utcnow()
-                outcome = Outcome(status="error", summary=row.summary)
+                summary = "Server restarted before the run finished"
+                result = await session.execute(
+                    update(RunRow)
+                    .where(
+                        RunRow.id == row.id,
+                        RunRow.status.in_(("queued", "running", "needs_approval")),
+                    )
+                    .values(status="error", summary=summary, finished_at=utcnow())
+                )
+                if result.rowcount != 1:
+                    continue
+                outcome = Outcome(status="error", summary=summary)
                 session.add(EventRow(run_id=row.id, type="run_finished", data=outcome.model_dump()))
+                closed += 1
             await session.commit()
-            return len(rows)
+            return closed
 
     async def stats(self, limit: int = 500) -> dict:
         """Monitoring numbers over the most recent runs (status mix, latency, tokens and cost)."""
