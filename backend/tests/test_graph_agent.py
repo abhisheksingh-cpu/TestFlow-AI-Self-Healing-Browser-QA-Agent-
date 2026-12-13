@@ -226,4 +226,4 @@ async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
     outcome = await task
     assert outcome.status == "failed"
     assert browser.performed == []
-    assert statuses == ["needs_approval"]
+    assert statuses == ["needs_approval", "running"]
