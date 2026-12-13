@@ -115,3 +115,13 @@ export const removeWorkspaceMember = (id: string) => send(`/api/auth/members/${i
 export const listWorkspaceActivity = (cursor?: string) => requestJson<{ events: WorkspaceActivity[]; next_cursor: string | null }>(`/api/auth/activity${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const listRunComments = (id: string) => requestJson<{ comments: RunComment[] }>(`/api/runs/${id}/comments`);
 export const createRunComment = (id: string, body: string) => requestJson<RunComment>(`/api/runs/${id}/comments`, jsonPost({ body }));
+
+export interface RuntimeSettings {
+  provider: string; model: string; vision_enabled: boolean;
+  browser_engine: string; headless: boolean; page_timeout_ms: number;
+  action_timeout_ms: number; max_steps_default: number; max_concurrent_runs: number;
+  email_invites_enabled: boolean; workspace_role: string;
+}
+export const fetchAccountSettings = () => requestJson<RuntimeSettings>("/api/auth/settings");
+export const renameWorkspace = (name: string) => requestJson<{workspace: AccountSession["workspace"]}>("/api/auth/workspace", { method: "PATCH", ...jsonPost({ name }) });
+export const changeAccountPassword = (current_password: string, new_password: string) => requestJson<{updated: boolean}>("/api/auth/password", jsonPost({ current_password, new_password }));
