@@ -312,7 +312,7 @@ class RunRepository:
         for event in body.events:
             parts = urlsplit(str(event.url))
             safe_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
-            events.append(event.model_copy(update={"url": safe_url}).model_dump(mode="json"))
+            events.append(WorkflowEvent.model_validate({**event.model_dump(mode="json"), "url": safe_url}).model_dump(mode="json"))
         row = WorkflowRow(id=workflow_id, name=body.name.strip(), origin=origin, events=events)
         async with self._sessions() as session:
             session.add(row)
