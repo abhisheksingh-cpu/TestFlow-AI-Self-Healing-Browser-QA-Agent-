@@ -9,6 +9,9 @@ import CompanionPanel from "@/components/CompanionPanel";
 import SavedTests from "@/components/SavedTests";
 import TestSuites from "@/components/TestSuites";
 import LearnedWorkflows from "@/components/LearnedWorkflows";
+import LiveBrowserStage from "@/components/LiveBrowserStage";
+import ReleaseReadiness from "@/components/ReleaseReadiness";
+import CommandPalette from "@/components/CommandPalette";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -92,6 +95,7 @@ export default function Home() {
           <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> QA desk</span>
         </div>
         <div className="flex items-center gap-3">
+          <CommandPalette />
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
           {hasAccess && !config.demo_mode && <button type="button" onClick={handleClearKey} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
@@ -115,7 +119,7 @@ export default function Home() {
           </div>
           <div className="sidebar-section recent-section">
             <div className="sidebar-section-title">RECENT ACTIVITY</div>
-            <RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} />
+            <div id="recent-runs"><RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} /></div>
           </div>
           <div className="sidebar-footer">
             <span className="profile-dot">A</span>
@@ -142,18 +146,10 @@ export default function Home() {
             <div><p className="text-sm font-semibold text-[#26352b]">Live workspace</p><p className="text-[11px] text-[#87938a]">Browser activity and evidence</p></div>
             <span className="browser-chip"><span /> BROWSER</span>
           </div>
-          {!state.runId ? (
-            <div className="browser-empty">
-              <div className="browser-empty-icon" aria-hidden="true">↗</div>
-              <p className="text-sm font-semibold text-[#344238]">Your browser workspace</p>
-              <p className="mt-1 max-w-[230px] text-center text-xs leading-relaxed text-[#87938a]">When you start a test, the live execution timeline, page observations and screenshots will appear here.</p>
-            </div>
-          ) : (
-            <>
-              <div className="context-card"><RunView state={state} /></div>
-              <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>
-            </>
-          )}
+          <LiveBrowserStage state={state} />
+          {state.runId && <div className="context-card execution-timeline"><RunView state={state} /></div>}
+          {state.runId && <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>}
+          <ReleaseReadiness runs={runs} />
           <div className="context-bottom">
             <div className="sidebar-section-title">WORKSPACE STATUS</div>
             <div className="status-row"><span>Browser runner</span><strong>{state.runId ? (state.connection === "live" ? "Connected" : state.status ?? "Ready") : "Standby"}</strong></div>
