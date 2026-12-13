@@ -180,10 +180,13 @@ class Agent:
                 step_no += 1
                 step_llm_ms = llm_ms if position == 0 else 0  # the wait belongs to the first action
                 element = observation.element(action.element_ref) if action.element_ref is not None else None
+                cursor_reader = getattr(browser, "cursor_position", None)
+                cursor_position = await cursor_reader(action, element) if cursor_reader else None
                 await self._rec.event(
                     "action",
                     {
                         "index": step_no,
+                        "cursor_position": cursor_position,
                         "action": action.action,
                         "element_ref": action.element_ref,
                         "element_label": _label(element),
