@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from app.agent.approval import ApprovalGate
 from app.agent.checkpoint import open_checkpointer
 from app.api.routes import router
+from app.api.auth import router as auth_router
 from app.browser.base import BrowserRuntime
 from app.browser.playwright_browser import PlaywrightRuntime
 from app.cache import build_cache
@@ -44,7 +45,8 @@ def create_app(
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         engine = make_engine(settings.database_url)
         await init_db(engine)
-        repo = RunRepository(make_session_factory(engine))
+        sessions = make_session_factory(engine)
+        repo = RunRepository(sessions)
         orphaned_runs = await repo.fail_orphaned_runs()
         orphaned_suites = await repo.fail_orphaned_suite_executions()
         if orphaned_runs or orphaned_suites:
@@ -80,6 +82,7 @@ def create_app(
             )
             suite_manager = SuiteRunManager(repo=repo, runs=manager, settings=settings)
             app.state.settings = settings
+            app.state.sessions = sessions
             app.state.repo = repo
             app.state.cache = cache
             app.state.manager = manager
@@ -102,6 +105,7 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.include_router(auth_router)
     app.include_router(router)
 
     @app.get("/health")
