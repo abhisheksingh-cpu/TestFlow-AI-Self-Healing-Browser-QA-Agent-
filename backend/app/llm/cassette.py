@@ -37,6 +37,7 @@ class CassetteLLM:
         self._path = Path(path)
         self._mode = mode
         self._replay_delay = replay_delay
+        self._write_disabled = False
         self._data: dict[str, str] = json.loads(self._path.read_text(encoding="utf-8")) if self._path.exists() else {}
 
     async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
@@ -55,15 +56,17 @@ class CassetteLLM:
             raise LLMError(f"Cassette miss: no recorded reply for this prompt ({detail})")
         reply = await self._inner.complete(prompt, image_png)
         self._data[key] = reply
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(json.dumps(self._data, indent=1), encoding="utf-8")
-        except OSError:
-            # Recording is an optional cache/diagnostic feature. A read-only or
-            # ephemeral deployment filesystem must never discard a valid LLM reply.
-            log.warning(
-                "Could not persist LLM cassette to %s; continuing without disk recording",
-                self._path,
-                exc_info=True,
-            )
+        if not self._write_disabled:
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                self._path.write_text(json.dumps(self._data, indent=1), encoding="utf-8")
+            except OSError as exc:
+                # Keep the valid provider reply and in-memory cache; stop repeatedly writing
+                # to a known read-only or ephemeral path on every subsequent model call.
+                self._write_disabled = True
+                log.warning(
+                    "LLM cassette disk recording disabled after write failure at %s (%s)",
+                    self._path,
+                    type(exc).__name__,
+                )
         return reply

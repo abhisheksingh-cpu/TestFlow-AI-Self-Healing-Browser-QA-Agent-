@@ -4,14 +4,22 @@ from typing import Protocol
 
 
 class LLMError(Exception):
-    """The provider failed or timed out.
+    """A provider failure with retry and quota semantics.
 
-    transient=True means "temporary, trying again may work" (overload, rate limit, network blip).
+    transient=True means retrying the same provider may work. quota_exhausted=True means
+    the provider has reported a hard quota boundary (for example, a daily request cap).
     """
 
-    def __init__(self, message: str, *, transient: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        transient: bool = False,
+        quota_exhausted: bool = False,
+    ) -> None:
         super().__init__(message)
         self.transient = transient
+        self.quota_exhausted = quota_exhausted
 
 
 class LLMClient(Protocol):

@@ -42,12 +42,17 @@ async def test_replay_delay_makes_recorded_answers_feel_like_thinking(tmp_path):
 
 async def test_returns_llm_reply_when_cassette_file_is_read_only(tmp_path, monkeypatch):
     path = tmp_path / "read-only" / "tape.json"
-    llm = FakeLLM(["valid model response"])
+    llm = FakeLLM(["valid model response", "second valid response"])
+    writes = 0
 
     def deny_write(self, *args, **kwargs):
+        nonlocal writes
+        writes += 1
         raise PermissionError("read-only filesystem")
 
     monkeypatch.setattr(Path, "write_text", deny_write)
 
     cassette = CassetteLLM(llm, path, mode="record")
     assert await cassette.complete("prompt") == "valid model response"
+    assert await cassette.complete("prompt 2") == "second valid response"
+    assert writes == 1

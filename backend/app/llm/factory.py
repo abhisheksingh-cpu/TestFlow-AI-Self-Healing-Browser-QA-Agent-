@@ -31,7 +31,11 @@ def _build_provider(settings: Settings) -> LLMClient:
         primary = _gemini(settings, settings.gemini_model)
         backup = settings.gemini_fallback_model
         if backup and backup != settings.gemini_model:
-            return FallbackLLM(primary, _gemini(settings, backup))
+            return FallbackLLM(
+                primary,
+                _gemini(settings, backup),
+                quota_cooldown_seconds=settings.llm_quota_cooldown_seconds,
+            )
         return primary
     if not settings.openai_api_key:
         raise RuntimeError("OPENAI_API_KEY is not set (see .env.example)")
