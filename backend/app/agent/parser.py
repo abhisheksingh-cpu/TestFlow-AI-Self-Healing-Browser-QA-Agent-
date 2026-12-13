@@ -1,11 +1,8 @@
-"""Turn raw LLM text into a validated plan of actions (Day 1 logic, hardened).
+"""Turn raw LLM text into a validated plan of actions.
 
-Flow: cache lookup -> call LLM (with timeout) -> validate -> on error, retry with the error
-message -> cache ONLY replies that passed validation.
-
-A reply may be {"actions": [...]} (several actions) or a single action object (older format).
+Flow: cache lookup -> call LLM -> validate against the current observation -> retry with
+page-specific feedback -> cache ONLY replies that passed validation.
 """
-
 import asyncio
 import hashlib
 import json
@@ -25,11 +22,10 @@ class ActionParseError(Exception):
 
 
 class InvalidActionError(ValueError):
-    """The reply is not usable: bad JSON, too many actions, or an element that is not on the page."""
+    """The reply is not usable: bad JSON, too many actions, or an element not on the page."""
 
 
 def _strip_fences(raw: str) -> str:
-    """Some models wrap JSON in ```json fences even when told not to."""
     text = raw.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else text[3:]
@@ -44,7 +40,7 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
         raise InvalidActionError(f"reply is not valid JSON ({exc.msg})") from exc
     if isinstance(data, dict) and "actions" in data:
         plan = AgentPlan.model_validate(data)
-    else:  # a single action object is still accepted
+    else:
         plan = AgentPlan(actions=[AgentAction.model_validate(data)])
     if len(plan.actions) > max_actions:
         raise InvalidActionError(f"too many actions ({len(plan.actions)}); return at most {max_actions}")
@@ -55,10 +51,31 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
 
 
 def _describe(exc: Exception) -> str:
-    """Short, LLM-readable description of what was wrong."""
     if isinstance(exc, ValidationError):
-        return "; ".join(f"{'.'.join(str(p) for p in e['loc']) or 'reply'}: {e['msg']}" for e in exc.errors())[:400]
+        return "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or 'reply'}: {e['msg']}" for e in exc.errors()
+        )[:400]
     return str(exc)[:400]
+
+
+def _retry_context(observation: Observation) -> str:
+    """Give the model the exact element IDs valid for this observation."""
+    if not observation.elements:
+        available = "(none)"
+    else:
+        available = "\n".join(
+            f"- {element.ref}: {element.role} — {element.text[:100]}"
+            for element in observation.elements
+        )
+    return (
+        "CURRENT PAGE ELEMENT REFERENCES (authoritative for this retry):\n"
+        f"{available}\n"
+        "Use only an exact integer reference from this list for click/type actions. "
+        "Never reuse a reference from an earlier page or guess a number. "
+        "For actions that do not target an element (navigate, press_key, done, report_bug), "
+        "set element_ref to null. If the required target is not listed, re-observe by choosing "
+        "a safe non-element action or explain that no suitable element is available; do not invent a reference."
+    )
 
 
 def _cache_key(namespace: str, prompt: str, image_png: bytes | None) -> str:
@@ -86,7 +103,7 @@ async def get_next_plan(
             try:
                 return _validate_plan(cached, observation, max_actions)
             except (ValidationError, InvalidActionError):
-                pass  # stale entry (page changed?) -> ask the LLM again
+                pass  # stale or invalid cache entry: ask the LLM again
 
     attempt_prompt = prompt
     last_problem = ""
@@ -99,9 +116,10 @@ async def get_next_plan(
             plan = _validate_plan(raw, observation, max_actions)
         except (ValidationError, InvalidActionError) as exc:
             last_problem = _describe(exc)
-            # Tell the model exactly what was wrong; do not grow the prompt on every retry.
             attempt_prompt = (
-                f"{prompt}\n\nYour previous reply was invalid: {last_problem}\nReply again with corrected JSON only."
+                f"{prompt}\n\nYour previous reply was invalid: {last_problem}\n"
+                f"{_retry_context(observation)}\n"
+                "Return corrected JSON only. Preserve the requested task; correct the invalid field."
             )
             continue
         if cache is not None:
