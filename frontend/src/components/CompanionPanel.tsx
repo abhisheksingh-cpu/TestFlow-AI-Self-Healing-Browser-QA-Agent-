@@ -5,6 +5,7 @@ import type { AssistantTestPlan, SavedTest } from "@/lib/types";
 import type { RunState } from "@/lib/runState";
 import { chatWithAssistant, createAssistantPlan, createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
+import CompanionMascot from "./CompanionMascot";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
@@ -146,18 +147,18 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
   return (
     <section className="companion-shell overflow-hidden rounded-sm border border-neutral-200 bg-white shadow-none">
       <div className="companion-hero relative overflow-hidden px-5 pb-5 pt-5 text-neutral-950">
-        
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <div><p className="text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-500">Your AI QA teammate</p><h2 className="mt-1 text-xl font-extrabold tracking-tight">Hey, let’s test it.</h2></div>
-          
+        <div className="relative z-10 flex items-center gap-4">
+          <CompanionMascot size="lg" mood={chatBusy || planBusy ? "thinking" : busy || runState.status === "running" ? "working" : runState.outcome?.status === "passed" ? "happy" : "idle"} />
+          <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-neutral-500">Your QA friend</p><h2 className="mt-1 text-xl font-extrabold tracking-tight">Hey, I’m Flow.</h2><p className="mt-1 text-xs text-neutral-500">I’ve got your back.</p></div>
         </div>
-        <p className="relative z-10 mt-2 max-w-xs text-sm leading-relaxed text-neutral-600">Ask QA questions, refine a test plan, or run a real browser test.</p>
+        <p className="relative z-10 mt-3 max-w-md text-sm leading-relaxed text-neutral-600">Tell me what’s on your mind or what you’re building. I’ll help you think it through, then we can test it together.</p>
       </div>
 
       <div className="space-y-3 px-4 py-4">
         <div className="companion-chat max-h-64 space-y-3 overflow-y-auto pr-1" aria-live="polite" aria-label="Conversation with TestFlow">
           {messages.slice(-10).map((message, index) => (
-            <div key={`${index}-${message.text.slice(0, 18)}`} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+            <div key={`${index}-${message.text.slice(0, 18)}`} className={`flex items-end gap-2 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+              {message.role === "assistant" && <CompanionMascot size="sm" mood={chatBusy ? "thinking" : "idle"} />}
               <div className={message.role === "user" ? "chat-bubble chat-user max-w-[88%]" : "chat-bubble chat-assistant max-w-[92%]"}>{message.text}</div>
             </div>
           ))}
