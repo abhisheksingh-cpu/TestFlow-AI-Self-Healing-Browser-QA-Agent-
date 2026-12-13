@@ -570,3 +570,66 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 @media (max-width:640px) {
   .flow-browser-cursor-shape { width:31px; height:35px; }
 }
+
+
+/* Browser pointer: recognisable OS-style arrow, contained by the preview. */
+.browser-viewport { position:relative !important; }
+.flow-browser-cursor {
+  position:absolute; z-index:8; left:8%; top:12%;
+  display:flex; flex-direction:column; align-items:flex-start;
+  pointer-events:none; filter:drop-shadow(0 2px 2px rgba(0,0,0,.8));
+  animation:flow-cursor-route 5.8s cubic-bezier(.45,0,.25,1) infinite;
+  will-change:left,top;
+}
+.flow-browser-cursor-shape { width:25px; height:34px; overflow:visible; }
+.flow-browser-cursor-caption {
+  margin:2px 0 0 17px; padding:2px 5px; border-radius:4px;
+  background:rgba(8,11,16,.86); color:#fff;
+  font:600 8px/1.2 ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:.02em; white-space:nowrap;
+}
+.flow-browser-cursor--click .flow-browser-cursor-shape { animation:flow-pointer-click .55s ease-in-out infinite; }
+.flow-browser-click-ring {
+  position:absolute; left:3px; top:5px; width:20px; height:20px;
+  border:1.5px solid #65e5b0; border-radius:50%;
+  animation:flow-click-ripple .9s ease-out infinite;
+}
+@keyframes flow-cursor-route {
+  0%,100% { left:8%; top:12%; }
+  20% { left:36%; top:18%; }
+  42% { left:61%; top:34%; }
+  64% { left:43%; top:62%; }
+  82% { left:76%; top:48%; }
+}
+@keyframes flow-pointer-click { 0%,100% { transform:scale(1); } 45% { transform:scale(.88); } }
+@keyframes flow-click-ripple { 0% { transform:scale(.45); opacity:.9; } 100% { transform:scale(1.7); opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  .flow-browser-cursor { animation:none !important; }
+  .flow-browser-cursor--click .flow-browser-cursor-shape,.flow-browser-click-ring { animation:none !important; }
+}
+
+/* High-contrast result surface: keep every metric readable on the dark workspace. */
+.result-panel {
+  background:#12161d !important; border-color:#303744 !important; color:#f1f4f8 !important;
+}
+.result-panel #result-title { color:#f7f9fc !important; }
+.result-panel > p { color:#c4ccd8 !important; }
+.result-metric {
+  min-height:68px; background:#1b222d !important;
+  border:1px solid #303a49; color:#eef2f8 !important;
+}
+.result-metric dt { color:#aeb9ca !important; }
+.result-metric dd { margin-top:3px; color:#f5f7fb !important; font-size:19px; line-height:1.25; font-weight:800; }
+.result-save {
+  background:#171f20 !important; border-color:#315c51 !important;
+}
+.result-save label { color:#effaf5 !important; }
+.result-save p { color:#aebfb8 !important; }
+.result-save-input {
+  min-height:44px; background:#0d1218 !important; color:#f5f7fb !important;
+  border-color:#465363 !important;
+}
+.result-save-input::placeholder { color:#8995a6 !important; }
+.result-save-button { background:#087f70 !important; }
+.result-save-button:hover { background:#0a9481 !important; }
+.result-panel > div:last-of-type button { min-height:42px; }

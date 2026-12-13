@@ -10,7 +10,7 @@ import StatusBadge from "./StatusBadge";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-gray-100 px-3 py-2">
+    <div className="result-metric rounded-lg px-3 py-2">
       <dt className="text-xs text-gray-700">{label}</dt>
       <dd className="text-lg font-bold">{value}</dd>
     </div>
@@ -121,7 +121,7 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
     "rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-60";
 
   return (
-    <section aria-labelledby="result-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby="result-title" className="result-panel rounded-xl border p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 id="result-title" className="text-base font-semibold">Result</h2>
         <StatusBadge status={outcome.status} hasBug={outcome.bug !== null} />
@@ -151,11 +151,11 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
       </dl>
 
       {outcome.status === "passed" && (
-        <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 p-3">
+        <div className="result-save mt-4 rounded-lg border p-3">
           <label htmlFor="saved-test-name" className="block text-sm font-semibold text-gray-900">Save this test for reuse</label>
           <div className="mt-2 flex gap-2">
-            <input id="saved-test-name" value={testName} onChange={(event) => setTestName(event.target.value)} maxLength={100} placeholder="e.g. Verify article title" className="min-w-0 flex-1 rounded-lg border border-gray-400 bg-white px-3 py-2 text-sm text-gray-900" />
-            <button type="button" disabled={busy} onClick={() => void saveCurrentTest()} className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">Save</button>
+            <input id="saved-test-name" value={testName} onChange={(event) => setTestName(event.target.value)} maxLength={100} placeholder="e.g. Verify article title" className="result-save-input min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
+            <button type="button" disabled={busy} onClick={() => void saveCurrentTest()} className="result-save-button rounded-lg px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">Save</button>
           </div>
           <p className="mt-1 text-xs text-gray-700">Only the URL and instructions are saved. Credential values are never stored.</p>
           {saveMessage && <p role="status" className="mt-2 text-xs text-gray-800">{saveMessage}</p>}
