@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
 from app.models.agent import BugInfo, StepRecord
 
+GOAL_MAX_LENGTH = 5000
+
 RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
 SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error", "cancelled"]
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -15,7 +17,7 @@ _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 class CreateRunRequest(BaseModel):
     url: HttpUrl | None = None
-    goal: str | None = Field(default=None, min_length=10, max_length=500)
+    goal: str | None = Field(default=None, min_length=10, max_length=GOAL_MAX_LENGTH)
     credentials: dict[str, str] | None = None
     max_steps: int | None = Field(default=None, ge=1, le=30)
     scenario: str | None = Field(default=None, max_length=40)
@@ -85,7 +87,7 @@ class AppConfig(BaseModel):
 class SaveTestRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     url: HttpUrl
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
 
 
 class SavedTest(BaseModel):
@@ -144,7 +146,7 @@ class AssistantMessage(BaseModel):
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
     url: str | None = Field(default=None, max_length=2048)
-    goal: str | None = Field(default=None, max_length=500)
+    goal: str | None = Field(default=None, max_length=GOAL_MAX_LENGTH)
     run_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     history: list[AssistantMessage] = Field(default_factory=list, max_length=8)
 
@@ -156,7 +158,7 @@ class AssistantChatResponse(BaseModel):
 
 class AssistantPlanRequest(BaseModel):
     url: HttpUrl
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
 
 
 class AssistantTestPlan(BaseModel):
