@@ -12,8 +12,6 @@ export default function CompanionMascot({ mood = "idle", size = "md" }: { mood?:
         <span className="flow-mascot-eye flow-mascot-eye--left" />
         <span className="flow-mascot-eye flow-mascot-eye--right" />
         <span className="flow-mascot-mouth" />
-        <span className="flow-mascot-arm flow-mascot-arm--left" />
-        <span className="flow-mascot-arm flow-mascot-arm--right" />
       </span>
       <span className="flow-mascot-spark" aria-hidden="true">✦</span>
     </span>
