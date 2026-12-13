@@ -37,7 +37,7 @@ export default function RecentRuns({ runs, loading, error, selected, onSelect, o
               aria-pressed={run.id === selected}
               onClick={() => onSelect(run.id)}
               className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                run.id === selected ? "bg-indigo-50" : ""
+                run.id === selected ? "bg-blue-50" : ""
               }`}
             >
               <span className="min-w-0">
