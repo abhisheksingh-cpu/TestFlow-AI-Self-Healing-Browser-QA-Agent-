@@ -15,7 +15,8 @@ SQLAlchemy, and a Next.js dashboard.
 
 ## Product workflow
 
-1. **Observe your routine** — use the optional Chrome Workflow Observer to explicitly capture navigation and meaningful interactions on one site origin, then review and save the workflow. See [the extension guide](browser-extension/README.md).\n2. **Ask the QA teammate** — discuss test strategy, ask questions about recent runs, and get explanations grounded in saved tests and execution history.
+1. **Observe your routine** — use the optional Chrome Workflow Observer to explicitly capture navigation and meaningful interactions on one site origin, then review and save the workflow. See [the extension guide](browser-extension/README.md).
+2. **Ask the QA teammate** — discuss test strategy, ask questions about recent runs, and get explanations grounded in saved tests and execution history.
 3. **Plan before execution** — generate a structured test plan with browser steps, acceptance criteria, and risks; review it before using it in a test goal.
 4. **Create a test** — enter a website URL and describe the expected user journey in plain English.
 5. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
@@ -27,7 +28,9 @@ SQLAlchemy, and a Next.js dashboard.
 
 ## Capabilities
 
-- Context-grounded QA chat using recent runs, saved tests, and a selected run's step evidence.\n- User-controlled Chrome workflow observation with explicit start/stop, URL query/fragment stripping, bounded event capture, and no form-value capture.\n- SQLite-backed learned workflow library; saved traces can be launched as QA verification runs with an explicit stop-before-side-effects instruction.
+- Context-grounded QA chat using recent runs, saved tests, and a selected run's step evidence.
+- User-controlled Chrome workflow observation with explicit start/stop, URL query/fragment stripping, bounded event capture, and no form-value capture.
+- SQLite-backed learned workflow library; saved traces can be launched as QA verification runs with an explicit stop-before-side-effects instruction.
 - Structured test planning with reviewable steps, acceptance criteria, and risk notes.
 - Plain-English browser automation using Playwright and Chromium.
 - Gemini and OpenAI provider support, with timeout, retry, and fallback handling.
@@ -45,7 +48,8 @@ SQLAlchemy, and a Next.js dashboard.
 
 ```text
 Next.js dashboard
-  ├─ Conversational QA teammate + test-plan review\n  ├─ Learned workflow library
+  ├─ Conversational QA teammate + test-plan review
+  ├─ Learned workflow library
   ├─ Saved tests / suites / execution history
   ├─ Live run timeline and approval controls
   └─ Reports, screenshots, evidence exports
@@ -53,7 +57,8 @@ Next.js dashboard
           | authenticated REST + SSE
           v
 FastAPI API
-  ├─ Assistant — bounded, read-only QA chat and structured planning\n  ├─ Workflow API — store/review user-approved browser traces
+  ├─ Assistant — bounded, read-only QA chat and structured planning
+  ├─ Workflow API — store/review user-approved browser traces
   ├─ RunManager — bounded browser execution
   ├─ SuiteRunManager — sequential server-side orchestration
   ├─ Agent — observe -> decide -> act -> heal -> verify
@@ -107,7 +112,11 @@ Open `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in
 `frontend/.env.local` if it is not already set. Enter the API key configured as `API_KEY` on
 the backend when prompted.
 
-## Workflow observation\n\nThe optional Chrome extension is installed manually from `browser-extension/`. It records only after the user starts observation, limits capture to the starting origin, stores up to 100 navigation/click/submit events, and never reads input values. It is not a general-purpose autonomous computer-use agent. Learned traces currently launch as QA runs and must stop before public posting, messaging, ordering, payment, deletion, or other irreversible actions. See [browser-extension/README.md](browser-extension/README.md).\n\n## Assistant API
+## Workflow observation
+
+The optional Chrome extension is installed manually from `browser-extension/`. It records only after the user starts observation, limits capture to the starting origin, stores up to 100 navigation/click/submit events, and never reads input values. It is not a general-purpose autonomous computer-use agent. Learned traces currently launch as QA runs and must stop before public posting, messaging, ordering, payment, deletion, or other irreversible actions. See [browser-extension/README.md](browser-extension/README.md).
+
+## Assistant API
 
 All assistant endpoints require the same `X-API-Key` authentication as the rest of the live API.
 
