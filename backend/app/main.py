@@ -1,4 +1,4 @@
-"""App factory. Run with:  python -m uvicorn app.main:create_app --factory
+"""App factory. Run with:  python -m uvicorn app.main:create_app --factory --reload
 
 Dependencies (settings, LLM, browser runtime) can be injected, which is how tests run the
 whole API without a real browser or API key.
@@ -85,6 +85,7 @@ def create_app(
             app.state.manager = manager
             app.state.suite_manager = suite_manager
             app.state.gate = gate
+            app.state.llm = llm_client
             log.info("Agent engine: %s | tracing: %s", settings.agent_engine, type(tracer).__name__)
             yield
             await suite_manager.shutdown()

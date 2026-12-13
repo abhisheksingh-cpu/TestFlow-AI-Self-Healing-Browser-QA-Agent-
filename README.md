@@ -15,16 +15,20 @@ SQLAlchemy, and a Next.js dashboard.
 
 ## Product workflow
 
-1. **Create a test** — enter a website URL and describe the expected user journey in plain English.
-2. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
-3. **Recover** — locator fallbacks and agent replanning attempt to recover from changed pages and failed actions.
-4. **Verify** — a run is not marked passed merely because the agent says it is done; the backend checks final-page evidence.
-5. **Save and organize** — save reusable test definitions and group them into named suites.
-6. **Run suites on the server** — tests execute sequentially; progress and each underlying run are persisted, so closing the dashboard does not stop the suite.
-7. **Automate CI** — start a suite from GitHub Actions on pushes, on a schedule, or manually. GitHub receives a normal pass/fail job result.
+1. **Ask the QA teammate** — discuss test strategy, ask questions about recent runs, and get explanations grounded in saved tests and execution history.
+2. **Plan before execution** — generate a structured test plan with browser steps, acceptance criteria, and risks; review it before using it in a test goal.
+3. **Create a test** — enter a website URL and describe the expected user journey in plain English.
+4. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
+5. **Recover** — locator fallbacks and agent replanning attempt to recover from changed pages and failed actions.
+6. **Verify** — a run is not marked passed merely because the agent says it is done; the backend checks final-page evidence.
+7. **Save and organize** — save reusable test definitions and group them into named suites.
+8. **Run suites on the server** — tests execute sequentially; progress and each underlying run are persisted, so closing the dashboard does not stop the suite.
+9. **Automate CI** — start a suite from GitHub Actions on pushes, on a schedule, or manually. GitHub receives a normal pass/fail job result.
 
 ## Capabilities
 
+- Context-grounded QA chat using recent runs, saved tests, and a selected run's step evidence.
+- Structured test planning with reviewable steps, acceptance criteria, and risk notes.
 - Plain-English browser automation using Playwright and Chromium.
 - Gemini and OpenAI provider support, with timeout, retry, and fallback handling.
 - Live Server-Sent Events (SSE) with event replay after reconnect.
@@ -35,28 +39,29 @@ SQLAlchemy, and a Next.js dashboard.
 - Step screenshots, Markdown reports, structured JSON, ZIP evidence bundles, and generated Playwright scripts.
 - Run metrics including duration, LLM calls, token usage, and estimated cost.
 - API-key authentication, rate limiting, URL validation/SSRF protection, and credential placeholders.
-- SQLite storage by default; PostgreSQL and Redis are optional.
+- SQLite storage by default; PostgreSQL and Redis remain optional.
 
 ## Architecture
 
 ```text
 Next.js dashboard
-  ├─ New test / saved tests / suites
+  ├─ Conversational QA teammate + test-plan review
+  ├─ Saved tests / suites / execution history
   ├─ Live run timeline and approval controls
-  └─ History, reports, screenshots, evidence exports
+  └─ Reports, screenshots, evidence exports
           |
           | authenticated REST + SSE
           v
 FastAPI API
+  ├─ Assistant — bounded, read-only QA chat and structured planning
   ├─ RunManager — bounded browser execution
   ├─ SuiteRunManager — sequential server-side orchestration
   ├─ Agent — observe -> decide -> act -> heal -> verify
-  ├─ Playwright browser runtime
-  ├─ LLM provider, retry/fallback and cache layers
-  └─ SQLAlchemy repository — runs, events, tests, suites, suite executions
+  ├─ Playwright browser runtime + LLM provider
+  └─ SQLAlchemy repository — runs, events, tests, suites, executions
           |
           v
-SQLite by default (PostgreSQL optional) + local screenshot files
+SQLite by default + local screenshot files
 ```
 
 ## Run locally
@@ -68,7 +73,7 @@ Requirements: Python 3.11+, Node.js 20+, and a Gemini or OpenAI API key.
 ```powershell
 cd backend
 py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 pip install -r requirements.txt
 playwright install chromium
 ```
@@ -87,9 +92,6 @@ Start the API:
 uvicorn app.main:create_app --factory --reload
 ```
 
-The API is available at `http://localhost:8000`; interactive API documentation is at
-`http://localhost:8000/docs`.
-
 ### Frontend
 
 In a second terminal:
@@ -105,20 +107,24 @@ Open `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in
 `frontend/.env.local` if it is not already set. Enter the API key configured as `API_KEY` on
 the backend when prompted.
 
+## Assistant API
+
+All assistant endpoints require the same `X-API-Key` authentication as the rest of the live API.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/assistant/chat` | Read-only QA conversation grounded in recent runs, saved tests, and an optional selected run |
+| `POST /api/assistant/plan` | Generate a structured, reviewable test plan with steps, acceptance criteria, and risks |
+
+Chat cannot execute browser actions or mutate saved tests. Starting a run remains an explicit user action.
+The assistant uses the configured LLM provider and bounded request timeouts; it is unavailable in replay-only demo mode.
+
 ## GitHub Actions integration
 
 A ready-to-copy workflow is provided at
 [`integrations/github-actions/testflow-suite.yml`](integrations/github-actions/testflow-suite.yml).
 Follow [the integration guide](docs/GITHUB_ACTIONS.md) to configure the API URL, API key secret,
 and suite ID. It supports push, scheduled, and manual execution.
-
-The CI workflow uses the server-managed suite API:
-
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/suites/{suite_id}/executions` | Start a sequential suite execution |
-| `GET /api/suite-executions/{execution_id}` | Poll durable execution status and per-test results |
-| `GET /api/suites/{suite_id}/executions` | List recent executions for a suite |
 
 ## Other API endpoints
 
@@ -140,7 +146,7 @@ All `/api` routes except `/api/config` require the configured `X-API-Key` header
 
 ## Configuration
 
-Settings are loaded from environment variables or `.env`. Common options:
+Settings are loaded from environment variables or a `.env` file. Common options:
 
 | Variable | Purpose |
 |---|---|
@@ -178,7 +184,7 @@ npm run build
 - This version is a **single-workspace deployment** protected by one shared API key; it does not provide per-user accounts or tenant isolation.
 - Saved tests deliberately do not store credential values. Automated suites therefore cannot silently reuse login passwords.
 - Suite execution is server-managed, but an instance restart interrupts in-flight work; the execution is marked as interrupted on the next startup rather than automatically resumed.
-- SQLite works without paid infrastructure. On ephemeral hosts, local database and screenshot files can be lost when the instance is replaced. Use persistent storage if history must survive host replacement.
+- SQLite works without paid infrastructure. On ephemeral hosts, local database and screenshot files can be lost when the instance is replaced.
 - CAPTCHA, real 2FA, bot-protected pages, drag-and-drop, and canvas-heavy applications are outside the supported automation boundary.
 - AI-driven browser automation is not deterministic. Inspect run evidence before treating a result as a release sign-off.
 
