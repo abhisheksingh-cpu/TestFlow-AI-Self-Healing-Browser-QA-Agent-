@@ -39,10 +39,11 @@ class SuiteRunManager:
         return execution
 
     async def shutdown(self) -> None:
-        for task in list(self._tasks.values()):
+        tasks = list(self._tasks.values())
+        for task in tasks:
             task.cancel()
-        if self._tasks:
-            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _save(
         self,
@@ -63,8 +64,8 @@ class SuiteRunManager:
 
     async def _execute(self, execution_id: str, tests: list) -> None:
         results: list[SuiteExecutionResult] = []
-        await self._save(execution_id, "running", results)
         try:
+            await self._save(execution_id, "running", results)
             for test in tests:
                 result = SuiteExecutionResult(
                     test_id=test.id,
@@ -129,5 +130,14 @@ class SuiteRunManager:
                 "error",
                 results,
                 "The suite runner stopped before execution completed.",
+                finished=True,
+            )
+        except Exception as exc:
+            log.exception("Suite execution %s crashed", execution_id)
+            await self._save(
+                execution_id,
+                "error",
+                results,
+                f"Suite runner error ({type(exc).__name__}): {str(exc)[:180]}",
                 finished=True,
             )
