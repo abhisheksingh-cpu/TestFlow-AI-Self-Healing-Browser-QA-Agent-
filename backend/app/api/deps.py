@@ -5,6 +5,7 @@ from fastapi import HTTPException, Request
 from app.agent.approval import ApprovalGate
 from app.db.repository import RunRepository
 from app.runner import RunManager
+from app.suite_runner import SuiteRunManager
 
 
 def get_repo(request: Request) -> RunRepository:
@@ -13,6 +14,10 @@ def get_repo(request: Request) -> RunRepository:
 
 def get_manager(request: Request) -> RunManager:
     return request.app.state.manager
+
+
+def get_suite_manager(request: Request) -> SuiteRunManager:
+    return request.app.state.suite_manager
 
 
 def get_gate(request: Request) -> ApprovalGate:
