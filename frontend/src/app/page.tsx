@@ -15,6 +15,7 @@ import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
 import TeamWorkspace from "@/components/TeamWorkspace";
+import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -161,6 +162,7 @@ export default function Home() {
           <LiveBrowserStage state={state} />
           {state.runId && <div className="context-card execution-timeline"><RunView state={state} /></div>}
           {state.runId && <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>}
+          {state.runId && !config.demo_mode && <div className="context-card"><RunComments runId={state.runId} /></div>}
           <QualityInsightsPanel enabled={!config.demo_mode && hasAccess} />
           <VisualRegressionPanel enabled={!config.demo_mode && hasAccess} runId={state.runId} steps={state.steps} />
           <ReleaseReadiness runs={runs} />
