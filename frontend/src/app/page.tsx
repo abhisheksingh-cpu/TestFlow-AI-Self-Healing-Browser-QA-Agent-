@@ -57,63 +57,109 @@ export default function Home() {
 
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
 
+  if (config === null) {
+    return <main className="min-h-screen bg-[#f7faf7] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-white" /></main>;
+  }
+
+  if (needsKey) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7faf7] px-6 py-12">
+        <section className="w-full max-w-md rounded-2xl border border-[#e2eae3] bg-white p-7">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#398457]">TestFlow workspace</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#17231b]">Welcome back.</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#68766c]">Connect with the API key supplied by your TestFlow administrator. It stays in this browser session only.</p>
+          <form onSubmit={handleKeySubmit} className="mt-6 space-y-3">
+            <label htmlFor="api-key" className="block text-sm font-medium text-[#26352b]">API key</label>
+            <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b] outline-none focus:border-[#398457] focus:ring-2 focus:ring-[#398457]/15" />
+            <button type="submit" className="w-full rounded-lg bg-[#287747] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#21643b]">Connect workspace</button>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
   return (
-    <div className="min-h-screen">
-      <header className="app-header px-5 py-4 text-white sm:px-7">
-        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight">TestFlow</h1>
-              <p className="text-xs text-white/75">Your AI QA teammate</p>
-            </div>
+    <div className="coworker-app min-h-screen">
+      <header className="coworker-topbar">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="brand-mark" aria-hidden="true">T</div>
+          <div className="min-w-0">
+            <h1 className="text-[15px] font-semibold tracking-tight text-[#17231b]">TestFlow</h1>
+            <p className="text-[11px] text-[#7a887e]">AI QA coworker</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-none border border-white/25 bg-transparent px-3 py-1.5 text-[11px] text-white/85">API · {API_URL || "this site"}</span>
-            {hasAccess && config && !config.demo_mode && <button type="button" onClick={handleClearKey} className="rounded-none border border-white/30 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15">Sign out</button>}
-          </div>
+          <span className="ml-3 hidden h-6 w-px bg-[#e5ebe6] sm:block" />
+          <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> QA desk</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
+          <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
+          {hasAccess && !config.demo_mode && <button type="button" onClick={handleClearKey} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
         </div>
       </header>
 
-      {config?.demo_mode && <p className="border-b border-neutral-800 bg-neutral-950 px-6 py-2 text-center text-xs text-neutral-300">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
+      {config.demo_mode && <div className="border-b border-[#e4ece5] bg-[#f1f8f2] px-5 py-2 text-center text-xs text-[#42634b]">Live demo · A real browser runs against the practice shop. {config.replay ? "Recorded AI responses keep this demo consistent." : ""}</div>}
 
-      {config === null ? (
-        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-sm bg-neutral-900" /></main>
-      ) : needsKey ? (
-        <main className="mx-auto max-w-md px-6 py-16">
-          <section className="rounded-sm border border-neutral-200 bg-white p-7 shadow-none">
-            
-            <h2 className="text-xl font-extrabold text-neutral-100">Welcome to TestFlow</h2>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-400">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
-            <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
-              <label htmlFor="api-key" className="block text-sm font-bold text-neutral-300">API key</label>
-              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-sm border border-neutral-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950" />
-              <button type="submit" className="companion-send w-full rounded-sm px-4 py-3 text-sm font-bold text-white shadow-none">Connect workspace</button>
-            </form>
-          </section>
-        </main>
-      ) : (
-        <main className="mx-auto flex max-w-[1480px] flex-wrap items-start gap-5 px-4 py-6 sm:px-6 lg:gap-6">
-          <div className="flex w-full flex-col gap-5 lg:w-[340px] lg:shrink-0">
-            {config.demo_mode ? <ScenarioPicker scenarios={config.scenarios} onCreated={handleCreated} /> : <CompanionPanel onCreated={handleCreated} selectedTest={savedTest} runState={state} />}
-            <SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} />
-            {!config.demo_mode && <TestSuites />}
+      <main className="coworker-grid">
+        <aside className="coworker-sidebar" aria-label="Workspace navigation">
+          <div className="sidebar-heading">
+            <span className="sidebar-eyebrow">YOUR WORKSPACE</span>
+            <span className="workspace-avatar">Q</span>
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#26352b]">QA workspace</p><p className="text-[11px] text-[#89958c]">Personal workspace</p></div>
+          </div>
+          <div className="sidebar-section">
+            <div className="sidebar-section-title">LIBRARY</div>
+            <div className="sidebar-panel"><SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} /></div>
+            {!config.demo_mode && <div className="sidebar-panel"><TestSuites /></div>}
+          </div>
+          <div className="sidebar-section recent-section">
+            <div className="sidebar-section-title">RECENT ACTIVITY</div>
             <RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} />
           </div>
-          <div className="min-w-0 flex-1 basis-[420px] space-y-5">
-            <div className="workspace-label flex items-center justify-between px-1">
-              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-neutral-950">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
-              <span className="rounded-none border border-neutral-200 bg-white px-3 py-1 text-[11px] font-bold tracking-wider text-neutral-600 shadow-none">REAL BROWSER</span>
+          <div className="sidebar-footer">
+            <span className="profile-dot">A</span>
+            <div><p className="text-xs font-semibold text-[#35443a]">QA workspace</p><p className="text-[10px] text-[#8b968e]">TestFlow account</p></div>
+            <span className="ml-auto text-[#9aa59d]" aria-hidden="true">···</span>
+          </div>
+        </aside>
+
+        <section className="coworker-conversation" aria-label="Conversation with TestFlow">
+          <div className="conversation-heading">
+            <div><p className="text-sm font-semibold text-[#26352b]">Chief of QA</p><p className="text-[11px] text-[#87938a]">Your testing partner</p></div>
+            <span className="assistant-presence"><span /> Ready to work</span>
+          </div>
+          <div className="conversation-body">
+            {config.demo_mode
+              ? <ScenarioPicker scenarios={config.scenarios} onCreated={handleCreated} />
+              : <CompanionPanel onCreated={handleCreated} selectedTest={savedTest} runState={state} />}
+          </div>
+          <div className="conversation-footnote">TestFlow can plan and execute browser tests. Review important actions and evidence before relying on a result.</div>
+        </section>
+
+        <aside className="coworker-context" aria-label="Live browser and run context">
+          <div className="context-heading">
+            <div><p className="text-sm font-semibold text-[#26352b]">Live workspace</p><p className="text-[11px] text-[#87938a]">Browser activity and evidence</p></div>
+            <span className="browser-chip"><span /> BROWSER</span>
+          </div>
+          {!state.runId ? (
+            <div className="browser-empty">
+              <div className="browser-empty-icon" aria-hidden="true">↗</div>
+              <p className="text-sm font-semibold text-[#344238]">Your browser workspace</p>
+              <p className="mt-1 max-w-[230px] text-center text-xs leading-relaxed text-[#87938a]">When you start a test, the live execution timeline, page observations and screenshots will appear here.</p>
             </div>
-            <RunView state={state} />
+          ) : (
+            <>
+              <div className="context-card"><RunView state={state} /></div>
+              <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>
+            </>
+          )}
+          <div className="context-bottom">
+            <div className="sidebar-section-title">WORKSPACE STATUS</div>
+            <div className="status-row"><span>Browser runner</span><strong>{state.runId ? (state.connection === "live" ? "Connected" : state.status ?? "Ready") : "Standby"}</strong></div>
+            <div className="status-row"><span>Saved workflows</span><strong>Available in Library</strong></div>
+            <div className="status-row"><span>Execution evidence</span><strong>{state.runId ? "Run details" : "Awaiting run"}</strong></div>
           </div>
-          <div className="w-full lg:w-[340px] lg:shrink-0">
-            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-neutral-950">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
-            <ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} />
-          </div>
-        </main>
-      )}
-      <footer className="mx-auto max-w-[1480px] px-6 pb-7 pt-2 text-center text-[11px] text-slate-400">TestFlow · AI-assisted browser QA with evidence-backed results</footer>
+        </aside>
+      </main>
     </div>
   );
 }
