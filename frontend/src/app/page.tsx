@@ -62,15 +62,15 @@ export default function Home() {
       <header className="app-header px-5 py-4 text-white sm:px-7">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="brand-mark flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-xl font-black shadow-inner" aria-hidden="true">✳</div>
+            <div className="brand-mark flex h-10 w-10 items-center justify-center rounded-none border border-white/30 bg-transparent text-xl font-black" aria-hidden="true">✳</div>
             <div>
               <h1 className="text-xl font-extrabold tracking-tight">TestFlow</h1>
               <p className="text-xs text-white/75">Your AI QA teammate</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] text-white/85">API · {API_URL || "this site"}</span>
-            {hasAccess && config && !config.demo_mode && <button type="button" onClick={handleClearKey} className="rounded-full border border-white/30 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15">Sign out</button>}
+            <span className="rounded-none border border-white/25 bg-transparent px-3 py-1.5 text-[11px] text-white/85">API · {API_URL || "this site"}</span>
+            {hasAccess && config && !config.demo_mode && <button type="button" onClick={handleClearKey} className="rounded-none border border-white/30 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15">Sign out</button>}
           </div>
         </div>
       </header>
@@ -81,14 +81,14 @@ export default function Home() {
         <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-blue-100" /></main>
       ) : needsKey ? (
         <main className="mx-auto max-w-md px-6 py-16">
-          <section className="rounded-[28px] border border-white bg-white p-7 shadow-xl shadow-slate-200/70">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-2xl text-blue-700">✳</div>
+          <section className="rounded-sm border border-neutral-200 bg-white p-7 shadow-none">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-none border border-neutral-200 bg-white text-2xl text-neutral-950">✳</div>
             <h2 className="text-xl font-extrabold text-slate-900">Welcome to TestFlow</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
             <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
               <label htmlFor="api-key" className="block text-sm font-bold text-slate-700">API key</label>
-              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
-              <button type="submit" className="companion-send w-full rounded-full px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
+              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-sm border border-neutral-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950" />
+              <button type="submit" className="companion-send w-full rounded-sm px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
             </form>
           </section>
         </main>
@@ -102,13 +102,13 @@ export default function Home() {
           </div>
           <div className="min-w-0 flex-1 basis-[420px] space-y-5">
             <div className="workspace-label flex items-center justify-between px-1">
-              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
-              <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-sm">REAL BROWSER</span>
+              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-neutral-950">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
+              <span className="rounded-none border border-neutral-200 bg-white px-3 py-1 text-[11px] font-bold tracking-wider text-neutral-600 shadow-none">REAL BROWSER</span>
             </div>
             <RunView state={state} />
           </div>
           <div className="w-full lg:w-[340px] lg:shrink-0">
-            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
+            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-neutral-950">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
             <ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} />
           </div>
         </main>
