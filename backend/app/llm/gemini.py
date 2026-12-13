@@ -1,4 +1,3 @@
-
 import asyncio
 import logging
 import time
@@ -12,13 +11,29 @@ from app.observability import record_usage
 log = logging.getLogger(__name__)
 
 TRANSIENT_CODES = {429, 500, 502, 503, 504}
+DAILY_QUOTA_MARKERS = (
+    "perday",
+    "per_day",
+    "requests per day",
+    "daily quota",
+    "daily request limit",
+    "generaterequestsperday",
+)
+
+
+def _is_daily_quota(exc: Exception) -> bool:
+    """Recognize hard daily caps across Google SDK exception representations."""
+    message = str(exc).lower()
+    has_daily_marker = any(marker in message for marker in DAILY_QUOTA_MARKERS)
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    return has_daily_marker and (code in (None, 429, "429") or "resource_exhausted" in message)
 
 
 def _is_transient(exc: Exception) -> bool:
-    code = getattr(exc, "code", None)
-    if code == 429 and "PerDay" in str(exc):
+    if _is_daily_quota(exc):
         return False
-    return code in TRANSIENT_CODES
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    return code in TRANSIENT_CODES or str(code) in {str(value) for value in TRANSIENT_CODES}
 
 
 class GeminiClient:
@@ -32,9 +47,7 @@ class GeminiClient:
     async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
         contents: list = [prompt]
         if image_png:
-            contents.append(
-                types.Part.from_bytes(data=image_png, mime_type="image/png")
-            )
+            contents.append(types.Part.from_bytes(data=image_png, mime_type="image/png"))
 
         started = time.monotonic()
         log.info(
@@ -61,15 +74,18 @@ class GeminiClient:
             )
             raise
         except Exception as exc:
-            log.exception(
-                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s",
+            daily_quota = _is_daily_quota(exc)
+            log.warning(
+                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s daily_quota=%s",
                 self._model,
                 time.monotonic() - started,
                 type(exc).__name__,
+                daily_quota,
             )
             raise LLMError(
                 f"Gemini request failed: {exc}",
                 transient=_is_transient(exc),
+                quota_exhausted=daily_quota,
             ) from exc
 
         log.info(
