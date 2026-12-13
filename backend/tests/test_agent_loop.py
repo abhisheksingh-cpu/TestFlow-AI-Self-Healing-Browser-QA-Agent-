@@ -100,9 +100,9 @@ async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_p
             url="https://books.toscrape.com/catalogue/book_1/index.html",
         )
     ]
-    action = CLICK_1
+    action = AgentAction.model_validate(json.loads(CLICK_1))
     # A newly observed element may have a different numeric ref; the visible target is unchanged.
-    element = PageElement(ref=19, role="link", text="Travel")
+    element = PageElement(ref=19, role="link", text="Travel", locators=["a"])
     assert agent._is_repeating(
         history, action.model_copy(update={"element_ref": 19}), element,
         "https://books.toscrape.com/catalogue/book_1/index.html",
