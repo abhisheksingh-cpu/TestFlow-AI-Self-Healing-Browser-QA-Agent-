@@ -41,7 +41,10 @@ def test_create_list_and_delete_learned_workflow(tmp_path):
         body = created.json()
         assert body["name"] == "Product search"
         assert body["events"][0]["url"] == "https://shop.example/products"
-        assert "session=secret" not in created.text\n        assert "test@example.com" not in created.text\n        assert "1234567890" not in created.text\n        assert "[redacted]" in created.text
+        assert "session=secret" not in created.text
+        assert "test@example.com" not in created.text
+        assert "1234567890" not in created.text
+        assert "[redacted]" in created.text
         listed = client.get("/api/workflows")
         assert listed.status_code == 200
         assert len(listed.json()) == 1
