@@ -31,3 +31,19 @@ export interface SuiteExecution {
   id: string; suite_id: string; suite_name: string; status: SuiteExecutionStatus;
   results: SuiteExecutionResult[]; summary: string | null; created_at: string; finished_at: string | null;
 }
+
+export interface AssistantChatRequest {
+  message: string;
+  url?: string;
+  goal?: string;
+  run_id?: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+}
+export interface AssistantChatResponse { reply: string; context: string; }
+export interface AssistantTestPlan {
+  title: string;
+  objective: string;
+  steps: string[];
+  acceptance_criteria: string[];
+  risks: string[];
+}
