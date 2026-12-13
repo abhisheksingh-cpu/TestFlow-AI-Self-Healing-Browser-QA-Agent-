@@ -14,7 +14,7 @@ interface Props {
 
 export default function RecentRuns({ runs, loading, error, selected, onSelect, onRetry }: Props) {
   return (
-    <section aria-labelledby="recent-title" className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby="recent-title" className="rounded-sm border border-neutral-200 bg-white p-5">
       <h2 id="recent-title" className="mb-2 text-base font-semibold">Recent runs</h2>
 
       {error && <ErrorBanner message={error} onRetry={onRetry} />}
@@ -36,8 +36,8 @@ export default function RecentRuns({ runs, loading, error, selected, onSelect, o
               type="button"
               aria-pressed={run.id === selected}
               onClick={() => onSelect(run.id)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                run.id === selected ? "bg-blue-50" : ""
+              className={`flex w-full items-center justify-between gap-2 rounded-sm border-b border-neutral-100 px-2 py-3 text-left text-sm hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-950 ${
+                run.id === selected ? "bg-neutral-100" : ""
               }`}
             >
               <span className="min-w-0">
