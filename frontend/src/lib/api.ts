@@ -9,6 +9,7 @@ import type {
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantTestPlan,
+  LearnedWorkflow,
 } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
@@ -84,3 +85,6 @@ export const listSuiteExecutions = (suiteId: string) => requestJson<SuiteExecuti
 export const fetchRun = (runId: string) => requestJson<{ id: string; status: string; summary: string | null }>(`/api/runs/${runId}`);
 export const chatWithAssistant = (body: AssistantChatRequest) => requestJson<AssistantChatResponse>("/api/assistant/chat", jsonPost(body));
 export const createAssistantPlan = (body: { url: string; goal: string }) => requestJson<AssistantTestPlan>("/api/assistant/plan", jsonPost(body));
+
+export const listWorkflows = () => requestJson<LearnedWorkflow[]>("/api/workflows");
+export const deleteWorkflow = (workflowId: string) => send(`/api/workflows/${workflowId}`, { method: "DELETE" });
