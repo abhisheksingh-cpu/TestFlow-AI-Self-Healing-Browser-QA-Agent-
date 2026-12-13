@@ -179,8 +179,10 @@ async def create_learned_workflow(
     """Persist an explicitly user-approved browser workflow; no page values or credentials are accepted."""
     if request.app.state.settings.demo_mode:
         raise HTTPException(status_code=403, detail="Workflow learning is unavailable in replay demo mode")
-    origin = str(body.origin).rstrip("/")
-    observed_origins = {f"{event.url.scheme}://{event.url.host}" + (f":{event.url.port}" if event.url.port else "") for event in body.events}
+    from urllib.parse import urlsplit
+    origin_parts = urlsplit(str(body.origin))
+    origin = f"{origin_parts.scheme}://{origin_parts.netloc}"
+    observed_origins = {f"{urlsplit(str(event.url)).scheme}://{urlsplit(str(event.url)).netloc}" for event in body.events}
     if observed_origins != {origin}:
         raise HTTPException(status_code=422, detail="All observed steps must belong to the workflow's declared origin")
     return await repo.create_workflow(body)
