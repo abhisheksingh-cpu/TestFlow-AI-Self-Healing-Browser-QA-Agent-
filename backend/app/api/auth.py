@@ -1,6 +1,7 @@
 import hashlib, hmac, secrets, uuid
 from datetime import UTC, datetime, timedelta
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from sqlalchemy import and_, or_
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id, current_actor_id
@@ -185,6 +186,10 @@ async def accept_invitation(request: Request):
             raise HTTPException(409, "You are already a member of this workspace")
         invite.accepted_at = datetime.now(UTC)
         db.add(MembershipRow(id=uuid.uuid4().hex, user_id=user_id, workspace_id=invite.workspace_id, role=invite.role))
+        session_token = request.cookies.get("testflow_session", "")
+        session_row = await db.get(AuthSessionRow, hashlib.sha256(session_token.encode()).hexdigest()) if session_token else None
+        if session_row:
+            session_row.workspace_id = invite.workspace_id
         db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=invite.workspace_id, user_id=user_id,
             action="member_joined", details={"email": email, "role": invite.role}))
         await db.commit()
@@ -234,13 +239,23 @@ async def remove_member(member_id: str, request: Request):
 
 
 @router.get("/activity")
-async def workspace_activity(request: Request):
+async def workspace_activity(request: Request, cursor: str | None = Query(default=None, max_length=64)):
     user_id, email, workspace_id, role = await _identity(request)
     async with request.app.state.sessions() as db:
-        rows = (await db.execute(select(ActivityRow, UserRow.email).outerjoin(
+        statement = select(ActivityRow, UserRow.email).outerjoin(
             UserRow, UserRow.id == ActivityRow.user_id
         ).where(ActivityRow.workspace_id == workspace_id)
-         .order_by(ActivityRow.created_at.desc(), ActivityRow.id.desc()).limit(101))).all()
+        if cursor:
+            anchor = await db.get(ActivityRow, cursor)
+            if not anchor or anchor.workspace_id != workspace_id:
+                raise HTTPException(404, "Activity cursor not found")
+            statement = statement.where(or_(
+                ActivityRow.created_at < anchor.created_at,
+                and_(ActivityRow.created_at == anchor.created_at, ActivityRow.id < anchor.id),
+            ))
+        rows = (await db.execute(statement.order_by(
+            ActivityRow.created_at.desc(), ActivityRow.id.desc()
+        ).limit(101))).all()
         events = [{"id": row.id, "action": row.action, "details": row.details,
             "user_id": row.user_id, "actor_email": actor_email,
             "created_at": row.created_at.isoformat()} for row, actor_email in rows[:100]]

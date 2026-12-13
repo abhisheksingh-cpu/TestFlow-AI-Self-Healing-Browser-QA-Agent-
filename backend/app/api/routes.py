@@ -340,6 +340,7 @@ async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
     folder = request.app.state.settings.data_dir / "visual-baselines"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{baseline_key}.png").write_bytes(payload)
+    await record_activity(request.app.state.sessions, "visual_baseline_saved", details={"baseline": baseline_key, "bytes": len(payload)})
     return {"saved": True, "baseline": baseline_key, "bytes": len(payload)}
 
 
@@ -413,9 +414,10 @@ async def get_run(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> Run
 
 
 @router.post("/runs/{run_id}/cancel")
-async def cancel_run(run_id: RunId, manager: RunManager = Depends(get_manager)) -> dict:
+async def cancel_run(run_id: RunId, request: Request, manager: RunManager = Depends(get_manager)) -> dict:
     if not await manager.cancel(run_id):
         raise HTTPException(status_code=409, detail="Run is not active")
+    await record_activity(request.app.state.sessions, "run_cancelled", details={"run_id": run_id})
     return {"cancelled": True}
 
 
@@ -428,9 +430,10 @@ async def get_approval(run_id: RunId, gate: ApprovalGate = Depends(get_gate)) ->
 
 
 @router.post("/runs/{run_id}/approval")
-async def decide_approval(run_id: RunId, body: ApprovalDecision, gate: ApprovalGate = Depends(get_gate)) -> dict:
+async def decide_approval(run_id: RunId, body: ApprovalDecision, request: Request, gate: ApprovalGate = Depends(get_gate)) -> dict:
     if not gate.resolve(run_id, body.approved):
         raise HTTPException(status_code=409, detail="No approval pending for this run")
+    await record_activity(request.app.state.sessions, "run_action_approval", details={"run_id": run_id, "approved": body.approved})
     return {"approved": body.approved}
 
 

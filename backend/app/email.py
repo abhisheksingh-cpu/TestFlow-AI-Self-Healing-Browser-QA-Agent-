@@ -1,5 +1,6 @@
 """Resend-backed transactional email delivery for workspace invitations."""
 import httpx
+from html import escape
 
 
 async def send_invitation_email(*, api_key: str, sender: str, recipient: str,
@@ -12,7 +13,7 @@ async def send_invitation_email(*, api_key: str, sender: str, recipient: str,
         "to": [recipient],
         "subject": f"You've been invited to {workspace_name} on TestFlow",
         "html": (
-            f"<p>{inviter_email} invited you to join <strong>{workspace_name}</strong> as a {role}.</p>"
+            f"<p>{escape(inviter_email)} invited you to join <strong>{escape(workspace_name)}</strong> as a {escape(role)}.</p>"
             f"<p><a href=\"{invite_url}\">Accept workspace invitation</a></p>"
             "<p>This invitation expires in 7 days and can only be accepted by the invited email address.</p>"
         ),
