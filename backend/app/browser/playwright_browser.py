@@ -108,7 +108,7 @@ class PlaywrightSession:
                     locator = self._page.locator(selector).first
                     if await locator.count() == 0:
                         continue
-                    box = await locator.bounding_box(timeout=1000)
+                    box = await locator.bounding_box()
                     if box:
                         viewport = self._page.viewport_size or {"width": 1280, "height": 720}
                         return {
