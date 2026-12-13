@@ -25,7 +25,7 @@ export default function LiveBrowserStage({ state }: { state: RunState }) {
         <span className="browser-live-label">{state.connection === "live" ? "LIVE" : "SESSION"}</span>
       </div>
       <div className="browser-viewport">
-        {state.status === "running" && <FlowCursor />}
+        {state.status === "running" && <FlowCursor key={`${state.live?.index ?? 0}-${state.live?.action?.action ?? "moving"}`} action={state.live?.action?.action ?? ""} target={state.live?.action?.element_label ?? ""} />}
         {screenshot ? (
           <Screenshot url={screenshot} alt="Latest browser page captured during this test" className="browser-viewport-image" link />
         ) : (
