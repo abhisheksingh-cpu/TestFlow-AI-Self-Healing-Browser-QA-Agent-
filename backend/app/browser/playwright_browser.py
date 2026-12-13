@@ -106,8 +106,9 @@ class PlaywrightSession:
             if action.action in ("click", "type") and element:
                 for selector in element.locators:
                     locator = self._page.locator(selector).first
-                    if await locator.count() == 0:
+                    if await locator.count() == 0 or not await locator.is_visible():
                         continue
+                    await locator.scroll_into_view_if_needed()
                     box = await locator.bounding_box()
                     if box:
                         viewport = self._page.viewport_size or {"width": 1280, "height": 720}
