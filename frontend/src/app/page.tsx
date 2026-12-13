@@ -68,7 +68,7 @@ export default function Home() {
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
 
   if (config === null) {
-    return <main className="min-h-screen bg-[#f7faf7] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-white" /></main>;
+    return <main className="min-h-screen bg-[#141618] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-[#1a1d20]" /></main>;
   }
 
   if (needsKey) {
