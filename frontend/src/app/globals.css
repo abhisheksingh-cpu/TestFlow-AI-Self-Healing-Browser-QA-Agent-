@@ -698,3 +698,129 @@ html, body { background:#141618 !important; }
  .settings-form { grid-template-columns:1fr; }
  .settings-form label { grid-column:1/-1; }
 }
+
+
+/* Make Settings easy to find without competing with the workspace. */
+.settings-launcher {
+  display:inline-flex;
+  min-height:34px;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border:1px solid #52616a !important;
+  border-radius:8px;
+  padding:0 12px;
+  background:#293238;
+  color:#f1f5f6 !important;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.01em;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset;
+  transition:background .15s ease,border-color .15s ease,transform .15s ease;
+}
+.settings-launcher > span { color:#c6d4d8; font-size:13px; line-height:1; }
+.settings-launcher:hover { background:#35434a; border-color:#82939a !important; transform:translateY(-1px); }
+.settings-launcher:focus-visible { outline:2px solid #b7c9cf; outline-offset:3px; }
+
+/* Give Saved tests and Test suites a calmer, evenly spaced expanded layout. */
+#saved-tests-nav > summary,
+#test-suites-nav > summary { min-height:46px; padding:0 14px; }
+#saved-tests-nav > summary::after,
+#test-suites-nav > summary::after {
+  display:grid;
+  width:23px;
+  height:23px;
+  place-items:center;
+  border:1px solid #414b59;
+  border-radius:7px;
+  background:#202630;
+  color:#d4dce7;
+  font-size:16px;
+}
+#saved-tests-nav[open],
+#test-suites-nav[open] { border-color:#3b4655; background:#151a21; }
+#saved-tests-nav .sidebar-disclosure-content,
+#test-suites-nav .sidebar-disclosure-content {
+  display:flex;
+  flex-direction:column;
+  gap:13px;
+  padding:15px 14px 16px !important;
+}
+#saved-tests-nav .sidebar-disclosure-content > h2,
+#test-suites-nav .sidebar-disclosure-content > h2 { margin:0 !important; }
+#saved-tests-nav .sidebar-disclosure-content > p,
+#test-suites-nav .sidebar-disclosure-content > p { margin:0 !important; line-height:1.65; }
+#saved-tests-nav ul { display:flex; flex-direction:column; gap:10px; margin:0; padding:0; }
+#saved-tests-nav ul > li {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  border:1px solid #303947 !important;
+  border-radius:9px;
+  padding:12px !important;
+  background:#1a2029 !important;
+}
+#saved-tests-nav ul > li > p { margin:0; line-height:1.55; }
+#saved-tests-nav ul > li > div { display:flex; align-items:center; gap:14px; margin-top:2px; }
+#test-suites-nav .sidebar-disclosure-content form {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin:0;
+}
+#test-suites-nav .sidebar-disclosure-content form > label,
+#test-suites-nav .sidebar-disclosure-content form > p { margin:0; line-height:1.5; }
+#test-suites-nav #suite-name {
+  min-height:42px;
+  border:1px solid #414b59 !important;
+  border-radius:8px;
+  padding:10px 12px !important;
+  background:#10151c !important;
+  color:#edf2f7 !important;
+}
+#test-suites-nav .max-h-40 {
+  max-height:220px;
+  padding:10px !important;
+  background:#111720 !important;
+}
+#test-suites-nav .max-h-40 > label {
+  min-height:42px;
+  align-items:center !important;
+  gap:10px !important;
+  border-bottom:1px solid #29313c;
+  padding:7px 4px;
+  line-height:1.45;
+}
+#test-suites-nav .max-h-40 > label:last-child { border-bottom:0; }
+#test-suites-nav .max-h-40 input[type="checkbox"] { width:15px; height:15px; flex:none; accent-color:#8ca9a0; }
+#test-suites-nav .sidebar-disclosure-content form > button[type="submit"] {
+  min-height:42px;
+  margin-top:2px;
+  border:1px solid #577a70 !important;
+  border-radius:8px;
+  padding:10px 12px !important;
+  background:#285448 !important;
+  color:#f4faf7 !important;
+}
+#test-suites-nav .sidebar-disclosure-content > div.mt-4 {
+  display:flex;
+  flex-direction:column;
+  gap:11px;
+  margin-top:3px !important;
+}
+#test-suites-nav .sidebar-disclosure-content > div.mt-4 > h3 { margin:0; }
+#test-suites-nav .sidebar-disclosure-content > div.mt-4 > div {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  border:1px solid #303947 !important;
+  border-radius:9px;
+  padding:12px !important;
+  background:#1a2029 !important;
+}
+#test-suites-nav .sidebar-disclosure-content > div.mt-4 > div > p { margin:0; line-height:1.5; }
+#test-suites-nav .sidebar-disclosure-content > div.mt-4 > div > div { margin-top:2px !important; }
+#test-suites-nav .sidebar-disclosure-content > p[role="status"] { margin:0 !important; line-height:1.6; }
+@media (max-width:720px) {
+  .settings-launcher { min-height:32px; padding:0 9px; }
+}
