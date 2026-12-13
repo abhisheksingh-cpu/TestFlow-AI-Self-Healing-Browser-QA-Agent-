@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     # Week 2: agent engine, human approval, tracing, cost
     agent_engine: Literal["loop", "graph"] = "loop"  # "graph" = LangGraph version
     require_approval: bool = False  # pause before risky clicks (graph engine only)
-    risky_words: str = "place order,confirm order,pay now,buy now,delete,remove,cancel subscription"
+    risky_words: str = "place order,confirm order,submit order,checkout,pay,payment,buy now,purchase,post,publish,send,message,transfer,withdraw,delete,remove,cancel subscription"
     approval_timeout_seconds: int = 300
     checkpoint_db: str = ""  # SQLite file for LangGraph checkpoints; empty = in memory
     langfuse_public_key: str = ""
