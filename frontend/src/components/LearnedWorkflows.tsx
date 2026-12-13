@@ -40,7 +40,7 @@ export default function LearnedWorkflows({ onCreated }: { onCreated: (runId: str
   }
 
   return (
-    <details className="sidebar-disclosure learned-disclosure">
+    <details id="learned-workflows-nav" className="sidebar-disclosure learned-disclosure">
       <summary><span>Learned workflows</span><span className="sidebar-disclosure-count">{items.length}</span></summary>
       <section className="learned-workflows sidebar-disclosure-content" aria-label="Learned browser workflows">
         <div className="mb-2 flex justify-end"><button type="button" onClick={() => void refresh()} className="text-[10px] text-[#aab3c2] hover:text-white">Refresh</button></div>
