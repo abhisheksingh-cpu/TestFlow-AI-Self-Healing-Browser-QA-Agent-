@@ -141,3 +141,78 @@ footer { color: #748579 !important; }
 .learned-workflows { padding: 8px 5px 12px; border-bottom: 1px solid #edf1ed; }
 .learned-workflows button { cursor: pointer; }
 .learned-workflows button:disabled { cursor: wait; }
+
+
+/* High-contrast dark coworker workspace — solid colour, confident type. */
+:root { color-scheme: dark; }
+html, body { background:#090a0c !important; color:#f5f6f7 !important; }
+body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size:14px; line-height:1.6; letter-spacing:-.005em; }
+::selection { background:#315efb; color:#fff; }
+.coworker-app { background:#090a0c !important; color:#f5f6f7 !important; }
+.coworker-topbar { height:68px; padding:0 24px; background:#0e1013 !important; border-bottom:1px solid #272a30 !important; }
+.brand-mark { width:36px; height:36px; border-radius:11px; background:#315efb !important; color:#fff; font-size:18px; box-shadow:0 3px 0 #1d3ba8; }
+.coworker-topbar h1 { color:#fff !important; font-size:16px !important; font-weight:750 !important; letter-spacing:-.035em; }
+.coworker-topbar p, .coworker-topbar span { color:#a7adb8 !important; }
+.coworker-grid { background:#0b0d10 !important; grid-template-columns:264px minmax(400px,1fr) 370px; }
+.coworker-sidebar { background:#101216 !important; border-color:#272a30 !important; padding:20px 15px 14px; }
+.sidebar-heading, .sidebar-footer { border-color:#292d34 !important; }
+.sidebar-eyebrow, .sidebar-section-title { color:#9299a5 !important; font-size:10px !important; font-weight:750 !important; letter-spacing:.12em; }
+.workspace-avatar { background:#252d42 !important; color:#a9bbff !important; border:1px solid #35446d; }
+.coworker-sidebar p, .sidebar-panel, .sidebar-panel h2 { color:#e8eaf0 !important; }
+.sidebar-panel > section { background:transparent !important; }
+.sidebar-panel button { color:#dce0e8 !important; font-weight:550; }
+.sidebar-panel button:hover { background:#20242c !important; }
+.profile-dot { background:#252a33 !important; color:#e9edf4 !important; }
+.coworker-conversation { background:#0b0d10 !important; border-color:#272a30 !important; }
+.conversation-heading, .context-heading { background:#101216 !important; border-color:#272a30 !important; padding:14px 22px; }
+.conversation-heading p:first-child, .context-heading p:first-child { color:#fff !important; font-size:14px !important; font-weight:750 !important; }
+.conversation-heading p:last-child, .context-heading p:last-child { color:#a4aab5 !important; font-size:12px !important; }
+.assistant-presence { color:#c4cad4 !important; font-size:11px !important; font-weight:650; }
+.assistant-presence > span, .connection-pill > span, .browser-chip > span { background:#49d69a !important; box-shadow:0 0 0 3px #173b30; }
+.conversation-body { padding:22px clamp(16px,2.4vw,34px); }
+.coworker-conversation .companion-shell { background:transparent !important; border:0 !important; box-shadow:none !important; }
+.coworker-conversation .companion-hero { background:transparent !important; border-color:#292d34 !important; }
+.coworker-conversation .companion-hero h2 { color:#fff !important; font-size:24px !important; font-weight:750 !important; letter-spacing:-.04em; }
+.coworker-conversation .companion-hero p { color:#b5bbc6 !important; font-size:13px !important; }
+.coworker-conversation .chat-bubble { font-size:14px !important; line-height:1.8 !important; font-weight:450; }
+.coworker-conversation .chat-assistant { color:#e8eaf0 !important; border-color:#292d34 !important; }
+.coworker-conversation .chat-user { color:#fff !important; background:#17264f !important; border:1px solid #29458f !important; border-radius:16px 16px 5px 16px !important; padding:12px 15px !important; }
+.coworker-conversation .companion-compose { background:#15181e !important; border:1px solid #343943 !important; border-radius:15px !important; padding:9px !important; }
+.coworker-conversation .companion-input { background:#101318 !important; border:1px solid #343943 !important; border-radius:10px !important; color:#fff !important; font-size:14px !important; font-weight:500; }
+.coworker-conversation .companion-input::placeholder { color:#8e96a4 !important; }
+.coworker-conversation .companion-send { background:#315efb !important; color:#fff !important; border:0 !important; border-radius:10px !important; font-weight:750; box-shadow:0 3px 0 #1d3ba8 !important; }
+.coworker-conversation .companion-send:hover { background:#4770ff !important; transform:translateY(-1px); }
+.conversation-footnote { background:#0e1013 !important; border-color:#272a30 !important; color:#9da4b0 !important; font-size:11px !important; }
+.coworker-context { background:#101216 !important; border-color:#272a30 !important; padding:0 16px 20px; }
+.browser-chip { background:#1a1e25 !important; border-color:#353b46 !important; color:#c3cad5 !important; font-size:10px !important; }
+.browser-empty { background:#15181e !important; border:1px dashed #3a414d !important; border-radius:14px !important; }
+.browser-empty-icon { background:#202c50 !important; border:1px solid #344b8e !important; color:#91a9ff !important; border-radius:13px !important; }
+.browser-empty p:first-of-type { color:#f4f6fa !important; font-weight:750 !important; }
+.browser-empty p:last-of-type { color:#a4acb9 !important; font-size:12px !important; }
+.context-card > section { background:#15181e !important; border:1px solid #303640 !important; border-radius:12px !important; color:#e8eaf0 !important; }
+.context-card h2, .context-card h3 { color:#fff !important; font-weight:750 !important; }
+.context-card p, .context-card span, .context-card label { color:#c2c8d2; }
+.context-bottom { border-color:#292d34 !important; }
+.status-row { border-color:#292d34 !important; color:#a4acb8 !important; font-size:11px !important; }
+.status-row strong { color:#e7eaf0 !important; font-size:11px !important; font-weight:650; }
+.connection-pill { background:#171b20 !important; border-color:#343a44 !important; color:#d6dbe3 !important; font-size:11px !important; font-weight:650; }
+.coworker-app button, .coworker-app input, .coworker-app textarea, .coworker-app select { font-family:inherit; }
+.coworker-app button { font-weight:600; transition:background-color .16s ease, border-color .16s ease, transform .16s ease; }
+.coworker-app button:focus-visible, .coworker-app input:focus-visible, .coworker-app textarea:focus-visible { outline:2px solid #6f8cff !important; outline-offset:2px; }
+.coworker-app ::-webkit-scrollbar { width:8px; height:8px; }
+.coworker-app ::-webkit-scrollbar-thumb { background:#343a45; border-radius:8px; }
+.coworker-app ::-webkit-scrollbar-track { background:transparent; }
+/* Keep all supporting workspace panels in the same high-contrast palette. */
+.coworker-app main, .coworker-app section, .coworker-app article { color:#e9ecf2; }
+.coworker-app .bg-white, .coworker-app .bg-slate-50, .coworker-app .bg-neutral-50, .coworker-app .bg-neutral-100 { background-color:#15181e !important; }
+.coworker-app .text-neutral-400, .coworker-app .text-neutral-500, .coworker-app .text-neutral-600, .coworker-app .text-neutral-700, .coworker-app .text-neutral-800, .coworker-app .text-neutral-900, .coworker-app .text-slate-400, .coworker-app .text-slate-500, .coworker-app .text-slate-600, .coworker-app .text-slate-700, .coworker-app .text-slate-800, .coworker-app .text-slate-900, .coworker-app .text-gray-400, .coworker-app .text-gray-500, .coworker-app .text-gray-800, .coworker-app .text-gray-900 { color:#c1c7d1 !important; }
+.coworker-app .border-neutral-100, .coworker-app .border-neutral-200, .coworker-app .border-gray-200 { border-color:#303640 !important; }
+.coworker-app input, .coworker-app textarea, .coworker-app select { background:#101318 !important; border-color:#3a414d !important; color:#f5f6f7 !important; }
+.coworker-app input::placeholder, .coworker-app textarea::placeholder { color:#8e96a4 !important; }
+@media (max-width:1180px) { .coworker-grid { grid-template-columns:238px minmax(0,1fr); } }
+@media (max-width:720px) {
+  .coworker-topbar { height:60px; padding:0 14px; }
+  .coworker-grid { background:#0b0d10 !important; }
+  .coworker-sidebar { background:#101216 !important; }
+  .coworker-context { background:#101216 !important; }
+}
