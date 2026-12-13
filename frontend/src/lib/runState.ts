@@ -7,19 +7,10 @@ import type { Outcome, PendingApproval, RunStatus, StepRecord } from "./types";
 
 export type Connection = "idle" | "connecting" | "live" | "reconnecting" | "closed";
 
-export interface LiveCursorPosition {
-  x: number;
-  y: number;
-  viewport_width: number;
-  viewport_height: number;
-  kind: string;
-}
-
 export interface LiveStep {
   index: number;
   screenshotUrl: string;
   title: string;
-  cursor: LiveCursorPosition | null;
   action: { action: string; element_label: string; value: string | null; reasoning: string } | null;
 }
 
@@ -68,7 +59,6 @@ export function applyEvent(state: RunState, name: string, data: Record<string, u
           index: Number(data.index),
           screenshotUrl: String(data.screenshot_url ?? ""),
           title: String(data.title ?? ""),
-          cursor: null,
           action: null,
         },
       };
@@ -78,7 +68,6 @@ export function applyEvent(state: RunState, name: string, data: Record<string, u
         ...state,
         live: {
           ...state.live,
-          cursor: data.cursor_position && typeof data.cursor_position === "object" ? data.cursor_position as LiveCursorPosition : null,
           action: {
             action: String(data.action ?? ""),
             element_label: String(data.element_label ?? ""),
