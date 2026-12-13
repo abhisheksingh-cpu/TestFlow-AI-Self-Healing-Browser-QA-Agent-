@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { SavedTest } from "@/lib/types";
+import type { AssistantTestPlan, SavedTest } from "@/lib/types";
 import type { RunState } from "@/lib/runState";
-import { chatWithAssistant, createAssistantPlan, createRun, type AssistantTestPlan } from "@/lib/api";
+import { chatWithAssistant, createAssistantPlan, createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
