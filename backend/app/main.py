@@ -104,6 +104,7 @@ def create_app(
         allow_origins=settings.cors_origin_list,
         allow_methods=["*"],
         allow_headers=["*"],
+        allow_credentials=True,
     )
     app.include_router(auth_router)
     app.include_router(router)
