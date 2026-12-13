@@ -1,6 +1,7 @@
 """Engine and session factory. One engine per process."""
 
 from sqlalchemy import event, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, with_loader_criteria
 from app.db.tables import WorkspaceOwned, current_workspace_id, WorkspaceRow
 from sqlalchemy.ext.asyncio import (
@@ -14,15 +15,28 @@ from app.db.tables import Base
 
 
 def normalize_database_url(url: str) -> str:
-    """Providers hand out 'postgresql://'; SQLAlchemy async needs the asyncpg driver name."""
+    """Normalize provider URLs for SQLAlchemy's asyncpg driver.
+
+    Neon connection strings may include libpq-only parameters such as
+    ``channel_binding``. asyncpg does not accept those as connection keyword
+    arguments, so remove them before creating the engine. asyncpg uses ``ssl``
+    rather than libpq's ``sslmode`` parameter.
+    """
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
             url = "postgresql+asyncpg://" + url[len(prefix) :]
             break
-    if url.startswith("postgresql+asyncpg://"):
-        url = url.replace("sslmode=", "ssl=")  # asyncpg spells it 'ssl'
-    return url
 
+    parsed = make_url(url)
+    if parsed.drivername == "postgresql+asyncpg":
+        query = dict(parsed.query)
+        query.pop("channel_binding", None)
+        sslmode = query.pop("sslmode", None)
+        if sslmode is not None:
+            query.setdefault("ssl", sslmode)
+        parsed = parsed.set(query=query)
+
+    return parsed.render_as_string(hide_password=False)
 
 def make_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(normalize_database_url(database_url), pool_pre_ping=True)
