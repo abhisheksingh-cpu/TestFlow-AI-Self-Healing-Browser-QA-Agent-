@@ -91,3 +91,8 @@ export const listWorkflows = () => requestJson<LearnedWorkflow[]>("/api/workflow
 export const deleteWorkflow = (workflowId: string) => send(`/api/workflows/${workflowId}`, { method: "DELETE" });
 
 export const fetchQualityInsights = () => requestJson<QualityInsights>("/api/quality/insights");
+
+export interface VisualCompareResult { match: boolean; reason: string; changed_percent: number; threshold_percent?: number; width?: number; height?: number; }
+export const listVisualBaselines = () => requestJson<{ baselines: string[] }>("/api/visual/baselines");
+export const saveVisualBaseline = async (key: string, png: Blob) => requestJson<{ saved: boolean; baseline: string; bytes: number }>(`/api/visual/baselines/${encodeURIComponent(key)}`, { method: "PUT", headers: { "Content-Type": "image/png" }, body: png });
+export const compareVisualStep = (runId: string, stepIndex: number, key: string) => requestJson<VisualCompareResult>(`/api/visual/compare/${runId}/${stepIndex}?baseline=${encodeURIComponent(key)}`, { method: "POST" });

@@ -88,3 +88,5 @@ export interface QualityInsights {
   tests: QualityTestSignal[];
   note: string;
 }
+
+export interface VisualCompareResult { match: boolean; reason: string; changed_percent: number; threshold_percent?: number; width?: number; height?: number; }
