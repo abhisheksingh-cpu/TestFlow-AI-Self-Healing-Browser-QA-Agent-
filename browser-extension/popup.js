@@ -1,5 +1,5 @@
 const apiInput = document.getElementById("api");
-const keyInput = document.getElementById("key");
+const keyInput = document.getElementById("key");\nconst workflowInput = document.getElementById("workflow");
 const startButton = document.getElementById("start");
 const stopButton = document.getElementById("stop");
 const statusBox = document.getElementById("status");
@@ -7,9 +7,9 @@ const statusBox = document.getElementById("status");
 const show = (text) => { statusBox.textContent = text; };
 
 async function load() {
-  const saved = await chrome.storage.local.get(["testflowApiUrl", "testflowApiKey", "testflowRecording", "testflowEvents"]);
+  const saved = await chrome.storage.local.get(["testflowApiUrl", "testflowApiKey", "testflowWorkflowName", "testflowRecording", "testflowEvents"]);
   apiInput.value = saved.testflowApiUrl || apiInput.value;
-  keyInput.value = saved.testflowApiKey || "";
+  keyInput.value = saved.testflowApiKey || "";\n  workflowInput.value = saved.testflowWorkflowName || "";
   const active = Boolean(saved.testflowRecording);
   startButton.disabled = active;
   stopButton.disabled = !active;
@@ -20,12 +20,12 @@ load();
 startButton.addEventListener("click", async () => {
   const api = apiInput.value.trim().replace(/\/$/, "");
   const key = keyInput.value.trim();
-  if (!api || !key) { show("Enter your API URL and workspace API key first."); return; }
+  if (!api || !key) { show("Enter your API URL, workflow name, and workspace API key first."); return; }
   try {
     const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
     if (!tab?.id || !tab.url?.startsWith("http")) { show("Open a normal website tab first."); return; }
     await chrome.storage.local.set({
-      testflowApiUrl: api, testflowApiKey: key, testflowRecording: true,
+      testflowApiUrl: api, testflowApiKey: key, testflowWorkflowName: workflowName, testflowRecording: true,
       testflowOrigin: new URL(tab.url).origin, testflowEvents: []
     });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
@@ -34,7 +34,7 @@ startButton.addEventListener("click", async () => {
 });
 
 stopButton.addEventListener("click", async () => {
-  const state = await chrome.storage.local.get(["testflowApiUrl", "testflowApiKey", "testflowOrigin", "testflowEvents"]);
+  const state = await chrome.storage.local.get(["testflowApiUrl", "testflowApiKey", "testflowWorkflowName", "testflowOrigin", "testflowEvents"]);
   await chrome.storage.local.set({ testflowRecording: false });
   const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "TESTFLOW_STOP_OBSERVING" }).catch(() => {});
