@@ -1,4 +1,3 @@
-
 import io
 import json
 import time
@@ -45,6 +44,16 @@ def wait_until_finished(client, run_id, timeout=5.0):
             return run
         time.sleep(0.05)
     raise AssertionError("run did not finish in time")
+
+
+def wait_for_suite(client, execution_id, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        execution = client.get(f"/api/suite-executions/{execution_id}").json()
+        if execution["status"] in ("passed", "failed", "error", "cancelled"):
+            return execution
+        time.sleep(0.05)
+    raise AssertionError("suite execution did not finish in time")
 
 
 def test_health(tmp_path):
@@ -97,14 +106,12 @@ def test_sse_replays_only_missed_events(tmp_path):
     with api(tmp_path, [CLICK_1, DONE]) as client:
         run_id = client.post("/api/runs", json=GOAL).json()["run_id"]
         wait_until_finished(client, run_id)
-
         with client.stream(
             "GET",
             f"/api/runs/{run_id}/events",
             headers={"Last-Event-ID": "1000000"},
         ) as stream:
             body = "".join(stream.iter_text())
-
         assert body == ""
 
 
@@ -151,27 +158,33 @@ def test_unknown_run_returns_404(tmp_path):
         assert client.get("/api/runs/" + "a" * 32).status_code == 404
         assert client.get("/api/runs/not-a-valid-id").status_code == 422
 
+
 def test_live_run_rejects_missing_api_key(tmp_path):
     with api(tmp_path, [], headers={}) as client:
         response = client.post("/api/runs", json=GOAL)
-
     assert response.status_code == 401
+
 
 def test_live_run_rejects_invalid_api_key(tmp_path):
     with api(tmp_path, [], headers={"X-API-Key": "wrong-key"}) as client:
         response = client.post("/api/runs", json=GOAL)
-
     assert response.status_code == 401
 
 
 def test_live_api_protects_all_routes_without_key(tmp_path):
     run_id = "a" * 32
-
+    suite_id = "b" * 32
+    execution_id = "c" * 32
     protected_routes = [
         ("GET", "/api/runs"),
         ("GET", "/api/stats"),
         ("GET", "/api/saved-tests"),
         ("POST", "/api/saved-tests"),
+        ("GET", "/api/suites"),
+        ("POST", "/api/suites"),
+        ("GET", f"/api/suites/{suite_id}/executions"),
+        ("POST", f"/api/suites/{suite_id}/executions"),
+        ("GET", f"/api/suite-executions/{execution_id}"),
         ("GET", f"/api/runs/{run_id}"),
         ("POST", f"/api/runs/{run_id}/cancel"),
         ("GET", f"/api/runs/{run_id}/approval"),
@@ -182,7 +195,6 @@ def test_live_api_protects_all_routes_without_key(tmp_path):
         ("GET", f"/api/runs/{run_id}/steps/0/screenshot"),
         ("GET", f"/api/runs/{run_id}/events"),
     ]
-
     with api(tmp_path, [], headers={}) as client:
         for method, path in protected_routes:
             response = client.request(
@@ -204,7 +216,6 @@ def test_health_and_config_are_public_without_key(tmp_path):
 def test_live_api_returns_503_when_key_is_not_configured(tmp_path):
     with api(tmp_path, [], headers={}, api_key="") as client:
         response = client.get("/api/runs")
-
     assert response.status_code == 503
 
 
@@ -241,13 +252,43 @@ def test_test_suite_routes_require_api_key(tmp_path):
         assert client.post("/api/suites", json={"name": "Suite", "test_ids": []}).status_code == 401
 
 
+def test_suite_execution_runs_on_server_and_persists_results(tmp_path):
+    with api(tmp_path, [CLICK_1, DONE]) as client:
+        saved = client.post("/api/saved-tests", json={
+            "name": "Smoke test",
+            "url": "http://demo.test/",
+            "goal": "Sign up and add a product to the cart",
+        }).json()
+        suite = client.post("/api/suites", json={
+            "name": "Smoke suite",
+            "test_ids": [saved["id"]],
+        }).json()
+
+        started = client.post(f"/api/suites/{suite['id']}/executions")
+        assert started.status_code == 202
+        execution_id = started.json()["id"]
+        execution = wait_for_suite(client, execution_id)
+
+        assert execution["status"] == "passed"
+        assert execution["summary"] == "All 1 tests passed."
+        assert len(execution["results"]) == 1
+        assert execution["results"][0]["test_name"] == "Smoke test"
+        assert execution["results"][0]["status"] == "passed"
+        assert execution["results"][0]["run_id"]
+        assert client.get(f"/api/suites/{suite['id']}/executions").json()[0]["id"] == execution_id
+
+
+def test_suite_execution_rejects_unknown_suite(tmp_path):
+    with api(tmp_path, []) as client:
+        response = client.post(f"/api/suites/{'a' * 32}/executions")
+        assert response.status_code == 404
+
 
 def test_unexpected_error_summary_includes_message_and_redacts_credentials():
     from app.runner import unexpected_error_summary
 
     error = RuntimeError("browser crashed while using top-secret-value")
     summary = unexpected_error_summary(error, {"password": "top-secret-value"})
-
     assert summary.startswith("Unexpected error (RuntimeError):")
     assert "browser crashed" in summary
     assert "top-secret-value" not in summary
@@ -256,5 +297,4 @@ def test_unexpected_error_summary_includes_message_and_redacts_credentials():
 
 def test_unexpected_error_summary_handles_empty_exception_message():
     from app.runner import unexpected_error_summary
-
     assert "No exception message was provided" in unexpected_error_summary(Exception(), {})
