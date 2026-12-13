@@ -226,13 +226,19 @@ async def create_run(
         raise HTTPException(status_code=422, detail="Scenarios are only available in demo mode")
     try:
         run_id = await manager.start_run(body)
+    except UrlNotAllowedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
     workspace_id = current_workspace_id.get()
     if workspace_id:
         async with request.app.state.sessions() as db:
-            db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, action="run_created", details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]}))
+            db.add(ActivityRow(
+                id=uuid.uuid4().hex,
+                workspace_id=workspace_id,
+                action="run_created",
+                details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]},
+            ))
             await db.commit()
-    except UrlNotAllowedError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
     return CreateRunResponse(run_id=run_id, status="queued")
 
 
