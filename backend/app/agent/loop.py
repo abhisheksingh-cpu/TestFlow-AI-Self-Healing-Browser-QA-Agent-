@@ -10,6 +10,7 @@ import time
 from typing import Protocol
 from urllib.parse import urlparse
 
+from app.agent.approval import ApprovalGate, is_risky
 from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
 from app.agent.parser import get_next_plan
 from app.agent.prompts import build_prompt
@@ -52,11 +53,15 @@ def _label(element: PageElement | None) -> str:
 
 
 class Agent:
-    def __init__(self, *, llm: LLMClient, cache: Cache | None, settings: Settings, recorder: Recorder) -> None:
+    def __init__(self, *, llm: LLMClient, cache: Cache | None, settings: Settings, recorder: Recorder,
+                 gate: ApprovalGate | None = None, run_id: str = "", on_status=None) -> None:
         self._llm = llm
         self._cache = cache
         self._settings = settings
         self._rec = recorder
+        self._gate = gate or ApprovalGate()
+        self._run_id = run_id
+        self._on_status = on_status
 
     async def _check_page_url(self, url: str, allowed: set[str], checked: set[str]) -> None:
         """Stay on the allowed sites, and re-run the SSRF check when the host changes."""
@@ -220,6 +225,34 @@ class Agent:
                         title=action.bug_title or "", expected=action.expected or "", actual=action.actual or ""
                     )
                     return outcome("failed", f"Bug reported: {bug.title}", bug)
+
+                # Consequential actions pause for explicit human review in either engine.
+                target_label = element.text if element else ""
+                risky_action = (
+                    action.action == "click" and is_risky(target_label, self._settings.risky_word_list)
+                ) or (
+                    action.action == "press_key"
+                    and (action.value or "").lower() in {"enter", "numpadenter"}
+                    and is_risky(goal, self._settings.risky_word_list)
+                )
+                if self._settings.require_approval and risky_action:
+                    info = {
+                        "index": step_no,
+                        "action": action.action,
+                        "element_label": target_label[:160],
+                        "reasoning": action.reasoning[:300],
+                    }
+                    await self._rec.event("approval_required", info)
+                    if self._on_status:
+                        await self._on_status("needs_approval")
+                    approved = await self._gate.request(
+                        self._run_id, info, self._settings.approval_timeout_seconds
+                    )
+                    if self._on_status:
+                        await self._on_status("running")
+                    await self._rec.event("approval_result", {"index": step_no, "approved": approved})
+                    if not approved:
+                        return outcome("failed", "Stopped: a reviewer rejected the action, or approval timed out")
 
                 # Loop detection: the same successful action three times in a row.
                 if self._is_repeating(history, action):

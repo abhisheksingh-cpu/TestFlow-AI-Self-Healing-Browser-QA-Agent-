@@ -42,4 +42,7 @@ def build_agent(
             tracer=tracer or Tracer(),
             checkpointer=checkpointer,
         )
-    return Agent(llm=llm, cache=cache, settings=settings, recorder=recorder)
+    return Agent(
+        llm=llm, cache=cache, settings=settings, recorder=recorder,
+        gate=gate, run_id=run_id, on_status=on_status,
+    )
