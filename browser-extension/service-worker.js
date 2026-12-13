@@ -22,3 +22,12 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     } catch { /* Ignore malformed page URLs. */ }
   });
 });
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status !== "complete" || !tab.url?.startsWith("http")) return;
+  const state = await chrome.storage.local.get(["testflowRecording", "testflowOrigin"]);
+  if (!state.testflowRecording) return;
+  try {
+    if (new URL(tab.url).origin !== state.testflowOrigin) return;
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  } catch { /* The tab may not be scriptable (for example, a browser-internal page). */ }
+});
