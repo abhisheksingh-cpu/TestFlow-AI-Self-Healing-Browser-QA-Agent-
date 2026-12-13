@@ -38,7 +38,7 @@ export default function SavedTests({
   }
 
   return (
-    <details className="sidebar-disclosure">
+    <details id="saved-tests-nav" className="sidebar-disclosure">
       <summary><span>Saved tests</span><span className="sidebar-disclosure-count">{tests.length}</span></summary>
       <section aria-labelledby="saved-tests-title" className="sidebar-disclosure-content">
       <h2 id="saved-tests-title" className="mb-2 text-base font-semibold">Saved tests</h2>
