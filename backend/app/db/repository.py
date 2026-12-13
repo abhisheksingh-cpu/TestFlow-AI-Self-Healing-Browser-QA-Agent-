@@ -13,6 +13,7 @@ from app.db.tables import (
     StepRow,
     SuiteExecutionRow,
     TestSuiteRow,
+    WorkflowRow,
     utcnow,
 )
 from app.models.agent import Outcome, StepRecord
@@ -23,6 +24,9 @@ from app.models.api import (
     SuiteExecution,
     SuiteExecutionResult,
     TestSuite,
+    CreateWorkflowRequest,
+    LearnedWorkflow,
+    WorkflowEvent,
 )
 from app.stats import summarize_runs
 
@@ -297,3 +301,59 @@ class RunRepository:
             result = await session.execute(select(RunRow).order_by(RunRow.created_at.desc()).limit(limit))
             rows = [(r.status, r.metrics or {}) for r in result.scalars()]
         return summarize_runs(rows)
+
+
+    async def create_workflow(self, body: CreateWorkflowRequest) -> LearnedWorkflow:
+        from urllib.parse import urlsplit, urlunsplit
+
+        workflow_id = uuid.uuid4().hex
+        origin = str(body.origin).rstrip("/")
+        events = []
+        for event in body.events:
+            parts = urlsplit(str(event.url))
+            safe_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+            events.append(WorkflowEvent.model_validate({**event.model_dump(mode="json"), "url": safe_url}).model_dump(mode="json"))
+        row = WorkflowRow(id=workflow_id, name=body.name.strip(), origin=origin, events=events)
+        async with self._sessions() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+            return LearnedWorkflow(
+                id=row.id, name=row.name, origin=row.origin,
+                events=[WorkflowEvent.model_validate(item) for item in row.events],
+                created_at=row.created_at,
+            )
+
+    async def list_workflows(self) -> list[LearnedWorkflow]:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(WorkflowRow).order_by(WorkflowRow.created_at.desc())
+            )
+            return [
+                LearnedWorkflow(
+                    id=row.id, name=row.name, origin=row.origin,
+                    events=[WorkflowEvent.model_validate(item) for item in row.events],
+                    created_at=row.created_at,
+                )
+                for row in result.scalars()
+            ]
+
+    async def get_workflow(self, workflow_id: str) -> LearnedWorkflow | None:
+        async with self._sessions() as session:
+            row = await session.get(WorkflowRow, workflow_id)
+            if row is None:
+                return None
+            return LearnedWorkflow(
+                id=row.id, name=row.name, origin=row.origin,
+                events=[WorkflowEvent.model_validate(item) for item in row.events],
+                created_at=row.created_at,
+            )
+
+    async def delete_workflow(self, workflow_id: str) -> bool:
+        async with self._sessions() as session:
+            row = await session.get(WorkflowRow, workflow_id)
+            if row is None:
+                return False
+            await session.delete(row)
+            await session.commit()
+            return True

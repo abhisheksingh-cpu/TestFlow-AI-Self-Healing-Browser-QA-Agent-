@@ -47,3 +47,19 @@ export interface AssistantTestPlan {
   acceptance_criteria: string[];
   risks: string[];
 }
+
+
+export interface WorkflowEvent {
+  kind: "navigate" | "click" | "submit";
+  url: string;
+  label: string;
+  role: string;
+  timestamp?: string | null;
+}
+export interface LearnedWorkflow {
+  id: string;
+  name: string;
+  origin: string;
+  events: WorkflowEvent[];
+  created_at: string;
+}

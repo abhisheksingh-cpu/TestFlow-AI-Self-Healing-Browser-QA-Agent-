@@ -15,19 +15,22 @@ SQLAlchemy, and a Next.js dashboard.
 
 ## Product workflow
 
-1. **Ask the QA teammate** — discuss test strategy, ask questions about recent runs, and get explanations grounded in saved tests and execution history.
-2. **Plan before execution** — generate a structured test plan with browser steps, acceptance criteria, and risks; review it before using it in a test goal.
-3. **Create a test** — enter a website URL and describe the expected user journey in plain English.
-4. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
-5. **Recover** — locator fallbacks and agent replanning attempt to recover from changed pages and failed actions.
-6. **Verify** — a run is not marked passed merely because the agent says it is done; the backend checks final-page evidence.
-7. **Save and organize** — save reusable test definitions and group them into named suites.
-8. **Run suites on the server** — tests execute sequentially; progress and each underlying run are persisted, so closing the dashboard does not stop the suite.
-9. **Automate CI** — start a suite from GitHub Actions on pushes, on a schedule, or manually. GitHub receives a normal pass/fail job result.
+1. **Observe your routine** — use the optional Chrome Workflow Observer to explicitly capture navigation and meaningful interactions on one site origin, then review and save the workflow. See [the extension guide](browser-extension/README.md).
+2. **Ask the QA teammate** — discuss test strategy, ask questions about recent runs, and get explanations grounded in saved tests and execution history.
+3. **Plan before execution** — generate a structured test plan with browser steps, acceptance criteria, and risks; review it before using it in a test goal.
+4. **Create a test** — enter a website URL and describe the expected user journey in plain English.
+5. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
+6. **Recover** — locator fallbacks and agent replanning attempt to recover from changed pages and failed actions.
+7. **Verify** — a run is not marked passed merely because the agent says it is done; the backend checks final-page evidence.
+8. **Save and organize** — save reusable test definitions and group them into named suites.
+9. **Run suites on the server** — tests execute sequentially; progress and each underlying run are persisted, so closing the dashboard does not stop the suite.
+10. **Automate CI** — start a suite from GitHub Actions on pushes, on a schedule, or manually. GitHub receives a normal pass/fail job result.
 
 ## Capabilities
 
 - Context-grounded QA chat using recent runs, saved tests, and a selected run's step evidence.
+- User-controlled Chrome workflow observation with explicit start/stop, URL query/fragment stripping, bounded event capture, and no form-value capture.
+- SQLite-backed learned workflow library; saved traces can be launched as QA verification runs with an explicit stop-before-side-effects instruction.
 - Structured test planning with reviewable steps, acceptance criteria, and risk notes.
 - Plain-English browser automation using Playwright and Chromium.
 - Gemini and OpenAI provider support, with timeout, retry, and fallback handling.
@@ -46,6 +49,7 @@ SQLAlchemy, and a Next.js dashboard.
 ```text
 Next.js dashboard
   ├─ Conversational QA teammate + test-plan review
+  ├─ Learned workflow library
   ├─ Saved tests / suites / execution history
   ├─ Live run timeline and approval controls
   └─ Reports, screenshots, evidence exports
@@ -54,6 +58,7 @@ Next.js dashboard
           v
 FastAPI API
   ├─ Assistant — bounded, read-only QA chat and structured planning
+  ├─ Workflow API — store/review user-approved browser traces
   ├─ RunManager — bounded browser execution
   ├─ SuiteRunManager — sequential server-side orchestration
   ├─ Agent — observe -> decide -> act -> heal -> verify
@@ -106,6 +111,10 @@ npm run dev
 Open `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in
 `frontend/.env.local` if it is not already set. Enter the API key configured as `API_KEY` on
 the backend when prompted.
+
+## Workflow observation
+
+The optional Chrome extension is installed manually from `browser-extension/`. It records only after the user starts observation, limits capture to the starting origin, stores up to 100 navigation/click/submit events, and never reads input values. It is not a general-purpose autonomous computer-use agent. Learned traces currently launch as QA runs and must stop before public posting, messaging, ordering, payment, deletion, or other irreversible actions. See [browser-extension/README.md](browser-extension/README.md).
 
 ## Assistant API
 

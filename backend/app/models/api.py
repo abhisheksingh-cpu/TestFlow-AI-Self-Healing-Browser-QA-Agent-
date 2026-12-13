@@ -165,3 +165,41 @@ class AssistantTestPlan(BaseModel):
     steps: list[str] = Field(min_length=2, max_length=10)
     acceptance_criteria: list[str] = Field(min_length=1, max_length=8)
     risks: list[str] = Field(default_factory=list, max_length=6)
+
+
+class WorkflowEvent(BaseModel):
+    kind: Literal["navigate", "click", "submit"]
+    url: HttpUrl
+    label: str = Field(default="", max_length=160)
+    role: str = Field(default="", max_length=40)
+    timestamp: datetime | None = None
+
+    @field_validator("label")
+    @classmethod
+    def sanitize_label(cls, value: str) -> str:
+        import re
+        value = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[redacted]", value)
+        value = re.sub(r"\b(?:\+?\d[\d .()-]{7,}\d)\b", "[redacted]", value)
+        value = re.sub(r"[^\w\s\[\].,:()'/-]", "", value)
+        return value[:160]
+
+
+class CreateWorkflowRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    origin: HttpUrl
+    events: list[WorkflowEvent] = Field(min_length=1, max_length=100)
+
+    @field_validator("origin")
+    @classmethod
+    def require_origin_only(cls, value: HttpUrl) -> HttpUrl:
+        if value.path not in ("", "/") or value.query or value.fragment:
+            raise ValueError("Workflow origin must not contain a path, query, or fragment")
+        return value
+
+
+class LearnedWorkflow(BaseModel):
+    id: str
+    name: str
+    origin: str
+    events: list[WorkflowEvent]
+    created_at: datetime

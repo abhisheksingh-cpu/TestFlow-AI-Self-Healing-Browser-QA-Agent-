@@ -137,3 +137,7 @@ footer { color: #748579 !important; }
   .conversation-heading { padding:12px 15px; }
   .conversation-footnote { padding:10px 15px; }
 }
+
+.learned-workflows { padding: 8px 5px 12px; border-bottom: 1px solid #edf1ed; }
+.learned-workflows button { cursor: pointer; }
+.learned-workflows button:disabled { cursor: wait; }

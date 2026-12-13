@@ -37,6 +37,8 @@ from app.models.api import (
     ScenarioInfo,
     SuiteExecution,
     TestSuite,
+    CreateWorkflowRequest,
+    LearnedWorkflow,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
@@ -167,6 +169,41 @@ Goal: {body.goal}
         raise HTTPException(status_code=502, detail="The AI provider returned a plan that did not match the required structure") from None
     except Exception:
         raise HTTPException(status_code=502, detail="TestFlow could not generate a valid test plan") from None
+
+
+
+@router.post("/workflows", response_model=LearnedWorkflow, status_code=201, dependencies=[Depends(rate_limit)])
+async def create_learned_workflow(
+    body: CreateWorkflowRequest, request: Request, repo: RunRepository = Depends(get_repo)
+) -> LearnedWorkflow:
+    """Persist an explicitly user-approved browser workflow; no page values or credentials are accepted."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Workflow learning is unavailable in replay demo mode")
+    from urllib.parse import urlsplit
+    origin_parts = urlsplit(str(body.origin))
+    origin = f"{origin_parts.scheme}://{origin_parts.netloc}"
+    observed_origins = {f"{urlsplit(str(event.url)).scheme}://{urlsplit(str(event.url)).netloc}" for event in body.events}
+    if observed_origins != {origin}:
+        raise HTTPException(status_code=422, detail="All observed steps must belong to the workflow's declared origin")
+    return await repo.create_workflow(body)
+
+
+@router.get("/workflows", response_model=list[LearnedWorkflow])
+async def list_learned_workflows(request: Request, repo: RunRepository = Depends(get_repo)) -> list[LearnedWorkflow]:
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Workflow learning is unavailable in replay demo mode")
+    return await repo.list_workflows()
+
+
+@router.delete("/workflows/{workflow_id}", status_code=204)
+async def delete_learned_workflow(
+    workflow_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")],
+    request: Request, repo: RunRepository = Depends(get_repo),
+) -> None:
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Workflow learning is unavailable in replay demo mode")
+    if not await repo.delete_workflow(workflow_id):
+        raise HTTPException(status_code=404, detail="Learned workflow not found")
 
 
 @router.post("/runs", status_code=202, response_model=CreateRunResponse, dependencies=[Depends(rate_limit)])

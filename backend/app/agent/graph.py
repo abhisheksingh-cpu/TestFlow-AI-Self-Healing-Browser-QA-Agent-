@@ -285,11 +285,13 @@ class GraphAgent(Agent):
                     heals=state["heals"],
                     started=started,
                 )
-            elif (
-                settings.require_approval
-                and action.action == "click"
-                and element
-                and is_risky(element.text, settings.risky_word_list)
+            elif settings.require_approval and (
+                (action.action == "click" and element is not None and is_risky(element.text, settings.risky_word_list))
+                or (
+                    action.action == "press_key"
+                    and (action.value or "").lower() in {"enter", "numpadenter"}
+                    and is_risky(state["goal"], settings.risky_word_list)
+                )
             ):
                 update["needs_approval"] = True
             return update
