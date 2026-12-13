@@ -180,7 +180,7 @@ class WorkflowEvent(BaseModel):
         import re
         value = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[redacted]", value)
         value = re.sub(r"\b(?:\+?\d[\d .()-]{7,}\d)\b", "[redacted]", value)
-        value = re.sub(r"[^\w\s.,:()'/-]", "", value)
+        value = re.sub(r"[^\w\s\[\].,:()'/-]", "", value)
         return value[:160]
 
 
