@@ -11,6 +11,7 @@ import TestSuites from "@/components/TestSuites";
 import LearnedWorkflows from "@/components/LearnedWorkflows";
 import LiveBrowserStage from "@/components/LiveBrowserStage";
 import ReleaseReadiness from "@/components/ReleaseReadiness";
+import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import CommandPalette from "@/components/CommandPalette";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
@@ -149,6 +150,7 @@ export default function Home() {
           <LiveBrowserStage state={state} />
           {state.runId && <div className="context-card execution-timeline"><RunView state={state} /></div>}
           {state.runId && <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>}
+          <QualityInsightsPanel enabled={!config.demo_mode && hasAccess} />
           <ReleaseReadiness runs={runs} />
           <div className="context-bottom">
             <div className="sidebar-section-title">WORKSPACE STATUS</div>
