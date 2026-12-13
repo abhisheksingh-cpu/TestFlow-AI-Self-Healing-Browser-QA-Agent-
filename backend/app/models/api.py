@@ -87,7 +87,7 @@ class AppConfig(BaseModel):
 class SaveTestRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     url: HttpUrl
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
 
 
 class SavedTest(BaseModel):
@@ -146,7 +146,7 @@ class AssistantMessage(BaseModel):
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
     url: str | None = Field(default=None, max_length=2048)
-    goal: str | None = Field(default=None, max_length=500)
+    goal: str | None = Field(default=None, max_length=GOAL_MAX_LENGTH)
     run_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     history: list[AssistantMessage] = Field(default_factory=list, max_length=8)
 
@@ -158,7 +158,7 @@ class AssistantChatResponse(BaseModel):
 
 class AssistantPlanRequest(BaseModel):
     url: HttpUrl
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
 
 
 class AssistantTestPlan(BaseModel):
