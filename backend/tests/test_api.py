@@ -31,7 +31,7 @@ def api(tmp_path, replies, headers=None, **overrides):
         runtime=FakeRuntime(FakeBrowser()),
     )
     with TestClient(
-        app, headers=headers if headers is not None else {"X-API-Key": "test-api-key"}
+        app, base_url="https://testserver", headers=headers if headers is not None else {"X-API-Key": "test-api-key"}
     ) as client:
         yield client
 
