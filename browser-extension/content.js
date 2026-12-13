@@ -50,11 +50,11 @@
     emit("click", target);
   };
 
-  document.addEventListener("click", onClick, true);
+  const onSubmit = (event) => {\n    const form = event.target;\n    if (!(form instanceof HTMLFormElement) || isSensitiveContext(form)) return;\n    emit("submit", form);\n  };\n\n  document.addEventListener("click", onClick, true);\n  document.addEventListener("submit", onSubmit, true);
   window.addEventListener("pageshow", () => emit("navigate", null), { once: true });
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "TESTFLOW_STOP_OBSERVING") {
-      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("click", onClick, true);\n      document.removeEventListener("submit", onSubmit, true);
     }
   });
   emit("navigate", null);
