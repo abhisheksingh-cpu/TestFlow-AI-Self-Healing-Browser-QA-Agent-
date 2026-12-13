@@ -47,3 +47,41 @@ async def test_orphaned_runs_are_closed(repo):
     await repo.set_status(run_id, "running")
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+
+
+
+async def test_run_status_transitions_are_forward_only(repo):
+    run_id = await repo.create_run("http://x.test", "Sign up and buy")
+
+    assert await repo.set_status(run_id, "running") is True
+    assert await repo.set_status(run_id, "needs_approval") is True
+    assert await repo.set_status(run_id, "running") is True
+    assert await repo.set_status(run_id, "needs_approval") is True
+
+    await repo.finish_run(run_id, Outcome(status="cancelled", summary="Cancelled"))
+    assert await repo.set_status(run_id, "running") is False
+    assert (await repo.get_run(run_id)).status == "cancelled"
+
+
+async def test_finish_run_is_idempotent_and_preserves_first_outcome(repo):
+    run_id = await repo.create_run("http://x.test", "Sign up and buy")
+
+    await repo.finish_run(run_id, Outcome(status="failed", summary="First result"))
+    await repo.finish_run(run_id, Outcome(status="passed", summary="Late result"))
+
+    run = await repo.get_run(run_id)
+    events = await repo.get_events_after(run_id, 0)
+    assert run.status == "failed"
+    assert run.summary == "First result"
+    assert [event.type for event in events].count("run_finished") == 1
+
+
+async def test_orphan_recovery_does_not_close_a_finished_run(repo):
+    run_id = await repo.create_run("http://x.test", "Sign up and buy")
+    await repo.finish_run(run_id, Outcome(status="passed", summary="Already complete"))
+
+    assert await repo.fail_orphaned_runs() == 0
+    run = await repo.get_run(run_id)
+    events = await repo.get_events_after(run_id, 0)
+    assert run.status == "passed"
+    assert [event.type for event in events].count("run_finished") == 1
