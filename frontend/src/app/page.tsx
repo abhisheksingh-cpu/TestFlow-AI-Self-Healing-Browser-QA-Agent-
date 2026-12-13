@@ -15,7 +15,7 @@ import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
 import type { SavedTest } from "@/lib/types";
-import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
+import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -24,14 +24,18 @@ export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
   const [keyReady, setKeyReady] = useState(false);
   const [hasKey, setHasKey] = useState(false);
-  const [keyInput, setKeyInput] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [workspaceName, setWorkspaceName] = useState("My workspace");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authError, setAuthError] = useState("");
+  const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
   const [savedTestsVersion, setSavedTestsVersion] = useState(0);
   const config = useConfig();
 
   useEffect(() => {
-    setHasKey(Boolean(getApiKey()));
-    setKeyReady(true);
+    getAccountSession().then((session) => { setAccount(session); setHasKey(true); }).catch(() => setHasKey(false)).finally(() => setKeyReady(true));
   }, []);
 
   const hasAccess = config?.demo_mode === true || (keyReady && hasKey);
@@ -44,21 +48,19 @@ export default function Home() {
     void refresh();
   }
 
-  function handleKeySubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleAuthSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = keyInput.trim();
-    if (!trimmed) return;
-    setApiKey(trimmed);
-    setHasKey(true);
-    setKeyInput("");
-    setSelected(null);
-    void refresh();
+    setAuthError("");
+    try {
+      const session = authMode === "login" ? await loginAccount(email, password) : await registerAccount(email, password, workspaceName);
+      setAccount(session); setHasKey(true); setPassword(""); setSelected(null); void refresh();
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Could not sign in");
+    }
   }
 
-  function handleClearKey() {
-    clearApiKey();
-    setHasKey(false);
-    setSelected(null);
+  async function handleSignOut() {
+    await logoutAccount(); setAccount(null); setHasKey(false); setSelected(null);
   }
 
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
@@ -72,13 +74,18 @@ export default function Home() {
       <main className="flex min-h-screen items-center justify-center bg-[#f7faf7] px-6 py-12">
         <section className="w-full max-w-md rounded-2xl border border-[#e2eae3] bg-white p-7">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#398457]">TestFlow workspace</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#17231b]">Welcome back.</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#68766c]">Connect with the API key supplied by your TestFlow administrator. It stays in this browser session only.</p>
-          <form onSubmit={handleKeySubmit} className="mt-6 space-y-3">
-            <label htmlFor="api-key" className="block text-sm font-medium text-[#26352b]">API key</label>
-            <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b] outline-none focus:border-[#398457] focus:ring-2 focus:ring-[#398457]/15" />
-            <button type="submit" className="w-full rounded-lg bg-[#287747] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#21643b]">Connect workspace</button>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#17231b]">{authMode === "login" ? "Welcome back." : "Create your workspace."}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#68766c]">Sign in or create an account. Your tests and runs are isolated to your workspace.</p>
+          <form onSubmit={handleAuthSubmit} className="mt-6 space-y-3">
+            <label className="block text-sm font-medium text-[#26352b]">Email</label>
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" />
+            {authMode === "register" && <><label className="block text-sm font-medium text-[#26352b]">Workspace name</label><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={100} required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" /></>}
+            <label className="block text-sm font-medium text-[#26352b]">Password</label>
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} minLength={12} required className="w-full rounded-lg border border-[#d8e2da] bg-white px-4 py-3 text-sm text-[#17231b]" />
+            {authError && <p role="alert" className="text-sm text-red-600">{authError}</p>}
+            <button type="submit" className="w-full rounded-lg bg-[#287747] px-4 py-3 text-sm font-semibold text-white">{authMode === "login" ? "Sign in" : "Create account"}</button>
           </form>
+          <button type="button" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }} className="mt-4 text-sm font-medium text-[#287747]">{authMode === "login" ? "New to TestFlow? Create an account" : "Already have an account? Sign in"}</button>
         </section>
       </main>
     );
@@ -94,13 +101,13 @@ export default function Home() {
             <p className="text-[11px] text-[#7a887e]">AI QA coworker</p>
           </div>
           <span className="ml-3 hidden h-6 w-px bg-[#e5ebe6] sm:block" />
-          <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> QA desk</span>
+          <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> {account?.workspace.name ?? "QA desk"}</span>
         </div>
         <div className="flex items-center gap-3">
           <CommandPalette />
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
-          {hasAccess && !config.demo_mode && <button type="button" onClick={handleClearKey} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
+          {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
         </div>
       </header>
 
@@ -111,7 +118,7 @@ export default function Home() {
           <div className="sidebar-heading">
             <span className="sidebar-eyebrow">YOUR WORKSPACE</span>
             <span className="workspace-avatar">Q</span>
-            <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#26352b]">QA workspace</p><p className="text-[11px] text-[#89958c]">Personal workspace</p></div>
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#26352b]">{account?.workspace.name ?? "QA workspace"}</p><p className="text-[11px] text-[#89958c]">{account?.workspace.role ?? "Personal workspace"}</p></div>
           </div>
           <div className="sidebar-section">
             <div className="sidebar-section-title">LIBRARY</div>
@@ -125,7 +132,7 @@ export default function Home() {
           </div>
           <div className="sidebar-footer">
             <span className="profile-dot">A</span>
-            <div><p className="text-xs font-semibold text-[#35443a]">QA workspace</p><p className="text-[10px] text-[#8b968e]">TestFlow account</p></div>
+            <div><p className="text-xs font-semibold text-[#35443a]">{account?.user.email ?? "QA workspace"}</p><p className="text-[10px] text-[#8b968e]">{account?.workspace.role ?? "TestFlow account"}</p></div>
             <span className="ml-auto text-[#9aa59d]" aria-hidden="true">···</span>
           </div>
         </aside>

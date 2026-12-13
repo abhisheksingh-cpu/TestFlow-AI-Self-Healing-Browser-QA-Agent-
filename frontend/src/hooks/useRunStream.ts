@@ -53,6 +53,7 @@ export function useRunStream(runId: string | null, onFinished?: () => void) {
             headers,
             signal: controller.signal,
             cache: "no-store",
+            credentials: "include",
           });
 
           if (!response.ok) {

@@ -214,13 +214,6 @@ async def create_run(
 ) -> CreateRunResponse:
     settings = request.app.state.settings
 
-    if not settings.demo_mode:
-        if not settings.api_key:
-            raise HTTPException(status_code=503, detail="Live API authentication is not configured")
-        supplied_key = request.headers.get("X-API-Key", "")
-        if not secrets.compare_digest(supplied_key, settings.api_key):
-            raise HTTPException(status_code=401, detail="Invalid or missing API key")
-
     if settings.demo_mode:
         try:
             body = resolve(body, settings.demo_base_url)

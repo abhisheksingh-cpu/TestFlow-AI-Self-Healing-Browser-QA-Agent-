@@ -1,29 +1,233 @@
+import hashlib, hmac, secrets, uuid
+from datetime import UTC, datetime, timedelta
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id
 
-import secrets
+router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
-from fastapi import HTTPException, Request
+def _hash(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310000).hex()
+
+def _valid(password, stored):
+    try:
+        salt, digest = stored.split(":", 1)
+        return hmac.compare_digest(_hash(password, bytes.fromhex(salt)).split(":", 1)[1], digest)
+    except (ValueError, TypeError):
+        return False
+
+def _cookie(response, token):
+    response.set_cookie("testflow_session", token, httponly=True, secure=True, samesite="none", path="/", max_age=1209600)
+
+@router.post("/register", status_code=201)
+async def register(request: Request):
+    body = await request.json()
+    email, password = str(body.get("email","")).strip().lower(), str(body.get("password",""))
+    name = str(body.get("workspace_name","My workspace")).strip()[:100] or "My workspace"
+    if "@" not in email or len(email)>320 or not 12<=len(password)<=256:
+        raise HTTPException(422, "Enter a valid email and a password of at least 12 characters")
+    async with request.app.state.sessions() as db:
+        if (await db.execute(select(UserRow).where(UserRow.email==email))).scalar_one_or_none():
+            raise HTTPException(409, "Account already exists")
+        user, ws = UserRow(id=uuid.uuid4().hex,email=email,password_hash=_hash(password)), WorkspaceRow(id=uuid.uuid4().hex,name=name)
+        db.add_all([user,ws]); await db.flush()
+        db.add(MembershipRow(id=uuid.uuid4().hex,user_id=user.id,workspace_id=ws.id,role="owner"))
+        token=secrets.token_urlsafe(48)
+        db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=ws.id,expires_at=datetime.now(UTC)+timedelta(days=14)))
+        await db.commit()
+    response=JSONResponse({"user":{"email":email},"workspace":{"id":ws.id,"name":ws.name,"role":"owner"}}); _cookie(response,token); return response
+
+@router.post("/login")
+async def login(request: Request):
+    body=await request.json(); email=str(body.get("email","")).strip().lower(); password=str(body.get("password",""))
+    async with request.app.state.sessions() as db:
+        user=(await db.execute(select(UserRow).where(UserRow.email==email))).scalar_one_or_none()
+        if not user or not _valid(password,user.password_hash): raise HTTPException(401,"Email or password is incorrect")
+        member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==user.id).order_by(MembershipRow.created_at))).scalars().first()
+        if not member: raise HTTPException(403,"No workspace membership")
+        ws=await db.get(WorkspaceRow,member.workspace_id); token=secrets.token_urlsafe(48)
+        db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=member.workspace_id,expires_at=datetime.now(UTC)+timedelta(days=14))); await db.commit()
+    response=JSONResponse({"user":{"email":user.email},"workspace":{"id":ws.id,"name":ws.name,"role":member.role}}); _cookie(response,token); return response
+
+@router.post("/logout")
+async def logout(request: Request):
+    token=request.cookies.get("testflow_session","")
+    if token:
+        async with request.app.state.sessions() as db:
+            row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
+            if row: await db.delete(row); await db.commit()
+    response=JSONResponse({"logged_out":True}); response.delete_cookie("testflow_session",path="/"); return response
+
+@router.get("/me")
+async def me(request: Request):
+    token=request.cookies.get("testflow_session","")
+    if not token: raise HTTPException(401,"Not signed in")
+    async with request.app.state.sessions() as db:
+        row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
+        if not row or row.expires_at<=datetime.now(UTC): raise HTTPException(401,"Session expired")
+        user,ws=await db.get(UserRow,row.user_id),await db.get(WorkspaceRow,row.workspace_id)
+        member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
+        if not user or not ws or not member: raise HTTPException(401,"Session invalid")
+        return {"user":{"email":user.email},"workspace":{"id":ws.id,"name":ws.name,"role":member.role}}
 
 
-async def require_api_key(request: Request) -> None:
-    settings = request.app.state.settings
+async def _identity(request: Request):
+    token = request.cookies.get("testflow_session", "")
+    if not token:
+        raise HTTPException(401, "Sign in first")
+    async with request.app.state.sessions() as db:
+        session = await db.get(AuthSessionRow, hashlib.sha256(token.encode()).hexdigest())
+        if not session or session.expires_at <= datetime.now(UTC):
+            raise HTTPException(401, "Session expired")
+        user = await db.get(UserRow, session.user_id)
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == session.user_id,
+            MembershipRow.workspace_id == session.workspace_id,
+        ))).scalar_one_or_none()
+        if not user or not member:
+            raise HTTPException(401, "Workspace membership is no longer active")
+        return session.user_id, user.email, session.workspace_id, member.role
 
-    # The public demo is intentionally accessible without credentials.
-    if settings.demo_mode:
+
+@router.get("/members")
+async def list_members(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(
+            select(MembershipRow, UserRow.email).join(UserRow, UserRow.id == MembershipRow.user_id)
+            .where(MembershipRow.workspace_id == workspace_id).order_by(MembershipRow.created_at)
+        )).all()
+        return {"members": [{"user_id": m.user_id, "email": address, "role": m.role, "joined_at": m.created_at.isoformat()} for m, address in rows], "current_user_id": user_id}
+
+
+@router.post("/invitations", status_code=201)
+async def create_invitation(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(403, "Only workspace owners and admins can invite members")
+    body = await request.json()
+    invited_email = str(body.get("email", "")).strip().lower()
+    invited_role = str(body.get("role", "member"))
+    if "@" not in invited_email or len(invited_email) > 320 or invited_role not in {"admin", "member"}:
+        raise HTTPException(422, "Provide a valid email and an admin or member role")
+    if role != "owner" and invited_role != "member":
+        raise HTTPException(403, "Admins can invite members but cannot grant admin access")
+    token = secrets.token_urlsafe(32)
+    async with request.app.state.sessions() as db:
+        db.add(InvitationRow(id=uuid.uuid4().hex, workspace_id=workspace_id, email=invited_email,
+            role=invited_role, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            expires_at=datetime.now(UTC) + timedelta(days=7)))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_invited", details={"email": invited_email, "role": invited_role}))
+        await db.commit()
+    return {"email": invited_email, "role": invited_role, "invite_token": token,
+            "expires_in_days": 7, "note": "Share this one-time token with the invitee; email delivery is not configured."}
+
+
+@router.post("/invitations/accept")
+async def accept_invitation(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    body = await request.json()
+    token = str(body.get("token", ""))
+    if not token:
+        raise HTTPException(422, "Invitation token is required")
+    async with request.app.state.sessions() as db:
+        invite = (await db.execute(select(InvitationRow).where(
+            InvitationRow.token_hash == hashlib.sha256(token.encode()).hexdigest()
+        ))).scalar_one_or_none()
+        if not invite or invite.accepted_at or invite.expires_at <= datetime.now(UTC):
+            raise HTTPException(404, "Invitation is invalid, expired, or already used")
+        if invite.email != email:
+            raise HTTPException(403, "This invitation belongs to a different email address")
+        exists = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == user_id, MembershipRow.workspace_id == invite.workspace_id
+        ))).scalar_one_or_none()
+        if exists:
+            raise HTTPException(409, "You are already a member of this workspace")
+        invite.accepted_at = datetime.now(UTC)
+        db.add(MembershipRow(id=uuid.uuid4().hex, user_id=user_id, workspace_id=invite.workspace_id, role=invite.role))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=invite.workspace_id, user_id=user_id,
+            action="member_joined", details={"email": email, "role": invite.role}))
+        await db.commit()
+        return {"accepted": True, "workspace_id": invite.workspace_id, "role": invite.role}
+
+
+@router.patch("/members/{member_id}")
+async def update_member_role(member_id: str, request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role != "owner":
+        raise HTTPException(403, "Only the workspace owner can change roles")
+    body = await request.json()
+    new_role = str(body.get("role", ""))
+    if new_role not in {"admin", "member"}:
+        raise HTTPException(422, "Role must be admin or member")
+    async with request.app.state.sessions() as db:
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if not member or member.role == "owner":
+            raise HTTPException(404, "Workspace member not found")
+        member.role = new_role
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_role_changed", details={"member_id": member_id, "role": new_role}))
+        await db.commit()
+    return {"updated": True, "role": new_role}
+
+
+@router.delete("/members/{member_id}")
+async def remove_member(member_id: str, request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(403, "Only owners and admins can remove members")
+    if member_id == user_id:
+        raise HTTPException(409, "You cannot remove your own active membership")
+    async with request.app.state.sessions() as db:
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if not member or member.role == "owner" or (role == "admin" and member.role == "admin"):
+            raise HTTPException(404, "Workspace member not found")
+        await db.delete(member)
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_removed", details={"member_id": member_id}))
+        await db.commit()
+    return {"removed": True}
+
+
+@router.get("/activity")
+async def workspace_activity(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(ActivityRow).where(
+            ActivityRow.workspace_id == workspace_id
+        ).order_by(ActivityRow.created_at.desc()).limit(100))).scalars().all()
+        return {"events": [{"id": row.id, "action": row.action, "details": row.details,
+            "created_at": row.created_at.isoformat()} for row in rows]}
+
+async def require_api_key(request: Request):
+    settings=request.app.state.settings
+    if settings.demo_mode or request.url.path=="/api/config":
+        yield
         return
-
-    # Dashboard configuration must remain publicly readable.
-    if request.url.path == "/api/config":
-        return
-
+    token=request.cookies.get("testflow_session","")
+    if token:
+        async with request.app.state.sessions() as db:
+            row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
+            if row and row.expires_at>datetime.now(UTC):
+                member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
+                if member:
+                    marker=current_workspace_id.set(row.workspace_id)
+                    try: yield
+                    finally: current_workspace_id.reset(marker)
+                    return
     if not settings.api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Live API authentication is not configured",
-        )
-
-    supplied_key = request.headers.get("X-API-Key", "")
-    if not secrets.compare_digest(supplied_key, settings.api_key):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or missing API key",
-        )
+        raise HTTPException(503, "Live API authentication is not configured")
+    key=request.headers.get("X-API-Key","")
+    if secrets.compare_digest(key,settings.api_key):
+        marker=current_workspace_id.set("legacy")
+        try: yield
+        finally: current_workspace_id.reset(marker)
+        return
+    raise HTTPException(401,"Sign in to your TestFlow workspace")

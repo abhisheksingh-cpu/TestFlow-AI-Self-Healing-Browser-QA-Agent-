@@ -1,6 +1,7 @@
 """ORM tables. JSON columns keep the schema small and work on SQLite and Postgres."""
 
 from datetime import UTC, datetime
+from contextvars import ContextVar
 
 from sqlalchemy import (
     JSON,
@@ -21,8 +22,63 @@ def utcnow() -> datetime:
 class Base(DeclarativeBase):
     pass
 
+current_workspace_id: ContextVar[str | None] = ContextVar("testflow_workspace_id", default=None)
 
-class RunRow(Base):
+class WorkspaceOwned:
+    workspace_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+
+class UserRow(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class WorkspaceRow(Base):
+    __tablename__ = "workspaces"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class MembershipRow(Base):
+    __tablename__ = "workspace_memberships"
+    __table_args__ = (UniqueConstraint("workspace_id", "user_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(16), default="member")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class AuthSessionRow(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class InvitationRow(Base):
+    __tablename__ = "workspace_invitations"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    role: Mapped[str] = mapped_column(String(16), default="member")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class ActivityRow(Base):
+    __tablename__ = "workspace_activity"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    action: Mapped[str] = mapped_column(String(80))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RunRow(WorkspaceOwned, Base):
     __tablename__ = "runs"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -36,7 +92,7 @@ class RunRow(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class StepRow(Base):
+class StepRow(WorkspaceOwned, Base):
     __tablename__ = "steps"
     __table_args__ = (UniqueConstraint("run_id", "step_index"),)
 
@@ -46,7 +102,7 @@ class StepRow(Base):
     data: Mapped[dict] = mapped_column(JSON)  # full StepRecord
 
 
-class EventRow(Base):
+class EventRow(WorkspaceOwned, Base):
     """Append-only event log. Its id doubles as the SSE event id, enabling replay."""
 
     __tablename__ = "run_events"
@@ -58,7 +114,7 @@ class EventRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class SavedTestRow(Base):
+class SavedTestRow(WorkspaceOwned, Base):
     __tablename__ = "saved_tests"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -68,7 +124,7 @@ class SavedTestRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class TestSuiteRow(Base):
+class TestSuiteRow(WorkspaceOwned, Base):
     __tablename__ = "test_suites"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -77,7 +133,7 @@ class TestSuiteRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class SuiteExecutionRow(Base):
+class SuiteExecutionRow(WorkspaceOwned, Base):
     """Durable record of one server-managed sequential suite execution."""
 
     __tablename__ = "suite_executions"
@@ -92,7 +148,7 @@ class SuiteExecutionRow(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class WorkflowRow(Base):
+class WorkflowRow(WorkspaceOwned, Base):
     __tablename__ = "learned_workflows"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)

@@ -48,7 +48,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   const key = getApiKey();
   if (key && path !== "/api/config") headers.set("X-API-Key", key);
   let res: Response;
-  try { res = await fetch(`${API_URL}${path}`, { ...init, headers }); }
+  try { res = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" }); }
   catch {
     const page = typeof window !== "undefined" ? window.location.origin : "this page";
     const where = API_URL || "this site";
@@ -96,3 +96,9 @@ export interface VisualCompareResult { match: boolean; reason: string; changed_p
 export const listVisualBaselines = () => requestJson<{ baselines: string[] }>("/api/visual/baselines");
 export const saveVisualBaseline = async (key: string, png: Blob) => requestJson<{ saved: boolean; baseline: string; bytes: number }>(`/api/visual/baselines/${encodeURIComponent(key)}`, { method: "PUT", headers: { "Content-Type": "image/png" }, body: png });
 export const compareVisualStep = (runId: string, stepIndex: number, key: string) => requestJson<VisualCompareResult>(`/api/visual/compare/${runId}/${stepIndex}?baseline=${encodeURIComponent(key)}`, { method: "POST" });
+
+export interface AccountSession { user: { email: string }; workspace: { id: string; name: string; role: string }; }
+export const getAccountSession = () => requestJson<AccountSession>("/api/auth/me");
+export const loginAccount = (email: string, password: string) => requestJson<AccountSession>("/api/auth/login", jsonPost({ email, password }));
+export const registerAccount = (email: string, password: string, workspace_name: string) => requestJson<AccountSession>("/api/auth/register", jsonPost({ email, password, workspace_name }));
+export const logoutAccount = () => requestJson<{ logged_out: boolean }>("/api/auth/logout", { method: "POST" });
