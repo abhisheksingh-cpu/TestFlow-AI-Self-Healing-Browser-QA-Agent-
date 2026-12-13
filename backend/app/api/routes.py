@@ -19,6 +19,9 @@ from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rat
 from app.codegen.report import markdown_report
 from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
+from app.db.tables import ActivityRow, RunCommentRow, current_workspace_id
+from sqlalchemy import select
+import uuid
 from app.demo import SCENARIOS, DemoError, resolve
 from app.llm.base import LLMError
 from app.models.api import (
@@ -223,6 +226,11 @@ async def create_run(
         raise HTTPException(status_code=422, detail="Scenarios are only available in demo mode")
     try:
         run_id = await manager.start_run(body)
+    workspace_id = current_workspace_id.get()
+    if workspace_id:
+        async with request.app.state.sessions() as db:
+            db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, action="run_created", details={"run_id": run_id, "url": str(body.url), "goal": body.goal[:180]}))
+            await db.commit()
     except UrlNotAllowedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return CreateRunResponse(run_id=run_id, status="queued")
@@ -351,6 +359,36 @@ async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotate
             return {"match": changed_percent <= 0.5, "reason": "pixel_difference", "changed_percent": changed_percent, "threshold_percent": 0.5, "width": expected.width, "height": expected.height}
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Could not compare PNG images") from exc
+
+
+@router.get("/runs/{run_id}/comments")
+async def list_run_comments(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(RunCommentRow).where(
+            RunCommentRow.run_id == run_id, RunCommentRow.workspace_id == workspace_id
+        ).order_by(RunCommentRow.created_at.asc()))).scalars().all()
+        return {"comments": [{"id": row.id, "author": row.author_email, "body": row.body, "created_at": row.created_at.isoformat()} for row in rows]}
+
+
+@router.post("/runs/{run_id}/comments", status_code=201)
+async def create_run_comment(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    from app.api.auth import _identity
+    user_id, email, workspace_id, role = await _identity(request)
+    body = await request.json()
+    message = str(body.get("body", "")).strip()
+    if not message or len(message) > 4000:
+        raise HTTPException(status_code=422, detail="Comment must contain 1-4000 characters")
+    async with request.app.state.sessions() as db:
+        row = RunCommentRow(id=uuid.uuid4().hex, workspace_id=workspace_id, run_id=run_id, user_id=user_id, author_email=email, body=message)
+        db.add(row)
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id, action="run_commented", details={"run_id": run_id, "comment_preview": message[:120]}))
+        await db.commit()
+        return {"id": row.id, "author": email, "body": message, "created_at": row.created_at.isoformat()}
 
 
 @router.get("/stats")

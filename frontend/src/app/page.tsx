@@ -14,6 +14,7 @@ import ReleaseReadiness from "@/components/ReleaseReadiness";
 import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
+import TeamWorkspace from "@/components/TeamWorkspace";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -112,6 +113,8 @@ export default function Home() {
       </header>
 
       {config.demo_mode && <div className="border-b border-[#e4ece5] bg-[#f1f8f2] px-5 py-2 text-center text-xs text-[#42634b]">Live demo · A real browser runs against the practice shop. {config.replay ? "Recorded AI responses keep this demo consistent." : ""}</div>}
+
+      {!config.demo_mode && account && <TeamWorkspace role={account.workspace.role} />}
 
       <main className="coworker-grid">
         <aside className="coworker-sidebar" aria-label="Workspace navigation">

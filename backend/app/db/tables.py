@@ -156,3 +156,13 @@ class WorkflowRow(WorkspaceOwned, Base):
     origin: Mapped[str] = mapped_column(Text)
     events: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RunCommentRow(WorkspaceOwned, Base):
+    __tablename__ = "run_comments"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    author_email: Mapped[str] = mapped_column(String(320))
+    body: Mapped[str] = mapped_column(String(4000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
