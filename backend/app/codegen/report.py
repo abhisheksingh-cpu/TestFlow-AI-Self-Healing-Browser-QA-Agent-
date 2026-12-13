@@ -1,4 +1,5 @@
-"""A concise, human-readable report for a finished browser run."""
+
+"""A readable report of a finished run, in Markdown."""
 
 from __future__ import annotations
 
@@ -22,15 +23,15 @@ def _headline(run: RunDetail) -> str:
 
 def _verdict(run: RunDetail) -> str:
     if run.status == "passed":
-        return "Flow completed the requested task."
+        return "The agent completed the goal."
     if run.status == "failed" and run.bug:
-        return "Flow identified a site issue. Review the expected and actual behaviour below."
+        return "The agent believes the site has a bug. See the evidence below."
     if run.status == "failed":
-        return "Flow could not complete the task. This does not by itself prove the site is broken."
+        return "The agent could not complete the goal. This does NOT prove the site is broken."
     if run.status == "error":
-        return "The run encountered a technical problem; this is not a verdict on the site."
+        return "The run hit a technical problem. This is not a verdict on the site."
     if run.status == "cancelled":
-        return "The run was cancelled before completion."
+        return "The run was cancelled before it finished."
     return "The run has not finished yet."
 
 
@@ -43,43 +44,72 @@ def _describe(step) -> str:
     if step.action == "press_key":
         return f"Press {step.value_display}"
     if step.action == "navigate":
-        return f"Open {step.value_display}"
-    return step.action.replace("_", " ").capitalize()
+        return f"Go to {step.value_display}"
+    return step.action
 
 
 def markdown_report(run: RunDetail) -> str:
-    metrics = run.metrics or {}
-    duration = metrics.get("duration_seconds", run.duration_seconds or 0)
+    m = run.metrics or {}
     lines = [
-        f"# Run report · {_headline(run)}",
+        f"# TestFlow report: {_headline(run)}",
         "",
-        _verdict(run),
+        f"**Goal:** {_cell(run.goal)}  ",
+        f"**Site:** {run.url}  ",
+        f"**Run id:** `{run.id}`  ",
+        f"**Verdict:** {_verdict(run)}",
         "",
-        f"**Goal**  {_cell(run.goal)}",
-        f"**Website**  {run.url}",
-        f"**Duration**  {duration} seconds",
     ]
     if run.summary:
-        lines += ["", "## What Flow found", "", run.summary.strip()]
-    proof = next((step.evidence for step in run.steps if step.action == "done" and step.evidence), None)
+        lines += [f"**Agent summary:** {_cell(run.summary)}", ""]
+
+    proof = next(
+        (s.evidence for s in run.steps if s.action == "done" and getattr(s, "evidence", None)),
+        None,
+    )
     if proof:
-        lines += ["", "## Verification", "", f"> {proof}"]
+        lines += [f"**Verified on the page:** {_cell(proof)}", ""]
+
     if run.bug:
-        lines += ["", "## Issue identified", "", f"- **{_cell(run.bug.title)}**", f"- **Expected:** {_cell(run.bug.expected)}", f"- **Observed:** {_cell(run.bug.actual)}"]
-    if run.steps:
-        lines += ["", "## Activity", "", "| Step | Action | Outcome |", "|---:|---|---|"]
-        for step in run.steps:
-            outcome = "Failed" if step.status == "failed" else ("Self-healed" if step.healed else "Completed")
-            action = _cell(_describe(step))
-            if step.error:
-                action += f" · {_cell(step.error)}"
-            lines.append(f"| {step.index} | {action} | {outcome} |")
-    issues = list(dict.fromkeys(issue for step in run.steps for issue in step.issues))
+        lines += [
+            "## Bug",
+            "",
+            f"- **Title:** {_cell(run.bug.title)}",
+            f"- **Expected:** {_cell(run.bug.expected)}",
+            f"- **Actual:** {_cell(run.bug.actual)}",
+        ]
+        shots = [s.screenshot_url for s in run.steps if s.screenshot_url]
+        if shots:
+            lines.append(f"- **Screenshot at the moment it was found:** {shots[-1]}")
+        lines.append("")
+
+    issues = list(dict.fromkeys(i for s in run.steps for i in s.issues))
     if issues:
-        lines += ["", "## Browser signals", ""] + [f"- {_cell(issue)}" for issue in issues]
-    if metrics:
-        lines += ["", "## Run metrics", "", f"- **Steps:** {metrics.get('steps', len(run.steps))}", f"- **Self-healed:** {metrics.get('heals', 0)}", f"- **AI calls:** {metrics.get('llm_calls', 0)}", f"- **AI wait:** {metrics.get('llm_seconds', 0)} seconds"]
-        if metrics.get("est_cost_usd") is not None:
-            lines.append(f"- **Estimated AI cost:** ${metrics['est_cost_usd']}")
-    lines += ["", f"Run reference: `{run.id[:8]}`"]
+        lines += ["## Browser issues seen during the run", ""] + [f"- {_cell(i)}" for i in issues] + [""]
+
+    repro = [s for s in run.steps if s.status == "ok" and s.action in ("click", "type", "press_key", "navigate")]
+    if repro:
+        lines += ["## Steps to reproduce", "", f"1. Open {run.url}"]
+        lines += [f"{n}. {_cell(_describe(s))}" for n, s in enumerate(repro, start=2)]
+        lines.append("")
+
+    lines += ["## Step log", "", "| # | Action | Result | Notes |", "|---|---|---|---|"]
+    for s in run.steps:
+        notes = "healed" if s.healed else ""
+        if s.error:
+            notes = f"{notes + ': ' if notes else ''}{s.error}"
+        lines.append(f"| {s.index} | {_cell(_describe(s))} | {s.status} | {_cell(notes)} |")
+
+    if m:
+        lines += [
+            "",
+            "## Run metrics",
+            "",
+            f"- Steps: {m.get('steps', 0)}, healed: {m.get('heals', 0)}",
+            f"- Duration: {m.get('duration_seconds', 0)} s "
+            f"(LLM wait: {m.get('llm_seconds', 0)} s, {m.get('llm_calls', 0)} calls)",
+            f"- Tokens: {m.get('input_tokens', 0)} in / {m.get('output_tokens', 0)} out",
+        ]
+        if m.get("est_cost_usd") is not None:
+            lines.append(f"- Estimated cost: ${m['est_cost_usd']}")
+
     return "\n".join(lines) + "\n"
