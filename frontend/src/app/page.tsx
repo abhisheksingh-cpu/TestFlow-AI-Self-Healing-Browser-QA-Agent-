@@ -124,9 +124,9 @@ export default function Home() {
           </div>
         </aside>
 
-        <section className="coworker-conversation" aria-label="Conversation with TestFlow">
+        <section className="coworker-conversation" aria-label="Conversation with Flow, your QA friend">
           <div className="conversation-heading">
-            <div><p className="text-sm font-semibold text-[#26352b]">Chief of QA</p><p className="text-[11px] text-[#87938a]">Your testing partner</p></div>
+            <div><p className="text-sm font-semibold text-[#26352b]">Flow</p><p className="text-[11px] text-[#87938a]">Your QA friend</p></div>
             <span className="assistant-presence"><span /> Ready to work</span>
           </div>
           <div className="conversation-body">
