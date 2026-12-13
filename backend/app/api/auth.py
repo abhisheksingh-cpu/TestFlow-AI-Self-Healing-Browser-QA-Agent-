@@ -145,7 +145,7 @@ async def create_invitation(request: Request):
         workspace_name = workspace.name
 
     settings = request.app.state.settings
-    if settings.resend_api_key and settings.email_from:
+    if settings.resend_api_key and settings.email_from and settings.app_base_url:
         invite_url = f"{settings.app_base_url.rstrip('/')}/?invite={quote(token, safe='')}"
         try:
             await send_invitation_email(

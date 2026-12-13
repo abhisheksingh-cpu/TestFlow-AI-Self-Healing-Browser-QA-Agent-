@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     # Transactional email (Resend). Empty values preserve manual-token invitations.
     resend_api_key: str = ""
     email_from: str = ""
-    app_base_url: str = "http://localhost:3000"
+    app_base_url: str = ""
 
     @property
     def allowed_domain_set(self) -> set[str]:
