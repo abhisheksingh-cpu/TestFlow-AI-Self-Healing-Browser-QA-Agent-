@@ -11,6 +11,13 @@ from urllib.parse import quote
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
+def _expired(value: datetime) -> bool:
+    """SQLite may return naive datetimes for timezone=True columns; normalize before comparison."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value <= datetime.now(UTC)
+
+
 def _hash(password, salt=None):
     salt = salt or secrets.token_bytes(16)
     return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310000).hex()
@@ -76,7 +83,7 @@ async def me(request: Request):
     if not token: raise HTTPException(401,"Not signed in")
     async with request.app.state.sessions() as db:
         row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
-        if not row or row.expires_at<=datetime.now(UTC): raise HTTPException(401,"Session expired")
+        if not row or _expired(row.expires_at): raise HTTPException(401,"Session expired")
         user,ws=await db.get(UserRow,row.user_id),await db.get(WorkspaceRow,row.workspace_id)
         member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
         if not user or not ws or not member: raise HTTPException(401,"Session invalid")
@@ -89,7 +96,7 @@ async def _identity(request: Request):
         raise HTTPException(401, "Sign in first")
     async with request.app.state.sessions() as db:
         session = await db.get(AuthSessionRow, hashlib.sha256(token.encode()).hexdigest())
-        if not session or session.expires_at <= datetime.now(UTC):
+        if not session or _expired(session.expires_at):
             raise HTTPException(401, "Session expired")
         user = await db.get(UserRow, session.user_id)
         member = (await db.execute(select(MembershipRow).where(
@@ -175,7 +182,7 @@ async def accept_invitation(request: Request):
         invite = (await db.execute(select(InvitationRow).where(
             InvitationRow.token_hash == hashlib.sha256(token.encode()).hexdigest()
         ))).scalar_one_or_none()
-        if not invite or invite.accepted_at or invite.expires_at <= datetime.now(UTC):
+        if not invite or invite.accepted_at or _expired(invite.expires_at):
             raise HTTPException(404, "Invitation is invalid, expired, or already used")
         if invite.email != email:
             raise HTTPException(403, "This invitation belongs to a different email address")
