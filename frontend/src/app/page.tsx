@@ -68,6 +68,10 @@ export default function Home() {
 
   const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
 
+  if (settingsOpen && account) {
+    return <SettingsPanel account={account} onBack={() => setSettingsOpen(false)} onSignOut={handleSignOut} onAccountUpdated={setAccount} />;
+  }
+
   if (config === null) {
     return <main className="min-h-screen bg-[#141618] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-[#1a1d20]" /></main>;
   }
@@ -110,7 +114,8 @@ export default function Home() {
           <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> {account?.workspace.name ?? "QA desk"}</span>
         </div>
         <div className="flex items-center gap-3">
-          <CommandPalette />\n          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Settings</button>}
+          <CommandPalette />
+          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Settings</button>}
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
           {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
@@ -118,8 +123,6 @@ export default function Home() {
       </header>
 
       {config.demo_mode && <div className="border-b border-[#e4ece5] bg-[#f1f8f2] px-5 py-2 text-center text-xs text-[#42634b]">Live demo · A real browser runs against the practice shop. {config.replay ? "Recorded AI responses keep this demo consistent." : ""}</div>}
-
-      {!config.demo_mode && account && <TeamWorkspace role={account.workspace.role} />}
 
       <main className="coworker-grid">
         <aside className="coworker-sidebar" aria-label="Workspace navigation">
