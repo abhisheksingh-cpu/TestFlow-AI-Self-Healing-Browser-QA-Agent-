@@ -149,9 +149,12 @@ async def delete_suite(suite_id: SuiteId, repo: RunRepository = Depends(get_repo
 )
 async def start_suite_execution(
     suite_id: SuiteId,
+    request: Request,
     manager: SuiteRunManager = Depends(get_suite_manager),
 ) -> SuiteExecution:
     """Start a sequential suite run that continues on the server if the dashboard closes."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Suite execution is disabled in the public demo")
     try:
         execution = await manager.start(suite_id)
     except ValueError as exc:
