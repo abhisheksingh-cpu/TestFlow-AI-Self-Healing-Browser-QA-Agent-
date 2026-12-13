@@ -87,7 +87,7 @@ async def test_repeating_action_is_stopped(tmp_path):
 
 
 async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_path):
-    from app.models.agent import PageElement, StepRecord
+    from app.models.agent import AgentAction, PageElement, StepRecord
 
     agent, _browser, _rec = build(tmp_path, [CLICK_1])
     history = [
