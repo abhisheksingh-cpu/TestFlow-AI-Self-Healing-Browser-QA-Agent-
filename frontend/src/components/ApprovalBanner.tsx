@@ -26,9 +26,9 @@ export default function ApprovalBanner({ runId, approval }: { runId: string; app
     "rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-60";
 
   return (
-    <div role="alert" className="mb-4 rounded-lg border border-indigo-300 bg-indigo-50 p-4">
-      <p className="font-semibold text-indigo-950">The agent is waiting for your approval</p>
-      <p className="text-sm text-indigo-950">
+    <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+      <p className="font-semibold text-amber-950">The agent is waiting for your approval</p>
+      <p className="text-sm text-amber-950">
         It wants to {approval.action} <strong>&quot;{approval.element_label}&quot;</strong>. {approval.reasoning}
       </p>
       <div className="mt-3 flex gap-2">
