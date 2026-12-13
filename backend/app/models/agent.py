@@ -15,6 +15,7 @@ class PageElement(BaseModel):
     text: str = ""
     input_type: str = ""
     placeholder: str = ""
+    href: str = ""  # direct destination for visible links, when available
     locators: list[str] = Field(default_factory=list)  # best first, used for Tier 1 healing
 
 
@@ -24,6 +25,7 @@ class Observation(BaseModel):
     url: str
     title: str
     elements: list[PageElement]
+    visible_text: str = ""  # bounded visible page content for information-retrieval tasks
     recent_issues: list[str] = Field(default_factory=list)  # console errors, failed requests
 
     def element(self, ref: int) -> PageElement | None:
