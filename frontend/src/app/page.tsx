@@ -33,7 +33,8 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
-  const [savedTestsVersion, setSavedTestsVersion] = useState(0);\n  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savedTestsVersion, setSavedTestsVersion] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const config = useConfig();
 
   useEffect(() => {
