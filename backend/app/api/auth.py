@@ -208,7 +208,9 @@ async def workspace_activity(request: Request):
 
 async def require_api_key(request: Request):
     settings=request.app.state.settings
-    if settings.demo_mode or request.url.path=="/api/config": return
+    if settings.demo_mode or request.url.path=="/api/config":
+        yield
+        return
     token=request.cookies.get("testflow_session","")
     if token:
         async with request.app.state.sessions() as db:
@@ -220,8 +222,10 @@ async def require_api_key(request: Request):
                     try: yield
                     finally: current_workspace_id.reset(marker)
                     return
+    if not settings.api_key:
+        raise HTTPException(503, "Live API authentication is not configured")
     key=request.headers.get("X-API-Key","")
-    if settings.api_key and secrets.compare_digest(key,settings.api_key):
+    if secrets.compare_digest(key,settings.api_key):
         marker=current_workspace_id.set("legacy")
         try: yield
         finally: current_workspace_id.reset(marker)
