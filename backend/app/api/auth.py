@@ -270,7 +270,7 @@ async def require_api_key(request: Request):
     if token:
         async with request.app.state.sessions() as db:
             row=await db.get(AuthSessionRow,hashlib.sha256(token.encode()).hexdigest())
-            if row and row.expires_at>datetime.now(UTC):
+            if row and not _expired(row.expires_at):
                 member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
                 if member:
                     marker=current_workspace_id.set(row.workspace_id)
