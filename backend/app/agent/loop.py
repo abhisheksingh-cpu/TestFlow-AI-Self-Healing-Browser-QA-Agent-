@@ -254,7 +254,7 @@ class Agent:
                     if not approved:
                         return outcome("failed", "Stopped: a reviewer rejected the action, or approval timed out")
 
-                # Loop detection: the same successful action three times in a row.
+                # Loop detection: do not repeat a successful target from the same source page.
                 if self._is_repeating(history, action, element, observation.url):
                     return outcome("failed", "Stopped: the agent kept repeating the same action")
 
