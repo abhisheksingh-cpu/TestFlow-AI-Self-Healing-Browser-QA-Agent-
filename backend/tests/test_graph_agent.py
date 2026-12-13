@@ -204,3 +204,26 @@ async def test_verified_evidence_is_stored_on_the_done_step(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
     outcome = await run(agent, browser)
     assert outcome.status == "passed" and rec.steps[-1].evidence == "Order confirmed"
+
+
+async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
+    gate = ApprovalGate()
+    enter = reply(action="press_key", value="Enter", reasoning="Submit the prepared post")
+    agent, browser, _rec, statuses = build(
+        tmp_path, [enter, DONE], FakeBrowser([make_obs("Post")]), gate, require_approval=True
+    )
+    task = asyncio.create_task(agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Publish a LinkedIn post",
+        credentials={},
+        max_steps=10,
+    ))
+    info = await wait_for_pending(gate)
+    assert info["action"] == "press_key"
+    assert browser.performed == []
+    gate.resolve("run1", False)
+    outcome = await task
+    assert outcome.status == "failed"
+    assert browser.performed == []
+    assert statuses == ["needs_approval"]
