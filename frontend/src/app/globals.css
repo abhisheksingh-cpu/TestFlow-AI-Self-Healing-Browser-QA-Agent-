@@ -3,63 +3,32 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 antialiased;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5;
-    background-color: #f8fafc;
-  }
+  body { @apply bg-white text-neutral-950 antialiased; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; background: #fff; }
   button, input, textarea { font: inherit; }
-  ::selection { background: #bfdbfe; color: #1e3a8a; }
+  ::selection { background: #111; color: #fff; }
 }
-
-.app-header {
-  background: #1d4ed8;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .10);
-}
-.brand-mark { animation: brand-float 4s ease-in-out infinite; }
-.companion-hero {
-  background: #2563eb;
-}
-.companion-orb {
-  position: absolute;
-  border-radius: 9999px;
-  background: rgba(255,255,255,.11);
-  pointer-events: none;
-}
-.companion-orb-one { width: 150px; height: 150px; right: -34px; top: -70px; }
-.companion-orb-two { width: 90px; height: 90px; right: 72px; bottom: -65px; }
-.companion-avatar { animation: avatar-bob 3.6s ease-in-out infinite; backdrop-filter: blur(8px); }
-.chat-bubble {
-  border-radius: 18px;
-  padding: 10px 13px;
-  font-size: 12px;
-  line-height: 1.55;
-  box-shadow: 0 3px 12px rgba(68, 49, 112, .05);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.chat-assistant { border: 1px solid #dbeafe; background: #eff6ff; color: #1e3a8a; border-bottom-left-radius: 6px; }
-.chat-user { background: #2563eb; color: white; border-bottom-right-radius: 6px; }
-.companion-send { background: #2563eb; box-shadow: 0 5px 14px rgba(37, 99, 235, .18); }
-.companion-send:hover { background: #1d4ed8; box-shadow: 0 7px 16px rgba(37, 99, 235, .22); }
-.voice-button { min-height: 36px; }
-.companion-shell { animation: panel-enter .45s ease-out both; }
+.app-header { background: #050505; border-bottom: 1px solid #262626; }
+.brand-mark { animation: none; }
+.companion-hero { background: #fff; color: #090909; border-bottom: 1px solid #e5e5e5; }
+.companion-orb, .companion-avatar { display: none; }
+.chat-bubble { border-radius: 0; padding: 8px 0; font-size: 13px; line-height: 1.65; box-shadow: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-assistant { border: 0; background: transparent; color: #262626; border-bottom: 1px solid #eee; }
+.chat-user { background: transparent; color: #050505; border: 0; border-bottom: 1px solid #d4d4d4; font-weight: 600; }
+.companion-send { background: #050505; color: #fff; box-shadow: none; border-radius: 3px !important; }
+.companion-send:hover { background: #262626; box-shadow: none; }
+.companion-shell { animation: none; border-radius: 4px !important; border-color: #e5e5e5 !important; box-shadow: none !important; background: #fff !important; }
+.companion-compose { border-radius: 3px !important; background: #fafafa !important; border-color: #e5e5e5 !important; }
+.companion-input { border-radius: 3px !important; border-color: #d4d4d4 !important; background: #fff !important; box-shadow: none !important; }
 .workspace-label { min-height: 38px; }
 .report h1 { @apply mb-2 text-lg font-bold; }
 .report h2 { @apply mb-1 mt-4 text-base font-semibold; }
 .report p, .report ul, .report ol { @apply my-2; }
 .report ul { @apply list-disc pl-5; }
 .report ol { @apply list-decimal pl-5; }
-.report code { @apply rounded bg-blue-100 px-1 font-mono text-xs; }
+.report code { @apply rounded bg-neutral-100 px-1 font-mono text-xs; }
 .report table { @apply my-2 w-full border-collapse text-xs; }
-.report th, .report td { @apply border border-blue-200 px-2 py-1 text-left; }
-.report th { @apply bg-blue-50; }
-
-@keyframes brand-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(5deg); } }
-@keyframes avatar-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-4deg); } }
-@keyframes panel-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-
+.report th, .report td { @apply border border-neutral-200 px-2 py-1 text-left; }
+.report th { @apply bg-neutral-50; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
