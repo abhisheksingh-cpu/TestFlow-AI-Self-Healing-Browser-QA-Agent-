@@ -6,9 +6,24 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.tables import EventRow, RunRow, SavedTestRow, StepRow, TestSuiteRow, utcnow
+from app.db.tables import (
+    EventRow,
+    RunRow,
+    SavedTestRow,
+    StepRow,
+    SuiteExecutionRow,
+    TestSuiteRow,
+    utcnow,
+)
 from app.models.agent import Outcome, StepRecord
-from app.models.api import RunDetail, RunSummary, SavedTest, TestSuite
+from app.models.api import (
+    RunDetail,
+    RunSummary,
+    SavedTest,
+    SuiteExecution,
+    SuiteExecutionResult,
+    TestSuite,
+)
 from app.stats import summarize_runs
 
 
@@ -59,6 +74,13 @@ class RunRepository:
             await session.refresh(row)
             return TestSuite(id=row.id, name=row.name, test_ids=row.test_ids, created_at=row.created_at)
 
+    async def get_suite(self, suite_id: str) -> TestSuite | None:
+        async with self._sessions() as session:
+            row = await session.get(TestSuiteRow, suite_id)
+            if row is None:
+                return None
+            return TestSuite(id=row.id, name=row.name, test_ids=row.test_ids or [], created_at=row.created_at)
+
     async def list_suites(self) -> list[TestSuite]:
         async with self._sessions() as session:
             result = await session.execute(select(TestSuiteRow).order_by(TestSuiteRow.created_at.desc()))
@@ -80,6 +102,81 @@ class RunRepository:
             result = await session.execute(select(SavedTestRow).where(SavedTestRow.id.in_(test_ids)))
             by_id = {r.id: r for r in result.scalars()}
             return [SavedTest(id=by_id[i].id, name=by_id[i].name, url=by_id[i].url, goal=by_id[i].goal, created_at=by_id[i].created_at) for i in test_ids if i in by_id]
+
+    async def create_suite_execution(self, suite_id: str, suite_name: str) -> SuiteExecution:
+        row = SuiteExecutionRow(
+            id=uuid.uuid4().hex,
+            suite_id=suite_id,
+            suite_name=suite_name,
+            status="queued",
+            results=[],
+        )
+        async with self._sessions() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+            return self._suite_execution(row)
+
+    @staticmethod
+    def _suite_execution(row: SuiteExecutionRow) -> SuiteExecution:
+        return SuiteExecution(
+            id=row.id,
+            suite_id=row.suite_id,
+            suite_name=row.suite_name,
+            status=row.status,
+            results=[SuiteExecutionResult.model_validate(item) for item in (row.results or [])],
+            summary=row.summary,
+            created_at=row.created_at,
+            finished_at=row.finished_at,
+        )
+
+    async def get_suite_execution(self, execution_id: str) -> SuiteExecution | None:
+        async with self._sessions() as session:
+            row = await session.get(SuiteExecutionRow, execution_id)
+            return self._suite_execution(row) if row else None
+
+    async def list_suite_executions(self, suite_id: str, limit: int = 10) -> list[SuiteExecution]:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(SuiteExecutionRow)
+                .where(SuiteExecutionRow.suite_id == suite_id)
+                .order_by(SuiteExecutionRow.created_at.desc())
+                .limit(limit)
+            )
+            return [self._suite_execution(row) for row in result.scalars()]
+
+    async def update_suite_execution(
+        self,
+        execution_id: str,
+        *,
+        status: str,
+        results: list[dict],
+        summary: str | None = None,
+        finished: bool = False,
+    ) -> None:
+        async with self._sessions() as session:
+            row = await session.get(SuiteExecutionRow, execution_id)
+            if row is None:
+                return
+            row.status = status
+            row.results = results
+            row.summary = summary
+            if finished:
+                row.finished_at = utcnow()
+            await session.commit()
+
+    async def fail_orphaned_suite_executions(self) -> int:
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(SuiteExecutionRow).where(SuiteExecutionRow.status.in_(["queued", "running"]))
+            )
+            rows = list(result.scalars())
+            for row in rows:
+                row.status = "error"
+                row.summary = "Server restarted before the suite finished"
+                row.finished_at = utcnow()
+            await session.commit()
+            return len(rows)
 
     async def set_status(self, run_id: str, status: str) -> None:
         async with self._sessions() as session:
@@ -185,7 +282,7 @@ class RunRepository:
             return len(rows)
 
     async def stats(self, limit: int = 500) -> dict:
-        """Monitoring numbers over the most recent runs (status mix, latency, tokens, cost)."""
+        """Monitoring numbers over the most recent runs (status mix, latency, tokens and cost)."""
         async with self._sessions() as session:
             result = await session.execute(select(RunRow).order_by(RunRow.created_at.desc()).limit(limit))
             rows = [(r.status, r.metrics or {}) for r in result.scalars()]
