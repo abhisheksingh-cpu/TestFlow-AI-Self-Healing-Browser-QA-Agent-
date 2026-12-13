@@ -49,7 +49,7 @@ async def register(request: Request):
         token=secrets.token_urlsafe(48)
         db.add(AuthSessionRow(id=hashlib.sha256(token.encode()).hexdigest(),user_id=user.id,workspace_id=ws.id,expires_at=datetime.now(UTC)+timedelta(days=14)))
         await db.commit()
-    response=JSONResponse({"user":{"email":email},"workspace":{"id":ws.id,"name":ws.name,"role":"owner"}}); _cookie(response,token); return response
+    response=JSONResponse({"user":{"email":email},"workspace":{"id":ws.id,"name":ws.name,"role":"owner"}}, status_code=201); _cookie(response,token); return response
 
 @router.post("/login")
 async def login(request: Request):
