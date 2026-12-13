@@ -115,7 +115,7 @@ export default function Home() {
         </div>
         <div className="flex items-center gap-3">
           <CommandPalette />
-          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Settings</button>}
+          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="settings-launcher" aria-label="Open settings"><span aria-hidden="true">⚙</span> Settings</button>}
           <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
           <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
           {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
