@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from app.db.tables import AuthSessionRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id
+from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
@@ -71,6 +71,140 @@ async def me(request: Request):
         member=(await db.execute(select(MembershipRow).where(MembershipRow.user_id==row.user_id,MembershipRow.workspace_id==row.workspace_id))).scalar_one_or_none()
         if not user or not ws or not member: raise HTTPException(401,"Session invalid")
         return {"user":{"email":user.email},"workspace":{"id":ws.id,"name":ws.name,"role":member.role}}
+
+
+async def _identity(request: Request):
+    token = request.cookies.get("testflow_session", "")
+    if not token:
+        raise HTTPException(401, "Sign in first")
+    async with request.app.state.sessions() as db:
+        session = await db.get(AuthSessionRow, hashlib.sha256(token.encode()).hexdigest())
+        if not session or session.expires_at <= datetime.now(UTC):
+            raise HTTPException(401, "Session expired")
+        user = await db.get(UserRow, session.user_id)
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == session.user_id,
+            MembershipRow.workspace_id == session.workspace_id,
+        ))).scalar_one_or_none()
+        if not user or not member:
+            raise HTTPException(401, "Workspace membership is no longer active")
+        return session.user_id, user.email, session.workspace_id, member.role
+
+
+@router.get("/members")
+async def list_members(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(
+            select(MembershipRow, UserRow.email).join(UserRow, UserRow.id == MembershipRow.user_id)
+            .where(MembershipRow.workspace_id == workspace_id).order_by(MembershipRow.created_at)
+        )).all()
+        return {"members": [{"user_id": m.user_id, "email": address, "role": m.role, "joined_at": m.created_at.isoformat()} for m, address in rows], "current_user_id": user_id}
+
+
+@router.post("/invitations", status_code=201)
+async def create_invitation(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(403, "Only workspace owners and admins can invite members")
+    body = await request.json()
+    invited_email = str(body.get("email", "")).strip().lower()
+    invited_role = str(body.get("role", "member"))
+    if "@" not in invited_email or len(invited_email) > 320 or invited_role not in {"admin", "member"}:
+        raise HTTPException(422, "Provide a valid email and an admin or member role")
+    if role != "owner" and invited_role != "member":
+        raise HTTPException(403, "Admins can invite members but cannot grant admin access")
+    token = secrets.token_urlsafe(32)
+    async with request.app.state.sessions() as db:
+        db.add(InvitationRow(id=uuid.uuid4().hex, workspace_id=workspace_id, email=invited_email,
+            role=invited_role, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            expires_at=datetime.now(UTC) + timedelta(days=7)))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_invited", details={"email": invited_email, "role": invited_role}))
+        await db.commit()
+    return {"email": invited_email, "role": invited_role, "invite_token": token,
+            "expires_in_days": 7, "note": "Share this one-time token with the invitee; email delivery is not configured."}
+
+
+@router.post("/invitations/accept")
+async def accept_invitation(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    body = await request.json()
+    token = str(body.get("token", ""))
+    if not token:
+        raise HTTPException(422, "Invitation token is required")
+    async with request.app.state.sessions() as db:
+        invite = (await db.execute(select(InvitationRow).where(
+            InvitationRow.token_hash == hashlib.sha256(token.encode()).hexdigest()
+        ))).scalar_one_or_none()
+        if not invite or invite.accepted_at or invite.expires_at <= datetime.now(UTC):
+            raise HTTPException(404, "Invitation is invalid, expired, or already used")
+        if invite.email != email:
+            raise HTTPException(403, "This invitation belongs to a different email address")
+        exists = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == user_id, MembershipRow.workspace_id == invite.workspace_id
+        ))).scalar_one_or_none()
+        if exists:
+            raise HTTPException(409, "You are already a member of this workspace")
+        invite.accepted_at = datetime.now(UTC)
+        db.add(MembershipRow(id=uuid.uuid4().hex, user_id=user_id, workspace_id=invite.workspace_id, role=invite.role))
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=invite.workspace_id, user_id=user_id,
+            action="member_joined", details={"email": email, "role": invite.role}))
+        await db.commit()
+        return {"accepted": True, "workspace_id": invite.workspace_id, "role": invite.role}
+
+
+@router.patch("/members/{member_id}")
+async def update_member_role(member_id: str, request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role != "owner":
+        raise HTTPException(403, "Only the workspace owner can change roles")
+    body = await request.json()
+    new_role = str(body.get("role", ""))
+    if new_role not in {"admin", "member"}:
+        raise HTTPException(422, "Role must be admin or member")
+    async with request.app.state.sessions() as db:
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if not member or member.role == "owner":
+            raise HTTPException(404, "Workspace member not found")
+        member.role = new_role
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_role_changed", details={"member_id": member_id, "role": new_role}))
+        await db.commit()
+    return {"updated": True, "role": new_role}
+
+
+@router.delete("/members/{member_id}")
+async def remove_member(member_id: str, request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(403, "Only owners and admins can remove members")
+    if member_id == user_id:
+        raise HTTPException(409, "You cannot remove your own active membership")
+    async with request.app.state.sessions() as db:
+        member = (await db.execute(select(MembershipRow).where(
+            MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if not member or member.role == "owner" or (role == "admin" and member.role == "admin"):
+            raise HTTPException(404, "Workspace member not found")
+        await db.delete(member)
+        db.add(ActivityRow(id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=user_id,
+            action="member_removed", details={"member_id": member_id}))
+        await db.commit()
+    return {"removed": True}
+
+
+@router.get("/activity")
+async def workspace_activity(request: Request):
+    user_id, email, workspace_id, role = await _identity(request)
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(ActivityRow).where(
+            ActivityRow.workspace_id == workspace_id
+        ).order_by(ActivityRow.created_at.desc()).limit(100))).scalars().all()
+        return {"events": [{"id": row.id, "action": row.action, "details": row.details,
+            "created_at": row.created_at.isoformat()} for row in rows]}
 
 async def require_api_key(request: Request):
     settings=request.app.state.settings
