@@ -1,5 +1,6 @@
 """Playwright implementation of the browser interface."""
 
+import asyncio
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -55,8 +56,30 @@ class PlaywrightSession:
             raise ActionError(f"Could not open {url}: {_first_line(exc)}") from exc
         await self._settle()
 
+    async def _evaluate_after_navigation(self, script: str, *args):
+        """Retry DOM inspection when a navigation replaces the document mid-evaluation.
+
+        This is a normal browser race (for example, pressing Enter submits a search).
+        Wait for the new document to become available instead of turning it into a run error.
+        """
+        for attempt in range(3):
+            try:
+                return await self._page.evaluate(script, *args)
+            except PlaywrightError as exc:
+                message = str(exc).lower()
+                if "execution context was destroyed" not in message and "most likely because of a navigation" not in message:
+                    raise
+                if attempt == 2:
+                    raise ActionError("The page kept navigating while TestFlow was inspecting it. Retry the test.") from exc
+                try:
+                    await self._page.wait_for_load_state("domcontentloaded", timeout=self._settings.page_timeout_ms)
+                except PlaywrightError:
+                    # A second navigation may have started; pause briefly and inspect the newest document.
+                    await asyncio.sleep(0.2)
+        raise ActionError("The page kept navigating while TestFlow was inspecting it. Retry the test.")
+
     async def observe(self, max_elements: int) -> Observation:
-        raw = await self._page.evaluate(EXTRACT_JS, max_elements)
+        raw = await self._evaluate_after_navigation(EXTRACT_JS, max_elements)
         issues = list(self._issues)
         self._issues.clear()  # each issue is reported once
         return Observation(
