@@ -110,8 +110,8 @@ class RunManager:
             await self._repo.set_status(run_id, status)
 
         timeout = settings.run_timeout_seconds
-        if settings.agent_engine == "graph" and settings.require_approval:
-            timeout += settings.approval_timeout_seconds  # waiting for a human is not "slow"
+        if settings.require_approval:
+            timeout += settings.approval_timeout_seconds  # human review is outside the execution budget
         try:
             agent = build_agent(
                 engine=settings.agent_engine,

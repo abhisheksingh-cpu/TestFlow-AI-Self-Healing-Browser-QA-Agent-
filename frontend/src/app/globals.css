@@ -547,3 +547,30 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
   max-height:none;
   object-fit:fill;
 }
+
+
+/* Command palette: center the dialog and scroll its results, not the page. */
+.command-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+.command-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: min(780px, calc(100dvh - 32px));
+  min-height: 0;
+}
+.command-search, .command-label, .command-footer { flex: 0 0 auto; }
+.command-results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+@media (max-height: 620px) {
+  .command-overlay { align-items: flex-start; }
+  .command-dialog { max-height: calc(100dvh - 32px); }
+}
