@@ -16,9 +16,9 @@ _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 class CreateRunRequest(BaseModel):
     url: HttpUrl | None = None
     goal: str | None = Field(default=None, min_length=10, max_length=500)
-    credentials: dict[str, str] | None = None  # used in memory only, never stored
+    credentials: dict[str, str] | None = None
     max_steps: int | None = Field(default=None, ge=1, le=30)
-    scenario: str | None = Field(default=None, max_length=40)  # demo mode: a built-in scenario id
+    scenario: str | None = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
     def need_a_target(self) -> "CreateRunRequest":
@@ -59,8 +59,6 @@ class RunDetail(RunSummary):
 
 
 class PendingApproval(BaseModel):
-    """A risky action the agent wants to perform and a human must allow."""
-
     index: int
     action: str
     element_label: str
@@ -80,7 +78,7 @@ class ScenarioInfo(BaseModel):
 
 class AppConfig(BaseModel):
     demo_mode: bool
-    replay: bool  # True when the AI's answers are recordings, not live calls
+    replay: bool
     scenarios: list[ScenarioInfo] = Field(default_factory=list)
 
 
@@ -136,3 +134,34 @@ class SuiteExecution(BaseModel):
     summary: str | None = None
     created_at: datetime
     finished_at: datetime | None = None
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1200)
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+    url: str | None = Field(default=None, max_length=2048)
+    goal: str | None = Field(default=None, max_length=500)
+    run_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    history: list[AssistantMessage] = Field(default_factory=list, max_length=8)
+
+
+class AssistantChatResponse(BaseModel):
+    reply: str
+    context: str
+
+
+class AssistantPlanRequest(BaseModel):
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=500)
+
+
+class AssistantTestPlan(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    objective: str = Field(min_length=10, max_length=400)
+    steps: list[str] = Field(min_length=2, max_length=10)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=8)
+    risks: list[str] = Field(default_factory=list, max_length=6)

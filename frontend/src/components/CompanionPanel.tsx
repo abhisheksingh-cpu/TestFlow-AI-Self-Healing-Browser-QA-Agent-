@@ -1,46 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { SavedTest } from "@/lib/types";
+import type { AssistantTestPlan, SavedTest } from "@/lib/types";
 import type { RunState } from "@/lib/runState";
-import { createRun } from "@/lib/api";
+import { chatWithAssistant, createAssistantPlan, createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
 interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
+  lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
+  onend: (() => void) | null; start(): void; stop(): void;
 }
-type SpeechWindow = Window & {
-  SpeechRecognition?: new () => SpeechRecognitionLike;
-  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-};
+type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+type Message = { role: "assistant" | "user"; text: string };
 
-export default function CompanionPanel({
-  onCreated,
-  selectedTest,
-  runState,
-}: {
-  onCreated: (runId: string) => void;
-  selectedTest?: SavedTest | null;
-  runState: RunState;
+export default function CompanionPanel({ onCreated, selectedTest, runState }: {
+  onCreated: (runId: string) => void; selectedTest?: SavedTest | null; runState: RunState;
 }) {
   const [url, setUrl] = useState("https://example.com");
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [plan, setPlan] = useState<AssistantTestPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [listening, setListening] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
-  const [messages, setMessages] = useState<Array<{ role: "assistant" | "user"; text: string }>>([
-    { role: "assistant", text: "Hey! I’m your QA copilot. Tell me what your website should do, and I’ll turn it into a real browser test. You can type or use the microphone." },
+  const [messages, setMessages] = useState<Message[]>([
+    { role: "assistant", text: "Hey! I’m your QA copilot. Ask me about test strategy, describe a bug, or tell me what your website should do. I can help plan a real browser test." },
   ]);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastSpokenRef = useRef("");
@@ -48,162 +40,160 @@ export default function CompanionPanel({
   useEffect(() => {
     const speechWindow = window as SpeechWindow;
     setVoiceAvailable(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition) && "speechSynthesis" in window);
-    return () => {
-      recognitionRef.current?.stop();
-      window.speechSynthesis?.cancel();
-    };
+    return () => { recognitionRef.current?.stop(); window.speechSynthesis?.cancel(); };
   }, []);
 
   useEffect(() => {
     if (!selectedTest) return;
-    setUrl(selectedTest.url);
-    setGoal(selectedTest.goal);
-    setMessages((current) => [...current, { role: "assistant", text: `Loaded “${selectedTest.name}”. You can edit the instructions or run it as-is.` }]);
+    setUrl(selectedTest.url); setGoal(selectedTest.goal);
+    setMessages((current) => [...current, { role: "assistant", text: `Loaded “${selectedTest.name}”. Edit it, ask me to improve the coverage, or generate a plan.` }]);
   }, [selectedTest]);
 
   function speak(text: string) {
     if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.02;
-    utterance.pitch = 1.08;
-    window.speechSynthesis.speak(utterance);
+    utterance.rate = 1.02; utterance.pitch = 1.08; window.speechSynthesis.speak(utterance);
   }
 
   useEffect(() => {
     if (!runState.runId || !runState.status) return;
     let message = "";
     if (runState.status === "queued") message = "I’ve queued your test. I’m getting the browser ready.";
-    else if (runState.status === "running" && runState.live?.action) {
-      message = `Step ${runState.live.index}: ${runState.live.action.reasoning || "I’m interacting with the page."}`;
-    } else if (runState.status === "needs_approval") message = "I need your approval before continuing. Please review the approval request in the run panel.";
-    else if (runState.outcome) {
-      message = runState.outcome.status === "passed"
-        ? `Test passed. ${runState.outcome.summary || "The goal was verified."}`
-        : `The test ${runState.outcome.status.replace("_", " ")}. ${runState.outcome.summary || "Open the result panel to inspect the evidence."}`;
-    }
+    else if (runState.status === "running" && runState.live?.action) message = `Step ${runState.live.index}: ${runState.live.action.reasoning || "I’m interacting with the page."}`;
+    else if (runState.status === "needs_approval") message = "I need your approval before continuing. Please review the approval request in the run panel.";
+    else if (runState.outcome) message = runState.outcome.status === "passed"
+      ? `Test passed. ${runState.outcome.summary || "The goal was verified."}`
+      : `The test ${runState.outcome.status.replace("_", " ")}. ${runState.outcome.summary || "Open the result panel to inspect the evidence."}`;
     if (message && message !== lastSpokenRef.current) {
       lastSpokenRef.current = message;
-      setMessages((current) => [...current, { role: "assistant", text: message }]);
-      speak(message);
+      setMessages((current) => [...current, { role: "assistant", text: message }]); speak(message);
     }
   }, [runState.runId, runState.status, runState.live?.index, runState.live?.action?.reasoning, runState.outcome, voiceEnabled]);
 
   function startListening() {
     const speechWindow = window as SpeechWindow;
     const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-    if (!Recognition) {
-      setError("Voice input is not supported in this browser. You can still type your instructions.");
-      return;
-    }
+    if (!Recognition) { setError("Voice input is not supported in this browser. You can still type."); return; }
     recognitionRef.current?.stop();
     const recognition = new Recognition();
-    recognition.lang = "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.lang = "en-IN"; recognition.interimResults = true; recognition.continuous = false;
     recognition.onresult = (event) => {
       let transcript = "";
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        transcript += event.results[index][0].transcript;
-      }
+      for (let index = event.resultIndex; index < event.results.length; index += 1) transcript += event.results[index][0].transcript;
       if (transcript.trim()) setGoal((current) => current ? `${current.trim()} ${transcript.trim()}` : transcript.trim());
     };
     recognition.onerror = (event) => {
       setListening(false);
-      setError(event.error === "not-allowed" ? "Microphone permission was blocked. Allow microphone access in your browser settings." : `Voice input stopped: ${event.error}`);
+      setError(event.error === "not-allowed" ? "Microphone permission was blocked. Allow microphone access in browser settings." : `Voice input stopped: ${event.error}`);
     };
     recognition.onend = () => setListening(false);
-    recognitionRef.current = recognition;
-    setError(null);
-    setListening(true);
+    recognitionRef.current = recognition; setError(null); setListening(true);
+    try { recognition.start(); } catch { setListening(false); setError("Could not start the microphone. Please try again."); }
+  }
+
+  async function askAssistant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = chatInput.trim();
+    if (!message || chatBusy) return;
+    const prior = messages.slice(-8).map((item) => ({ role: item.role, content: item.text }));
+    setMessages((current) => [...current, { role: "user", text: message }]);
+    setChatInput(""); setChatBusy(true); setError(null);
     try {
-      recognition.start();
-    } catch {
-      setListening(false);
-      setError("Could not start the microphone. Please try again.");
-    }
+      const response = await chatWithAssistant({
+        message, url, goal, run_id: runState.runId || undefined, history: prior,
+      });
+      setMessages((current) => [...current, { role: "assistant", text: response.reply }]);
+      speak(response.reply.slice(0, 350));
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Assistant request failed.";
+      setError(detail);
+      setMessages((current) => [...current, { role: "assistant", text: `I couldn't complete that answer: ${detail}` }]);
+    } finally { setChatBusy(false); }
+  }
+
+  async function generatePlan() {
+    if (!url.trim() || goal.trim().length < 10 || planBusy) return;
+    setPlanBusy(true); setError(null);
+    try {
+      const generated = await createAssistantPlan({ url: url.trim(), goal: goal.trim() });
+      setPlan(generated);
+      setMessages((current) => [...current, { role: "assistant", text: `I drafted “${generated.title}” with ${generated.steps.length} steps and ${generated.acceptance_criteria.length} acceptance criteria. Review it below before using it.` }]);
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not create the plan."); }
+    finally { setPlanBusy(false); }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
+    event.preventDefault(); setError(null);
     try {
       const parsed = new URL(url);
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
-    } catch {
-      setError("Enter a valid website URL starting with http:// or https://.");
-      return;
-    }
-    if (goal.trim().length < 10) {
-      setError("Tell me a little more about what you want tested (at least 10 characters).");
-      return;
-    }
+    } catch { setError("Enter a valid website URL starting with http:// or https://."); return; }
+    if (goal.trim().length < 10) { setError("Tell me a little more about what you want tested (at least 10 characters)."); return; }
     setBusy(true);
     const instruction = goal.trim();
     setMessages((current) => [...current, { role: "user", text: instruction }, { role: "assistant", text: "Got it. I’m preparing the browser run now. I’ll keep you updated as I work." }]);
     speak("Got it. I’m preparing the browser run now.");
     try {
       const response = await createRun({ url: url.trim(), goal: instruction, max_steps: 15 });
-      onCreated(response.run_id);
-      setGoal("");
+      onCreated(response.run_id); setGoal("");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not start the test.";
-      setError(message);
-      setMessages((current) => [...current, { role: "assistant", text: `I couldn’t start that run: ${message}` }]);
-      speak(`I couldn’t start that run. ${message}`);
-    } finally {
-      setBusy(false);
-    }
+      setError(message); setMessages((current) => [...current, { role: "assistant", text: `I couldn’t start that run: ${message}` }]); speak(`I couldn’t start that run. ${message}`);
+    } finally { setBusy(false); }
   }
 
   return (
     <section className="companion-shell overflow-hidden rounded-[28px] border border-white/80 bg-white/90 shadow-[0_18px_55px_rgba(112,91,180,0.12)]">
       <div className="companion-hero relative overflow-hidden px-5 pb-5 pt-5 text-white">
-        <div className="companion-orb companion-orb-one" />
-        <div className="companion-orb companion-orb-two" />
+        <div className="companion-orb companion-orb-one" /><div className="companion-orb companion-orb-two" />
         <div className="relative z-10 flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/75">Your AI QA teammate</p>
-            <h2 className="mt-1 text-xl font-extrabold tracking-tight">Hey, let’s test it.</h2>
-          </div>
+          <div><p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/75">Your AI QA teammate</p><h2 className="mt-1 text-xl font-extrabold tracking-tight">Hey, let’s test it.</h2></div>
           <div className="companion-avatar flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl shadow-inner" aria-hidden="true">✳</div>
         </div>
-        <p className="relative z-10 mt-2 max-w-xs text-sm leading-relaxed text-white/85">Describe the experience you expect. I’ll explore it, verify the result, and explain what I find.</p>
+        <p className="relative z-10 mt-2 max-w-xs text-sm leading-relaxed text-white/85">Ask QA questions, refine a test plan, or run a real browser test.</p>
       </div>
 
       <div className="space-y-3 px-4 py-4">
-        <div className="companion-chat max-h-56 space-y-3 overflow-y-auto pr-1" aria-live="polite" aria-label="Conversation with TestFlow">
-          {messages.slice(-7).map((message, index) => (
+        <div className="companion-chat max-h-64 space-y-3 overflow-y-auto pr-1" aria-live="polite" aria-label="Conversation with TestFlow">
+          {messages.slice(-10).map((message, index) => (
             <div key={`${index}-${message.text.slice(0, 18)}`} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className={message.role === "user" ? "chat-bubble chat-user max-w-[88%]" : "chat-bubble chat-assistant max-w-[92%]"}>
-                {message.text}
-              </div>
+              <div className={message.role === "user" ? "chat-bubble chat-user max-w-[88%]" : "chat-bubble chat-assistant max-w-[92%]"}>{message.text}</div>
             </div>
           ))}
+          {chatBusy && <div className="chat-bubble chat-assistant max-w-[92%]" role="status">Thinking through your QA question…</div>}
         </div>
+        <form onSubmit={askAssistant} className="flex gap-2">
+          <input aria-label="Ask TestFlow a QA question" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about testing, bugs, or this run…" className="companion-input min-w-0 flex-1 rounded-full border border-violet-100 bg-white px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+          <button type="submit" disabled={chatBusy || !chatInput.trim()} className="companion-send rounded-full px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50">{chatBusy ? "…" : "Ask"}</button>
+        </form>
 
         <form onSubmit={submit} className="companion-compose rounded-[22px] border border-violet-100 bg-[#fbfaff] p-3">
           <label htmlFor="companion-url" className="mb-1 block text-xs font-bold text-slate-600">Website to test</label>
           <input id="companion-url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://your-app.com" required className="companion-input w-full rounded-xl border border-violet-100 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
           <label htmlFor="companion-goal" className="mb-1 mt-3 block text-xs font-bold text-slate-600">What should I test?</label>
-          <textarea id="companion-goal" rows={4} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Try signing in, search for a product, add it to the cart, and verify the cart total..." className="companion-input w-full resize-none rounded-xl border border-violet-100 bg-white px-3 py-3 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+          <textarea id="companion-goal" rows={4} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Try signing in, search for a product, add it to the cart, and verify the cart total…" className="companion-input w-full resize-none rounded-xl border border-violet-100 bg-white px-3 py-3 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startListening} disabled={!voiceAvailable} className={`voice-button inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition ${listening ? "bg-rose-100 text-rose-700" : "bg-violet-100 text-violet-800"} disabled:cursor-not-allowed disabled:opacity-40`} title={voiceAvailable ? "Speak your test instructions" : "Voice input is not available in this browser"}>
-                <span aria-hidden="true">{listening ? "■" : "●"}</span>{listening ? "Listening…" : "Speak"}
-              </button>
-              <button type="button" onClick={() => { setVoiceEnabled((enabled) => !enabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }} className={`rounded-full px-3 py-2 text-xs font-bold transition ${voiceEnabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`} aria-pressed={voiceEnabled}>
-                {voiceEnabled ? "Voice on" : "Voice off"}
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startListening} disabled={!voiceAvailable} className={`voice-button inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition ${listening ? "bg-rose-100 text-rose-700" : "bg-violet-100 text-violet-800"} disabled:cursor-not-allowed disabled:opacity-40`} title={voiceAvailable ? "Speak your test instructions" : "Voice input is not available in this browser"}>{listening ? "Listening…" : "Speak"}</button>
+              <button type="button" onClick={() => { setVoiceEnabled((enabled) => !enabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }} className={`rounded-full px-3 py-2 text-xs font-bold transition ${voiceEnabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`} aria-pressed={voiceEnabled}>{voiceEnabled ? "Voice on" : "Voice off"}</button>
+              <button type="button" onClick={generatePlan} disabled={planBusy || goal.trim().length < 10} className="rounded-full bg-indigo-100 px-3 py-2 text-xs font-bold text-indigo-800 disabled:opacity-50">{planBusy ? "Planning…" : "Create plan"}</button>
             </div>
-            <button type="submit" disabled={busy} className="companion-send rounded-full px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60">
-              {busy ? "Starting…" : "Let’s go ↗"}
-            </button>
+            <button type="submit" disabled={busy} className="companion-send rounded-full px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60">{busy ? "Starting…" : "Let’s go ↗"}</button>
           </div>
-          {!voiceAvailable && <p className="mt-2 text-[11px] text-slate-500">Voice input needs a browser with speech recognition support. Spoken replies work in supported browsers.</p>}
+          {!voiceAvailable && <p className="mt-2 text-[11px] text-slate-500">Voice input needs browser speech recognition support. Text chat is always available.</p>}
         </form>
+
+        {plan && <section className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3" aria-label="Generated test plan">
+          <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">{plan.title}</h3><button type="button" onClick={() => { setGoal(`${goal.trim()}\n\nTest plan:\n${plan.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n\nAcceptance criteria:\n- ${plan.acceptance_criteria.join("\n- ")}`); }} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-800">Use in test goal</button></div>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">{plan.objective}</p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-slate-700">{plan.steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
+          <p className="mt-3 text-xs font-bold text-slate-800">Acceptance criteria</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-slate-700">{plan.acceptance_criteria.map((item, i) => <li key={i}>{item}</li>)}</ul>
+          {plan.risks.length > 0 && <p className="mt-2 text-[11px] text-slate-500">Consider: {plan.risks.join(" · ")}</p>}
+        </section>}
         {error && <ErrorBanner message={error} />}
-        <p className="px-1 text-[11px] leading-relaxed text-slate-500">Your browser may ask for microphone permission. Voice is optional; your instructions are still sent as text.</p>
+        <p className="px-1 text-[11px] leading-relaxed text-slate-500">Chat is read-only; browser actions only happen when you start a test. Your microphone is requested only when you press Speak.</p>
       </div>
     </section>
   );

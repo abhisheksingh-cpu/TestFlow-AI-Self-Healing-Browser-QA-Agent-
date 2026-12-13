@@ -1,133 +1,49 @@
 /** Shapes of the data the TestFlow API sends. They mirror the backend's Pydantic models. */
 
-export type RunStatus =
-  | "queued"
-  | "running"
-  | "needs_approval"
-  | "passed"
-  | "failed"
-  | "error"
-  | "cancelled";
-
+export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "failed" | "error" | "cancelled";
 export interface StepRecord {
-  index: number;
-  action: string;
-  element_ref: number | null;
-  element_label: string;
-  locator_used: string | null;
-  value_display: string | null;
-  reasoning: string;
-  healed: boolean;
-  status: "ok" | "failed";
-  error: string | null;
-  url: string;
-  screenshot_url: string;
-  element_role?: string;
-  issues?: string[];
-  llm_ms?: number;
+  index: number; action: string; element_ref: number | null; element_label: string;
+  locator_used: string | null; value_display: string | null; reasoning: string;
+  healed: boolean; status: "ok" | "failed"; error: string | null; url: string;
+  screenshot_url: string; element_role?: string; issues?: string[]; llm_ms?: number;
   evidence?: string | null;
 }
-
-export interface BugInfo {
-  title: string;
-  expected: string;
-  actual: string;
-}
-
+export interface BugInfo { title: string; expected: string; actual: string; }
 export interface Outcome {
-  status: RunStatus;
-  summary: string;
-  bug: BugInfo | null;
-  steps: number;
-  heals: number;
-  duration_seconds: number;
-  llm_calls?: number;
-  input_tokens?: number;
-  output_tokens?: number;
-  llm_seconds?: number;
-  est_cost_usd?: number | null;
+  status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
+  duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
+  llm_seconds?: number; est_cost_usd?: number | null;
 }
-
 export interface RunSummary {
-  id: string;
-  url: string;
-  goal: string;
-  status: RunStatus;
-  created_at: string;
-  finished_at: string | null;
-  summary?: string | null;
-  duration_seconds?: number | null;
+  id: string; url: string; goal: string; status: RunStatus; created_at: string;
+  finished_at: string | null; summary?: string | null; duration_seconds?: number | null;
 }
-
-export interface PendingApproval {
-  index: number;
-  action: string;
-  element_label: string;
-  reasoning: string;
-}
-
-export interface CreateRunBody {
-  url: string;
-  goal: string;
-  credentials?: Record<string, string>;
-  max_steps?: number;
-}
-
-export interface ScenarioInfo {
-  id: string;
-  title: string;
-  description: string;
-  goal: string;
-}
-
-export interface AppConfig {
-  demo_mode: boolean;
-  replay: boolean;
-  scenarios: ScenarioInfo[];
-}
-
-export const EVENT_NAMES = [
-  "run_started",
-  "observation",
-  "action",
-  "step_result",
-  "approval_required",
-  "approval_result",
-  "run_finished",
-] as const;
-
-export interface SavedTest {
-  id: string;
-  name: string;
-  url: string;
-  goal: string;
-  created_at: string;
-}
-
-export interface TestSuite {
-  id: string;
-  name: string;
-  test_ids: string[];
-  created_at: string;
-}
-
+export interface PendingApproval { index: number; action: string; element_label: string; reasoning: string; }
+export interface CreateRunBody { url: string; goal: string; credentials?: Record<string, string>; max_steps?: number; }
+export interface ScenarioInfo { id: string; title: string; description: string; goal: string; }
+export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: ScenarioInfo[]; }
+export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "run_finished"] as const;
+export interface SavedTest { id: string; name: string; url: string; goal: string; created_at: string; }
+export interface TestSuite { id: string; name: string; test_ids: string[]; created_at: string; }
 export type SuiteExecutionStatus = "queued" | "running" | "passed" | "failed" | "error" | "cancelled";
-
-export interface SuiteExecutionResult {
-  test_id: string;
-  test_name: string;
-  run_id: string | null;
-  status: RunStatus;
-  summary: string | null;
+export interface SuiteExecutionResult { test_id: string; test_name: string; run_id: string | null; status: RunStatus; summary: string | null; }
+export interface SuiteExecution {
+  id: string; suite_id: string; suite_name: string; status: SuiteExecutionStatus;
+  results: SuiteExecutionResult[]; summary: string | null; created_at: string; finished_at: string | null;
 }
 
-export interface SuiteExecution {
-  id: string;
-  suite_id: string;
-  suite_name: string;
-  status: SuiteExecutionStatus;
-  results: SuiteExecutionResult[];
-  summary: string | null;
-  created_at: string;
-  finished_at: string | null;
+export interface AssistantChatRequest {
+  message: string;
+  url?: string;
+  goal?: string;
+  run_id?: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+}
+export interface AssistantChatResponse { reply: string; context: string; }
+export interface AssistantTestPlan {
+  title: string;
+  objective: string;
+  steps: string[];
+  acceptance_criteria: string[];
+  risks: string[];
 }
