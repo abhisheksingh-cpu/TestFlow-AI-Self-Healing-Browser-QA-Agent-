@@ -1,5 +1,7 @@
 "use client";
 
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AssistantTestPlan, SavedTest } from "@/lib/types";
 import type { RunState } from "@/lib/runState";
@@ -64,8 +66,8 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
     else if (runState.status === "running" && runState.live?.action) message = `Step ${runState.live.index}: ${runState.live.action.reasoning || "I’m interacting with the page."}`;
     else if (runState.status === "needs_approval") message = "I need your approval before continuing. Please review the approval request in the run panel.";
     else if (runState.outcome) message = runState.outcome.status === "passed"
-      ? `Test passed. ${runState.outcome.summary || "The goal was verified."}`
-      : `The test ${runState.outcome.status.replace("_", " ")}. ${runState.outcome.summary || "Open the result panel to inspect the evidence."}`;
+      ? `I’ve finished. Here’s what I found:\n\n${runState.outcome.summary || "The goal was verified."}`
+      : `The run ${runState.outcome.status.replace("_", " ")}.\n\n${runState.outcome.summary || "I couldn’t verify the requested result. You can inspect the run details for more context."}`;
     if (message && message !== lastSpokenRef.current) {
       lastSpokenRef.current = message;
       setMessages((current) => [...current, { role: "assistant", text: message }]); speak(message);
@@ -159,7 +161,9 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
           {messages.slice(-10).map((message, index) => (
             <div key={`${index}-${message.text.slice(0, 18)}`} className={`flex items-end gap-2 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
               {message.role === "assistant" && <CompanionMascot size="sm" mood={chatBusy ? "thinking" : "idle"} />}
-              <div className={message.role === "user" ? "chat-bubble chat-user max-w-[88%]" : "chat-bubble chat-assistant max-w-[92%]"}>{message.text}</div>
+              <div className={message.role === "user" ? "chat-bubble chat-user max-w-[88%]" : "chat-bubble chat-assistant chat-markdown max-w-[92%]"}>
+                {message.role === "assistant" ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{message.text}</ReactMarkdown> : message.text}
+              </div>
             </div>
           ))}
           {chatBusy && <div className="chat-bubble chat-assistant max-w-[92%]" role="status">Thinking through your QA question…</div>}
