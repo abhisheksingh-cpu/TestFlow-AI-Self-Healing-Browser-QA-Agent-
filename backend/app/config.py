@@ -73,6 +73,11 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 10
     api_key: str = ""
 
+    # Transactional email (Resend). Empty values preserve manual-token invitations.
+    resend_api_key: str = ""
+    email_from: str = ""
+    app_base_url: str = ""
+
     @property
     def allowed_domain_set(self) -> set[str]:
         return {d.strip().lower() for d in self.allowed_domains.split(",") if d.strip()}

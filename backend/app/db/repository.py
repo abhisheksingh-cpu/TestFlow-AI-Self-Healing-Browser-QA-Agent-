@@ -7,7 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
+    ActivityRow,
     EventRow,
+    current_workspace_id,
+    current_actor_id,
     RunRow,
     SavedTestRow,
     StepRow,
@@ -167,6 +170,13 @@ class RunRepository:
             row.summary = summary
             if finished:
                 row.finished_at = utcnow()
+                workspace_id = current_workspace_id.get()
+                if workspace_id and workspace_id != "legacy":
+                    session.add(ActivityRow(
+                        id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=current_actor_id.get(),
+                        action="suite_execution_finished",
+                        details={"suite_id": row.suite_id, "execution_id": execution_id, "status": status},
+                    ))
             await session.commit()
 
     async def fail_orphaned_suite_executions(self) -> int:
@@ -239,6 +249,13 @@ class RunRepository:
             row.metrics = outcome.model_dump(exclude={"status", "summary", "bug"})
             row.finished_at = utcnow()
             session.add(EventRow(run_id=run_id, type="run_finished", data=outcome.model_dump()))
+            workspace_id = current_workspace_id.get()
+            if workspace_id and workspace_id != "legacy":
+                session.add(ActivityRow(
+                    id=uuid.uuid4().hex, workspace_id=workspace_id, user_id=current_actor_id.get(),
+                    action="run_finished", details={"run_id": run_id, "status": outcome.status,
+                    "summary_available": bool(outcome.summary)},
+                ))
             await session.commit()
 
     async def get_run(self, run_id: str) -> RunDetail | None:

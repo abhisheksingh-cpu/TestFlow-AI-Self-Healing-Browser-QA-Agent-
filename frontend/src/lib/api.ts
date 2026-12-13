@@ -105,13 +105,13 @@ export const logoutAccount = () => requestJson<{ logged_out: boolean }>("/api/au
 
 
 export interface WorkspaceMember { user_id: string; email: string; role: string; joined_at: string; }
-export interface WorkspaceActivity { id: string; action: string; details: Record<string, unknown>; created_at: string; }
+export interface WorkspaceActivity { id: string; action: string; details: Record<string, unknown>; user_id?: string | null; actor_email?: string | null; created_at: string; }
 export interface RunComment { id: string; author: string; body: string; created_at: string; }
 export const listWorkspaceMembers = () => requestJson<{ members: WorkspaceMember[]; current_user_id: string }>("/api/auth/members");
-export const inviteWorkspaceMember = (email: string, role: "admin" | "member") => requestJson<{ email: string; role: string; invite_token: string; expires_in_days: number }>("/api/auth/invitations", jsonPost({ email, role }));
+export const inviteWorkspaceMember = (email: string, role: "admin" | "member") => requestJson<{ email: string; role: string; delivery: "sent" | "failed" | "not_configured"; invite_url?: string; invite_token?: string; expires_in_days: number; note?: string }>("/api/auth/invitations", jsonPost({ email, role }));
 export const acceptWorkspaceInvitation = (token: string) => requestJson<{ accepted: boolean; workspace_id: string; role: string }>("/api/auth/invitations/accept", jsonPost({ token }));
 export const changeWorkspaceMemberRole = (id: string, role: "admin" | "member") => requestJson<{ updated: boolean; role: string }>(`/api/auth/members/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
 export const removeWorkspaceMember = (id: string) => send(`/api/auth/members/${id}`, { method: "DELETE" });
-export const listWorkspaceActivity = () => requestJson<{ events: WorkspaceActivity[] }>("/api/auth/activity");
+export const listWorkspaceActivity = (cursor?: string) => requestJson<{ events: WorkspaceActivity[]; next_cursor: string | null }>(`/api/auth/activity${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const listRunComments = (id: string) => requestJson<{ comments: RunComment[] }>(`/api/runs/${id}/comments`);
 export const createRunComment = (id: string, body: string) => requestJson<RunComment>(`/api/runs/${id}/comments`, jsonPost({ body }));
