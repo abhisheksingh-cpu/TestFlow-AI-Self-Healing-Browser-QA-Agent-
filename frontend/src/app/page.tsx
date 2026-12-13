@@ -83,7 +83,7 @@ export default function Home() {
     <div className="coworker-app min-h-screen">
       <header className="coworker-topbar">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="brand-mark" aria-hidden="true">T</div>
+          <div className="brand-mark" aria-hidden="true"><img src="/flow-mark.svg" alt="" /></div>
           <div className="min-w-0">
             <h1 className="text-[15px] font-semibold tracking-tight text-[#17231b]">TestFlow</h1>
             <p className="text-[11px] text-[#7a887e]">AI QA coworker</p>
