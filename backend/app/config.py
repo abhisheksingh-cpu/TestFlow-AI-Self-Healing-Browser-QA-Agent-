@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 120  # total budget for primary retries plus fallback
     llm_call_timeout_seconds: int = 25  # maximum time for one provider attempt
     llm_cache_ttl_seconds: int = 3600
+    llm_quota_cooldown_seconds: int = 86400  # bypass a provider after a hard daily quota response
 
     # Browser
     headless: bool = True
@@ -68,7 +69,7 @@ class Settings(BaseSettings):
 
     # Security and API
     allow_private_urls: bool = False
-    allowed_domains: str = ""  # comma separated, extra domains the agent may visit
+    allowed_domains: str = ""  # comma separated, extra domains on top of the start domain
     cors_origins: str = "http://localhost:3000"
     rate_limit_per_minute: int = 10
     api_key: str = ""
