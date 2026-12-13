@@ -1,5 +1,6 @@
 import { describeStep } from "@/lib/format";
-import type { StepRecord } from "@/lib/types";\nimport Screenshot from "./Screenshot";
+import type { StepRecord } from "@/lib/types";
+import Screenshot from "./Screenshot";
 
 function Pill({ text, style }: { text: string; style: string }) {
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${style}`}>{text}</span>;
