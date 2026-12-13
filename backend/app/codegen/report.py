@@ -60,7 +60,7 @@ def markdown_report(run: RunDetail) -> str:
         f"**Duration**  {duration} seconds",
     ]
     if run.summary:
-        lines += ["", "## What Flow found", "", _cell(run.summary)]
+        lines += ["", "## What Flow found", "", run.summary.strip()]
     if run.bug:
         lines += ["", "## Issue identified", "", f"- **{_cell(run.bug.title)}**", f"- **Expected:** {_cell(run.bug.expected)}", f"- **Observed:** {_cell(run.bug.actual)}"]
     if run.steps:
@@ -78,5 +78,5 @@ def markdown_report(run: RunDetail) -> str:
         lines += ["", "## Run metrics", "", f"- **Steps:** {metrics.get('steps', len(run.steps))}", f"- **Self-healed:** {metrics.get('heals', 0)}", f"- **AI calls:** {metrics.get('llm_calls', 0)}", f"- **AI wait:** {metrics.get('llm_seconds', 0)} seconds"]
         if metrics.get("est_cost_usd") is not None:
             lines.append(f"- **Estimated AI cost:** ${metrics['est_cost_usd']}")
-    lines += ["", f"<sub>Run reference: {run.id[:8]}</sub>"]
+    lines += ["", f"Run reference: `{run.id[:8]}`"]
     return "\n".join(lines) + "\n"
