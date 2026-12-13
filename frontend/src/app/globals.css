@@ -510,3 +510,63 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
   .flow-cursor { display:none; }
 }
 @media (max-width:640px) { .flow-cursor { width:34px; height:34px; opacity:.82; } }
+
+
+/* Restore the original simple pearl-face Flow from the user's reference. */
+.flow-mascot-body {
+  width: 88% !important;
+  height: 88% !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 34% 25%, #fff 0%, #f7f8fa 48%, #e1e3e8 78%, #c8cbd2 100%) !important;
+  border: 1px solid #d8dbe1 !important;
+  box-shadow: inset -3px -4px 7px rgba(70,78,91,.12), inset 2px 3px 5px rgba(255,255,255,.95), 0 4px 9px rgba(0,0,0,.18) !important;
+  transform: none !important;
+  animation: none !important;
+}
+.flow-mascot-gloss,.flow-mascot-spark { display:none !important; }
+.flow-mascot-eye { top:38% !important; width:11% !important; height:22% !important; }
+.flow-mascot-eye--left { left:29% !important; }
+.flow-mascot-eye--right { right:27% !important; }
+.flow-mascot-mouth { left:46% !important; top:63% !important; width:9% !important; height:5% !important; }
+.flow-mascot-shadow { opacity:.55; }
+
+/* The autonomous pointer lives only inside the browser preview, never over the user's desktop. */
+.browser-viewport { position:relative !important; }
+.flow-browser-cursor {
+  position:absolute;
+  z-index:5;
+  top:22%;
+  left:20%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:1px;
+  pointer-events:none;
+  filter:drop-shadow(0 3px 4px rgba(0,0,0,.38));
+  animation:flow-browser-cursor-path 6.4s ease-in-out infinite;
+  will-change:transform;
+}
+.flow-browser-cursor-shape { width:39px; height:43px; overflow:visible; }
+.flow-browser-cursor-label {
+  margin-left:20px;
+  border:1px solid rgba(158,175,255,.35);
+  border-radius:999px;
+  padding:2px 5px;
+  background:rgba(13,17,26,.88);
+  color:#cbd5ff;
+  font:700 7px/1 ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:.12em;
+}
+@keyframes flow-browser-cursor-path {
+  0%,100% { transform:translate3d(0,0,0) rotate(-8deg); }
+  18% { transform:translate3d(54px,18px,0) rotate(4deg); }
+  38% { transform:translate3d(118px,4px,0) rotate(13deg); }
+  57% { transform:translate3d(154px,62px,0) rotate(-2deg); }
+  76% { transform:translate3d(78px,86px,0) rotate(-12deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .flow-browser-cursor { animation:none !important; }
+}
+@media (max-width:640px) {
+  .flow-browser-cursor-shape { width:31px; height:35px; }
+}
