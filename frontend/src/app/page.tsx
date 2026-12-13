@@ -12,6 +12,7 @@ import LearnedWorkflows from "@/components/LearnedWorkflows";
 import LiveBrowserStage from "@/components/LiveBrowserStage";
 import ReleaseReadiness from "@/components/ReleaseReadiness";
 import CommandPalette from "@/components/CommandPalette";
+import FlowCursor from "@/components/FlowCursor";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -158,6 +159,7 @@ export default function Home() {
           </div>
         </aside>
       </main>
+      <FlowCursor />
     </div>
   );
 }
