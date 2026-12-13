@@ -84,7 +84,7 @@ export default function Home() {
 
   return (
     <div className="coworker-app min-h-screen">
-      <header className="coworker-topbar">
+      <header id="workspace-top" className="coworker-topbar">
         <div className="flex min-w-0 items-center gap-3">
           <div className="brand-mark" aria-hidden="true"><img src="/flow-mark.svg" alt="" /></div>
           <div className="min-w-0">
