@@ -86,6 +86,7 @@ class PlaywrightSession:
             url=self._page.url,
             title=await self._page.title(),
             elements=parse_elements(raw),
+            visible_text=(await self.page_text(limit=6500)),
             recent_issues=issues,
         )
 

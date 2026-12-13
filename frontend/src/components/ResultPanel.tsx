@@ -123,7 +123,7 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
   return (
     <section aria-labelledby="result-title" className="result-panel rounded-xl border p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="result-title" className="text-base font-semibold">Result</h2>
+        <h2 id="result-title" className="text-base font-semibold">Run report</h2>
         <StatusBadge status={outcome.status} hasBug={outcome.bug !== null} />
       </div>
       <p className="mt-1 text-sm text-gray-800">{VERDICT[outcome.status] ?? ""}</p>
@@ -170,7 +170,7 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
           Download test script
         </button>
         <button type="button" disabled={busy} onClick={toggleReport} className={`${button} border border-gray-500 bg-white hover:bg-gray-100`}>
-          {report !== null ? "Hide report" : "Show report"}
+          {report !== null ? "Close report" : "View full report"}
         </button>
       </div>
       {exportMessage && <div className="mt-3"><ErrorBanner message={exportMessage} /></div>}
