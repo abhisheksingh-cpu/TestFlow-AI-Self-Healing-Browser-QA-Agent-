@@ -78,16 +78,16 @@ export default function Home() {
       {config?.demo_mode && <p className="bg-violet-950 px-6 py-2 text-center text-xs text-violet-50">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
 
       {config === null ? (
-        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-violet-100" /></main>
+        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-blue-100" /></main>
       ) : needsKey ? (
         <main className="mx-auto max-w-md px-6 py-16">
-          <section className="rounded-[28px] border border-white bg-white p-7 shadow-xl shadow-violet-200/50">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-2xl text-violet-700">✳</div>
+          <section className="rounded-[28px] border border-white bg-white p-7 shadow-xl shadow-slate-200/70">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-2xl text-blue-700">✳</div>
             <h2 className="text-xl font-extrabold text-slate-900">Welcome to TestFlow</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
             <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
               <label htmlFor="api-key" className="block text-sm font-bold text-slate-700">API key</label>
-              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-violet-200 bg-violet-50/50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+              <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
               <button type="submit" className="companion-send w-full rounded-full px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
             </form>
           </section>
@@ -102,13 +102,13 @@ export default function Home() {
           </div>
           <div className="min-w-0 flex-1 basis-[420px] space-y-5">
             <div className="workspace-label flex items-center justify-between px-1">
-              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-500">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
+              <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Live workspace</p><p className="text-sm font-semibold text-slate-700">Watch your agent think and act</p></div>
               <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-sm">REAL BROWSER</span>
             </div>
             <RunView state={state} />
           </div>
           <div className="w-full lg:w-[340px] lg:shrink-0">
-            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-500">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
+            <div className="mb-3 px-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Proof, not promises</p><p className="text-sm font-semibold text-slate-700">Results and evidence</p></div>
             <ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} />
           </div>
         </main>
