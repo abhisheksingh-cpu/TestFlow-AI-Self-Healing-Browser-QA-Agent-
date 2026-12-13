@@ -277,7 +277,7 @@ class GraphAgent(Agent):
             if position > 0:
                 update["llm_ms"] = 0  # the AI wait belongs to the first action of the plan
             history = [StepRecord.model_validate(h) for h in state["history"]]
-            if action.action not in ("done", "report_bug") and self._is_repeating(history, action):
+            if action.action not in ("done", "report_bug") and self._is_repeating(\n                history, action, element, state["observation"]["url"]\n            ):
                 update["outcome"] = self._outcome(
                     "failed",
                     "Stopped: the agent kept repeating the same action",
