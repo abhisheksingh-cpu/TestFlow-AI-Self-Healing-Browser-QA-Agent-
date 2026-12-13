@@ -63,3 +63,28 @@ export interface LearnedWorkflow {
   events: WorkflowEvent[];
   created_at: string;
 }
+
+export interface QualityTestSignal {
+  key: string;
+  url: string;
+  goal: string;
+  total_runs: number;
+  completed_runs: number;
+  passed: number;
+  failed: number;
+  errors: number;
+  pass_rate: number | null;
+  flaky: boolean;
+  latest_status: RunStatus;
+  latest_at: string;
+  statuses: RunStatus[];
+}
+export interface QualityInsights {
+  analyzed_runs: number;
+  completed_runs: number;
+  flaky_tests: number;
+  repeated_tests: number;
+  recent_failures: Array<{ id: string; url: string; goal: string; status: RunStatus; summary: string | null; created_at: string }>;
+  tests: QualityTestSignal[];
+  note: string;
+}

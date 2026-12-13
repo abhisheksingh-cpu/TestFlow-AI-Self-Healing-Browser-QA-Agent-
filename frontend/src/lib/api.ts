@@ -10,6 +10,7 @@ import type {
   AssistantChatResponse,
   AssistantTestPlan,
   LearnedWorkflow,
+  QualityInsights,
 } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
@@ -88,3 +89,5 @@ export const createAssistantPlan = (body: { url: string; goal: string }) => requ
 
 export const listWorkflows = () => requestJson<LearnedWorkflow[]>("/api/workflows");
 export const deleteWorkflow = (workflowId: string) => send(`/api/workflows/${workflowId}`, { method: "DELETE" });
+
+export const fetchQualityInsights = () => requestJson<QualityInsights>("/api/quality/insights");

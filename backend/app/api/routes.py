@@ -302,6 +302,16 @@ async def get_suite_execution(execution_id: SuiteExecutionId, repo: RunRepositor
     return execution
 
 
+@router.get("/quality/insights")
+async def quality_insights(
+    limit: int = Query(default=200, ge=20, le=1000), repo: RunRepository = Depends(get_repo)
+) -> dict:
+    """Deterministic flakiness and regression signals from stored run history."""
+    from app.quality import build_quality_insights
+    runs = await repo.list_runs(limit=limit)
+    return build_quality_insights(runs)
+
+
 @router.get("/stats")
 async def stats(repo: RunRepository = Depends(get_repo)) -> dict:
     return await repo.stats()
