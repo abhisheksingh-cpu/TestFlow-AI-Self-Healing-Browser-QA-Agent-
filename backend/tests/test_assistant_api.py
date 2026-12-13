@@ -49,10 +49,9 @@ def test_assistant_chat_uses_current_editor_and_recent_saved_context(tmp_path):
 
 def test_assistant_chat_can_explain_a_selected_run(tmp_path):
     with assistant_api(tmp_path, ["The run has not started yet."]) as (client, _):
-        run_id = client.post("/api/runs", json={
-            "url": "https://example.com/",
-            "goal": "Open the homepage and verify the page title",
-        }).json()["run_id"]
+        run_id = client.app.state.repo.create_run("https://example.com/", "Open the homepage and verify the page title")
+        import asyncio
+        run_id = asyncio.run(run_id)
         response = client.post("/api/assistant/chat", json={
             "message": "Explain this run",
             "run_id": run_id,
