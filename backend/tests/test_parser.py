@@ -15,16 +15,31 @@ async def test_valid_reply_is_parsed():
 
 
 async def test_retries_with_error_feedback():
-    llm = FakeLLM([reply(action="click"), CLICK_1])  # first reply misses element_ref
+    llm = FakeLLM([reply(action="click"), CLICK_1])
     action = await get_next_action("p", OBS, llm)
     assert action.element_ref == 1
-    assert "needs element_ref" in llm.prompts[1]  # the error was fed back
+    assert "needs element_ref" in llm.prompts[1]
+    assert "CURRENT PAGE ELEMENT REFERENCES" in llm.prompts[1]
+    assert "- 1: button — Sign up" in llm.prompts[1]
 
 
-async def test_unknown_element_ref_is_rejected_then_retried():
+async def test_unknown_element_ref_is_rejected_then_retried_with_valid_refs():
     llm = FakeLLM([reply(action="click", element_ref=99), CLICK_1])
     action = await get_next_action("p", OBS, llm)
     assert action.element_ref == 1
+    retry = llm.prompts[1]
+    assert "element_ref 99 does not exist" in retry
+    assert "- 1: button — Sign up" in retry
+    assert "Never reuse a reference from an earlier page or guess a number" in retry
+    assert "set element_ref to null" in retry
+
+
+async def test_empty_observation_retry_explains_no_valid_element_refs():
+    llm = FakeLLM([reply(action="click", element_ref=41), reply(action="press_key", value="Enter", element_ref=None)])
+    action = await get_next_action("p", make_obs(), llm)
+    assert action.action == "press_key"
+    assert "CURRENT PAGE ELEMENT REFERENCES (authoritative for this retry):\n(none)" in llm.prompts[1]
+    assert "set element_ref to null" in llm.prompts[1]
 
 
 async def test_gives_up_after_max_retries():
@@ -39,7 +54,7 @@ async def test_json_in_code_fence_is_accepted():
 
 
 async def test_cache_avoids_second_llm_call():
-    llm = FakeLLM([CLICK_1])  # only ONE reply available
+    llm = FakeLLM([CLICK_1])
     cache = MemoryCache()
     first = await get_next_action("same prompt", OBS, llm, cache=cache)
     second = await get_next_action("same prompt", OBS, llm, cache=cache)
@@ -50,7 +65,7 @@ async def test_invalid_reply_is_not_cached():
     llm = FakeLLM(["garbage", CLICK_1, CLICK_1])
     cache = MemoryCache()
     await get_next_action("p", OBS, llm, cache=cache)
-    assert await cache.get(next(iter(cache._data))) == CLICK_1  # only the valid one is stored
+    assert await cache.get(next(iter(cache._data))) == CLICK_1
 
 
 async def test_timeout_becomes_llm_error():
@@ -83,8 +98,12 @@ async def test_an_action_after_a_click_is_rejected_then_retried():
     assert len(plan.actions) == 1 and "only 'type' actions may come before" in llm.prompts[1]
 
 
-async def test_an_unknown_element_inside_a_plan_is_rejected():
+async def test_an_unknown_element_inside_a_plan_is_rejected_with_valid_refs():
     bad = reply(action="click", element_ref=99)
     llm = FakeLLM([plan_reply(TYPE_1, bad), CLICK_1])
     plan = await get_next_plan("p", OBS3, llm, max_actions=4)
-    assert len(plan.actions) == 1 and "does not exist" in llm.prompts[1]
+    assert len(plan.actions) == 1
+    assert "does not exist" in llm.prompts[1]
+    assert "- 1: button — Email" in llm.prompts[1]
+    assert "- 2: button — Password" in llm.prompts[1]
+    assert "- 3: button — Sign up" in llm.prompts[1]
