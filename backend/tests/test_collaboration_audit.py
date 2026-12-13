@@ -39,7 +39,7 @@ def test_invitation_fallback_acceptance_and_workspace_audit(tmp_path):
         assert invite_data["invite_token"]
         assert "invite_token" not in str(owner.get("/api/auth/activity").json())
 
-        with _client(tmp_path, "teammate.db") as teammate:
+        with _client(tmp_path, "owner.db") as teammate:
             created = teammate.post("/api/auth/register", json={
                 "email": "teammate@example.com",
                 "password": "another-correct-horse-battery",
