@@ -61,6 +61,9 @@ def markdown_report(run: RunDetail) -> str:
     ]
     if run.summary:
         lines += ["", "## What Flow found", "", run.summary.strip()]
+    proof = next((step.evidence for step in run.steps if step.action == "done" and step.evidence), None)
+    if proof:
+        lines += ["", "## Verification", "", f"> {proof}"]
     if run.bug:
         lines += ["", "## Issue identified", "", f"- **{_cell(run.bug.title)}**", f"- **Expected:** {_cell(run.bug.expected)}", f"- **Observed:** {_cell(run.bug.actual)}"]
     if run.steps:
