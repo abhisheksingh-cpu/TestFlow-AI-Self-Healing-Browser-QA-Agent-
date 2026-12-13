@@ -633,3 +633,43 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .result-save-button { background:#087f70 !important; }
 .result-save-button:hover { background:#0a9481 !important; }
 .result-panel > div:last-of-type button { min-height:42px; }
+
+/* Actual Playwright target position: no autonomous CSS route or synthetic path. */
+.browser-screenshot-frame {
+  position:relative;
+  flex:none;
+  width:min(100%, 604px);
+  aspect-ratio:16 / 9;
+  max-height:340px;
+}
+.browser-screenshot-frame .browser-viewport-image {
+  width:100%;
+  height:100%;
+  max-height:none;
+  object-fit:fill;
+}
+.flow-browser-cursor {
+  position:absolute !important;
+  z-index:8;
+  top:0;
+  left:0;
+  display:block;
+  pointer-events:none;
+  transform:translate(-1px,-1px);
+  animation:none !important;
+  transition:left .16s ease-out, top .16s ease-out;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.8));
+}
+.flow-browser-cursor-shape { display:block; width:25px; height:34px; }
+.flow-browser-cursor-caption { display:none; }
+.flow-browser-cursor--click .flow-browser-cursor-shape { animation:none !important; }
+.flow-browser-click-ring {
+  position:absolute;
+  left:3px;
+  top:5px;
+  width:20px;
+  height:20px;
+  border:1.5px solid #65e5b0;
+  border-radius:50%;
+  animation:flow-click-ripple .65s ease-out 1;
+}
