@@ -62,7 +62,7 @@ export default function Home() {
       <header className="app-header px-5 py-4 text-white sm:px-7">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="brand-mark flex h-10 w-10 items-center justify-center rounded-none border border-white/30 bg-transparent text-xl font-black" aria-hidden="true">✳</div>
+            
             <div>
               <h1 className="text-xl font-extrabold tracking-tight">TestFlow</h1>
               <p className="text-xs text-white/75">Your AI QA teammate</p>
@@ -75,20 +75,20 @@ export default function Home() {
         </div>
       </header>
 
-      {config?.demo_mode && <p className="bg-slate-800 px-6 py-2 text-center text-xs text-white">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
+      {config?.demo_mode && <p className="border-b border-neutral-800 bg-neutral-950 px-6 py-2 text-center text-xs text-neutral-300">Live demo: a real browser runs the agent on a practice shop. {config.replay ? "AI responses are recorded so the demo uses no AI quota and behaves consistently." : ""}</p>}
 
       {config === null ? (
-        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-[28px] bg-blue-100" /></main>
+        <main className="mx-auto max-w-xl px-6 py-12"><div aria-busy="true" className="h-56 animate-pulse rounded-sm bg-neutral-900" /></main>
       ) : needsKey ? (
         <main className="mx-auto max-w-md px-6 py-16">
           <section className="rounded-sm border border-neutral-200 bg-white p-7 shadow-none">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-none border border-neutral-200 bg-white text-2xl text-neutral-950">✳</div>
-            <h2 className="text-xl font-extrabold text-slate-900">Welcome to TestFlow</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
+            
+            <h2 className="text-xl font-extrabold text-neutral-100">Welcome to TestFlow</h2>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-400">Connect your workspace with the API key supplied by the TestFlow administrator. It stays in this browser session only.</p>
             <form onSubmit={handleKeySubmit} className="mt-5 space-y-3">
-              <label htmlFor="api-key" className="block text-sm font-bold text-slate-700">API key</label>
+              <label htmlFor="api-key" className="block text-sm font-bold text-neutral-300">API key</label>
               <input id="api-key" type="password" autoComplete="off" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} placeholder="Enter your API key" required className="w-full rounded-sm border border-neutral-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950" />
-              <button type="submit" className="companion-send w-full rounded-sm px-4 py-3 text-sm font-bold text-white shadow-lg">Connect workspace</button>
+              <button type="submit" className="companion-send w-full rounded-sm px-4 py-3 text-sm font-bold text-white shadow-none">Connect workspace</button>
             </form>
           </section>
         </main>
