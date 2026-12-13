@@ -1,5 +1,5 @@
 import { describeStep } from "@/lib/format";
-import type { StepRecord } from "@/lib/types";
+import type { StepRecord } from "@/lib/types";\nimport Screenshot from "./Screenshot";
 
 function Pill({ text, style }: { text: string; style: string }) {
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${style}`}>{text}</span>;
@@ -27,6 +27,18 @@ export default function StepCard({ step }: { step: StepRecord }) {
         </div>
         {step.reasoning && <p className="text-sm text-gray-700">{step.reasoning}</p>}
         {step.error && <p className="text-sm text-red-800">{step.error}</p>}
+        {step.screenshot_url && (
+          <figure className="mt-3 max-w-2xl overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+            <figcaption className="border-b border-gray-200 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+              Page evidence · captured for step {step.index}
+            </figcaption>
+            <Screenshot
+              url={step.screenshot_url}
+              alt={`Browser page evidence for step ${step.index}: ${describeStep(step)}`}
+              className="max-h-64 w-full object-contain"
+            />
+          </figure>
+        )}
 
         <details className="mt-1 text-xs text-gray-700">
           <summary className="cursor-pointer select-none font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
