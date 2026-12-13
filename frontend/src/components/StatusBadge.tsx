@@ -4,7 +4,7 @@ import type { RunStatus } from "@/lib/types";
 const STYLES: Record<RunStatus, string> = {
   queued: "bg-gray-200 text-gray-800",
   running: "bg-blue-100 text-blue-900",
-  needs_approval: "bg-indigo-100 text-indigo-900",
+  needs_approval: "bg-amber-100 text-amber-900",
   passed: "bg-green-100 text-green-800",
   failed: "bg-amber-100 text-amber-900",
   error: "bg-red-100 text-red-800",

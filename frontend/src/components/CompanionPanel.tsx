@@ -144,7 +144,7 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
   }
 
   return (
-    <section className="companion-shell overflow-hidden rounded-[28px] border border-white/80 bg-white/90 shadow-[0_18px_55px_rgba(112,91,180,0.12)]">
+    <section className="companion-shell overflow-hidden rounded-[28px] border border-white/80 bg-white/90 shadow-[0_18px_45px_rgba(15,23,42,0.08)]">
       <div className="companion-hero relative overflow-hidden px-5 pb-5 pt-5 text-white">
         <div className="companion-orb companion-orb-one" /><div className="companion-orb companion-orb-two" />
         <div className="relative z-10 flex items-center justify-between gap-2">
@@ -164,28 +164,28 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
           {chatBusy && <div className="chat-bubble chat-assistant max-w-[92%]" role="status">Thinking through your QA question…</div>}
         </div>
         <form onSubmit={askAssistant} className="flex gap-2">
-          <input aria-label="Ask TestFlow a QA question" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about testing, bugs, or this run…" className="companion-input min-w-0 flex-1 rounded-full border border-violet-100 bg-white px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+          <input aria-label="Ask TestFlow a QA question" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about testing, bugs, or this run…" className="companion-input min-w-0 flex-1 rounded-full border border-blue-200 bg-white px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
           <button type="submit" disabled={chatBusy || !chatInput.trim()} className="companion-send rounded-full px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50">{chatBusy ? "…" : "Ask"}</button>
         </form>
 
-        <form onSubmit={submit} className="companion-compose rounded-[22px] border border-violet-100 bg-[#fbfaff] p-3">
+        <form onSubmit={submit} className="companion-compose rounded-[22px] border border-blue-200 bg-slate-50 p-3">
           <label htmlFor="companion-url" className="mb-1 block text-xs font-bold text-slate-600">Website to test</label>
-          <input id="companion-url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://your-app.com" required className="companion-input w-full rounded-xl border border-violet-100 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+          <input id="companion-url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://your-app.com" required className="companion-input w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
           <label htmlFor="companion-goal" className="mb-1 mt-3 block text-xs font-bold text-slate-600">What should I test?</label>
-          <textarea id="companion-goal" rows={4} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Try signing in, search for a product, add it to the cart, and verify the cart total…" className="companion-input w-full resize-none rounded-xl border border-violet-100 bg-white px-3 py-3 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+          <textarea id="companion-goal" rows={4} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Try signing in, search for a product, add it to the cart, and verify the cart total…" className="companion-input w-full resize-none rounded-xl border border-blue-200 bg-white px-3 py-3 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startListening} disabled={!voiceAvailable} className={`voice-button inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition ${listening ? "bg-rose-100 text-rose-700" : "bg-violet-100 text-violet-800"} disabled:cursor-not-allowed disabled:opacity-40`} title={voiceAvailable ? "Speak your test instructions" : "Voice input is not available in this browser"}>{listening ? "Listening…" : "Speak"}</button>
+              <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startListening} disabled={!voiceAvailable} className={`voice-button inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition ${listening ? "bg-rose-100 text-rose-700" : "bg-blue-100 text-blue-800"} disabled:cursor-not-allowed disabled:opacity-40`} title={voiceAvailable ? "Speak your test instructions" : "Voice input is not available in this browser"}>{listening ? "Listening…" : "Speak"}</button>
               <button type="button" onClick={() => { setVoiceEnabled((enabled) => !enabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }} className={`rounded-full px-3 py-2 text-xs font-bold transition ${voiceEnabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`} aria-pressed={voiceEnabled}>{voiceEnabled ? "Voice on" : "Voice off"}</button>
-              <button type="button" onClick={generatePlan} disabled={planBusy || goal.trim().length < 10} className="rounded-full bg-indigo-100 px-3 py-2 text-xs font-bold text-indigo-800 disabled:opacity-50">{planBusy ? "Planning…" : "Create plan"}</button>
+              <button type="button" onClick={generatePlan} disabled={planBusy || goal.trim().length < 10} className="rounded-full bg-blue-100 px-3 py-2 text-xs font-bold text-blue-800 disabled:opacity-50">{planBusy ? "Planning…" : "Create plan"}</button>
             </div>
             <button type="submit" disabled={busy} className="companion-send rounded-full px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60">{busy ? "Starting…" : "Let’s go ↗"}</button>
           </div>
           {!voiceAvailable && <p className="mt-2 text-[11px] text-slate-500">Voice input needs browser speech recognition support. Text chat is always available.</p>}
         </form>
 
-        {plan && <section className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3" aria-label="Generated test plan">
-          <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">{plan.title}</h3><button type="button" onClick={() => { setGoal(`${goal.trim()}\n\nTest plan:\n${plan.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n\nAcceptance criteria:\n- ${plan.acceptance_criteria.join("\n- ")}`); }} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-800">Use in test goal</button></div>
+        {plan && <section className="rounded-2xl border border-blue-200 bg-blue-50 p-3" aria-label="Generated test plan">
+          <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">{plan.title}</h3><button type="button" onClick={() => { setGoal(`${goal.trim()}\n\nTest plan:\n${plan.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n\nAcceptance criteria:\n- ${plan.acceptance_criteria.join("\n- ")}`); }} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-blue-800">Use in test goal</button></div>
           <p className="mt-1 text-xs leading-relaxed text-slate-600">{plan.objective}</p>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-slate-700">{plan.steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
           <p className="mt-3 text-xs font-bold text-slate-800">Acceptance criteria</p>
