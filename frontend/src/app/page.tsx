@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import RecentRuns from "@/components/RecentRuns";
 import ResultPanel from "@/components/ResultPanel";
 import RunView from "@/components/RunView";
@@ -17,7 +17,7 @@ import CommandPalette from "@/components/CommandPalette";
 import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
-import { API_URL, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { API_URL, ApiError, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -26,6 +26,7 @@ export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
   const [keyReady, setKeyReady] = useState(false);
   const [hasKey, setHasKey] = useState(false);
+  const [authCheckError, setAuthCheckError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("My workspace");
@@ -37,9 +38,26 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const config = useConfig();
 
-  useEffect(() => {
-    getAccountSession().then((session) => { setAccount(session); setHasKey(true); }).catch(() => setHasKey(false)).finally(() => setKeyReady(true));
+  const checkSession = useCallback(async () => {
+    setKeyReady(false);
+    setAuthCheckError("");
+    try {
+      const session = await getAccountSession();
+      setAccount(session);
+      setHasKey(true);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setAccount(null);
+        setHasKey(false);
+      } else {
+        setAuthCheckError(error instanceof Error ? error.message : "TestFlow could not verify your session.");
+      }
+    } finally {
+      setKeyReady(true);
+    }
   }, []);
+
+  useEffect(() => { void checkSession(); }, [checkSession]);
 
   const hasAccess = config?.demo_mode === true || (keyReady && hasKey);
   const { runs, loading, error, refresh } = useRuns(4000, hasAccess);
@@ -56,7 +74,7 @@ export default function Home() {
     setAuthError("");
     try {
       const session = authMode === "login" ? await loginAccount(email, password) : await registerAccount(email, password, workspaceName);
-      setAccount(session); setHasKey(true); setPassword(""); setSelected(null); void refresh();
+      setAccount(session); setHasKey(true); setAuthCheckError(""); setPassword(""); setSelected(null); void refresh();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Could not sign in");
     }
@@ -66,14 +84,31 @@ export default function Home() {
     await logoutAccount(); setAccount(null); setHasKey(false); setSelected(null);
   }
 
-  const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey;
+  const needsKey = config !== null && !config.demo_mode && keyReady && !hasKey && !authCheckError;
 
   if (settingsOpen && account) {
     return <SettingsPanel account={account} onBack={() => setSettingsOpen(false)} onSignOut={handleSignOut} onAccountUpdated={setAccount} />;
   }
 
-  if (config === null) {
+  if (config === null || !keyReady && !config?.demo_mode) {
     return <main className="min-h-screen bg-[#141618] p-6"><div aria-busy="true" className="mx-auto h-56 max-w-xl animate-pulse rounded-xl bg-[#1a1d20]" /></main>;
+  }
+
+  if (authCheckError) {
+    return (
+      <main className="auth-page">
+        <section className="auth-card w-full max-w-md rounded-2xl p-7">
+          <div className="auth-brand">
+            <span className="auth-flow-mark flow-mascot flow-mascot--idle"><img src="/flow-mark.svg" alt="Flow, your TestFlow QA companion" /></span>
+            <span className="auth-brand-name">TESTFLOW</span>
+          </div>
+          <h1 className="mt-5 text-2xl font-semibold tracking-tight">Couldn't verify your session.</h1>
+          <p className="mt-2 text-sm leading-relaxed">TestFlow couldn't reach the account service successfully. Your session has not been treated as signed out. Try again in a moment.</p>
+          <p role="alert" className="mt-4 break-words text-sm text-red-400">{authCheckError}</p>
+          <button type="button" onClick={() => void checkSession()} className="auth-submit mt-6 w-full rounded-lg px-4 py-3 text-sm font-semibold">Retry connection</button>
+        </section>
+      </main>
+    );
   }
 
   if (needsKey) {
