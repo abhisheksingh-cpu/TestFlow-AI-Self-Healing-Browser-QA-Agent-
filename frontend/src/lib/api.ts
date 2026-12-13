@@ -123,5 +123,5 @@ export interface RuntimeSettings {
   email_invites_enabled: boolean; workspace_role: string;
 }
 export const fetchAccountSettings = () => requestJson<RuntimeSettings>("/api/auth/settings");
-export const renameWorkspace = (name: string) => requestJson<{workspace: AccountSession["workspace"]}>("/api/auth/workspace", { method: "PATCH", ...jsonPost({ name }) });
+export const renameWorkspace = (name: string) => requestJson<{workspace: AccountSession["workspace"]}>("/api/auth/workspace", { ...jsonPost({ name }), method: "PATCH" });
 export const changeAccountPassword = (current_password: string, new_password: string) => requestJson<{updated: boolean}>("/api/auth/password", jsonPost({ current_password, new_password }));
