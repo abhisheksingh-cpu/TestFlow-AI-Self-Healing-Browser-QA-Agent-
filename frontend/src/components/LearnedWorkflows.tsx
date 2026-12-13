@@ -20,18 +20,12 @@ export default function LearnedWorkflows({ onCreated }: { onCreated: (runId: str
 
   async function runAsTest(workflow: LearnedWorkflow) {
     setBusyId(workflow.id); setError(null);
-    const actions = workflow.events.map((event, index) => {
-      const label = event.label ? ` (“${event.label}”)` : "";
-      const action = event.kind === "navigate" ? "Observe the page" : event.kind === "submit" ? "Inspect the form submission outcome" : "Interact with the page";
-      return `${index + 1}. ${action}${label} at ${new URL(event.url).pathname || "/"}`;
-    });
-    const goal = [
-      `Replay this observed workflow as a QA verification on ${workflow.origin}.`,
-      "Follow the observed sequence and verify each visible state transition.",
-      ...actions,
-      "IMPORTANT SAFETY BOUNDARY: do not publish content, send messages, submit an order, make a payment, delete data, or perform another irreversible external action. Stop immediately before such a final action and report what approval or manual step is required.",
-      "Report each verified step and any difference from the observed routine."
-    ].join("\n");
+    const actions = workflow.events.map((event) => {
+      const label = event.label ? ` ${event.label.slice(0, 24)}` : "";
+      const action = event.kind === "navigate" ? "open" : event.kind === "submit" ? "inspect form" : "click";
+      return `${action}${label} (${new URL(event.url).pathname.slice(0, 24) || "/"})`;
+    }).join("; ").slice(0, 180);
+    const goal = `Replay this observed routine on ${workflow.origin}. Verify visible transitions. Steps: ${actions}. Never publish, send, place orders, pay, delete data, or make irreversible changes; stop before such actions and report.`;
     try {
       const result = await createRun({ url: workflow.origin, goal, max_steps: 20 });
       onCreated(result.run_id);
