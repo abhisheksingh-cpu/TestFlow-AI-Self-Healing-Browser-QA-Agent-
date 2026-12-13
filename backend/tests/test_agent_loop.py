@@ -86,6 +86,33 @@ async def test_repeating_action_is_stopped(tmp_path):
     assert outcome.status == "failed" and "repeating" in outcome.summary
 
 
+async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_path):
+    from app.models.agent import PageElement, StepRecord
+
+    agent, _browser, _rec = build(tmp_path, [CLICK_1])
+    history = [
+        StepRecord(
+            index=1,
+            action="click",
+            element_ref=4,
+            element_label="Travel",
+            status="ok",
+            url="https://books.toscrape.com/catalogue/book_1/index.html",
+        )
+    ]
+    action = CLICK_1
+    # A newly observed element may have a different numeric ref; the visible target is unchanged.
+    element = PageElement(ref=19, role="link", text="Travel")
+    assert agent._is_repeating(
+        history, action.model_copy(update={"element_ref": 19}), element,
+        "https://books.toscrape.com/catalogue/book_1/index.html",
+    )
+    assert not agent._is_repeating(
+        history, action.model_copy(update={"element_ref": 19}), element,
+        "https://books.toscrape.com/catalogue/category/books/travel_32/index.html",
+    )
+
+
 async def test_step_limit(tmp_path):
     agent, browser, _ = build(tmp_path, [CLICK_1, CLICK_2, CLICK_1])
     outcome = await run(agent, browser, max_steps=2)
