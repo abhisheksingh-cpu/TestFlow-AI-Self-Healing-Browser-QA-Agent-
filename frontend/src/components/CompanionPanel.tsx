@@ -39,6 +39,7 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
   ]);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastSpokenRef = useRef("");
+  const voiceSessionRef = useRef(false);
 
   useEffect(() => {
     const speechWindow = window as SpeechWindow;
@@ -53,7 +54,7 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
   }, [selectedTest]);
 
   function speak(text: string) {
-    if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!voiceEnabled || !voiceSessionRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1.02; utterance.pitch = 1.08; window.speechSynthesis.speak(utterance);
@@ -70,7 +71,11 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
       : `The run ${runState.outcome.status.replace("_", " ")}.\n\n${runState.outcome.summary || "I couldn’t verify the requested result. You can inspect the run details for more context."}`;
     if (message && message !== lastSpokenRef.current) {
       lastSpokenRef.current = message;
-      setMessages((current) => [...current, { role: "assistant", text: message }]); speak(message);
+      setMessages((current) => [...current, { role: "assistant", text: message }]);
+      if (runState.outcome) {
+        speak(message.slice(0, 500));
+        voiceSessionRef.current = false;
+      }
     }
   }, [runState.runId, runState.status, runState.live?.index, runState.live?.action?.reasoning, runState.outcome, voiceEnabled]);
 
@@ -84,7 +89,10 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
     recognition.onresult = (event) => {
       let transcript = "";
       for (let index = event.resultIndex; index < event.results.length; index += 1) transcript += event.results[index][0].transcript;
-      if (transcript.trim()) setGoal((current) => current ? `${current.trim()} ${transcript.trim()}` : transcript.trim());
+      if (transcript.trim()) {
+        voiceSessionRef.current = true;
+        setGoal((current) => current ? `${current.trim()} ${transcript.trim()}` : transcript.trim());
+      }
     };
     recognition.onerror = (event) => {
       setListening(false);
@@ -107,7 +115,7 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
         message, url, goal, run_id: runState.runId || undefined, history: prior,
       });
       setMessages((current) => [...current, { role: "assistant", text: response.reply }]);
-      speak(response.reply.slice(0, 350));
+      if (voiceSessionRef.current) speak(response.reply.slice(0, 350));
     } catch (err) {
       const detail = err instanceof Error ? err.message : "Assistant request failed.";
       setError(detail);
@@ -136,13 +144,14 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
     setBusy(true);
     const instruction = goal.trim();
     setMessages((current) => [...current, { role: "user", text: instruction }, { role: "assistant", text: "Got it. I’m preparing the browser run now. I’ll keep you updated as I work." }]);
-    speak("Got it. I’m preparing the browser run now.");
+    // Keep execution updates silent; a voice-initiated run may speak its final findings.
     try {
       const response = await createRun({ url: url.trim(), goal: instruction, max_steps: 15 });
       onCreated(response.run_id); setGoal("");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not start the test.";
-      setError(message); setMessages((current) => [...current, { role: "assistant", text: `I couldn’t start that run: ${message}` }]); speak(`I couldn’t start that run. ${message}`);
+      setError(message); setMessages((current) => [...current, { role: "assistant", text: `I couldn’t start that run: ${message}` }]);
+      if (voiceSessionRef.current) { speak(`I couldn’t start that run. ${message}`); voiceSessionRef.current = false; }
     } finally { setBusy(false); }
   }
 
@@ -181,7 +190,7 @@ export default function CompanionPanel({ onCreated, selectedTest, runState }: {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startListening} disabled={!voiceAvailable} className={`voice-button inline-flex items-center gap-2 rounded-sm border border-neutral-300 bg-white px-3 py-2 text-xs font-bold text-neutral-800 transition ${listening ? "border-neutral-950 bg-neutral-100 text-neutral-950" : "text-neutral-700"} disabled:cursor-not-allowed disabled:opacity-40`} title={voiceAvailable ? "Speak your test instructions" : "Voice input is not available in this browser"}>{listening ? "Listening…" : "Speak"}</button>
-              <button type="button" onClick={() => { setVoiceEnabled((enabled) => !enabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }} className={`rounded-sm border border-neutral-300 px-3 py-2 text-xs font-bold transition ${voiceEnabled ? "bg-neutral-100 text-neutral-950" : "bg-white text-neutral-500"}`} aria-pressed={voiceEnabled}>{voiceEnabled ? "Voice on" : "Voice off"}</button>
+              <button type="button" onClick={() => { setVoiceEnabled((enabled) => !enabled); if (voiceEnabled) { voiceSessionRef.current = false; window.speechSynthesis?.cancel(); } }} className={`rounded-sm border border-neutral-300 px-3 py-2 text-xs font-bold transition ${voiceEnabled ? "bg-neutral-100 text-neutral-950" : "bg-white text-neutral-500"}`} aria-pressed={voiceEnabled}>{voiceEnabled ? "Voice on" : "Voice off"}</button>
               <button id="create-plan-button" type="button" onClick={generatePlan} disabled={planBusy || goal.trim().length < 10} className="rounded-sm border border-neutral-300 bg-white px-3 py-2 text-xs font-bold text-neutral-800 disabled:opacity-50">{planBusy ? "Planning…" : "Create plan"}</button>
             </div>
             <button type="submit" disabled={busy} className="companion-send rounded-sm px-5 py-2.5 text-sm font-extrabold text-white shadow-none transition disabled:cursor-wait disabled:opacity-60">{busy ? "Starting…" : "Let’s go ↗"}</button>
