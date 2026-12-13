@@ -6,224 +6,181 @@ app_port: 7860
 
 # TestFlow AI
 
-**Self-healing browser QA agent.** Paste a staging URL, describe a test in plain English, and
-watch an AI agent run it in a real browser. Every step is streamed live and stored in a database.
+**Self-healing browser QA for real web applications.** Describe a browser test in plain English,
+watch the agent execute it in Chromium, inspect the evidence, and reuse passing tests in server-run
+suites or your GitHub Actions pipeline.
 
-> Status: Week 1 backend verified. **Week 2 (backend) and Week 3 (dashboard) code is included but not yet verified.**
-> See WEEK2_CHANGES.md and frontend/README.md. Coming next: Docker + deploy (Week 4).
-> Design: [docs/DESIGN.md](docs/DESIGN.md)
+TestFlow is a self-hostable QA workspace built with FastAPI, Playwright, a multi-provider LLM layer,
+SQLAlchemy, and a Next.js dashboard.
 
-## What works today
+## Product workflow
 
-- `POST /api/runs` starts an agent run in the background and returns a `run_id`
-- Real Chromium (Playwright) driven by an LLM (Gemini or OpenAI) one validated action at a time
-- Live **SSE** stream of every observation, action and result, with reconnect and replay
-- **Two-tier self-healing**: locator fallbacks first, then the LLM re-plans using the error
-- Run history persisted in **PostgreSQL** (SQLite for zero-setup local dev)
-- Temporary Gemini/OpenAI errors (503 overload, 429 rate limit) are retried automatically with backoff
-- **Redis** (or in-memory) for LLM response caching and per-IP rate limiting
-- Safety: SSRF guard, same-domain navigation, secret placeholders, step/time/retry limits
-- Bundled demo shop (`demo-site/`) with test modes: `?v=2` redesign, `?v=3` regenerating ids (shows healing), `?bug=1` broken checkout
+1. **Create a test** — enter a website URL and describe the expected user journey in plain English.
+2. **Watch execution** — follow live observations, browser actions, screenshots, and step results.
+3. **Recover** — locator fallbacks and agent replanning attempt to recover from changed pages and failed actions.
+4. **Verify** — a run is not marked passed merely because the agent says it is done; the backend checks final-page evidence.
+5. **Save and organize** — save reusable test definitions and group them into named suites.
+6. **Run suites on the server** — tests execute sequentially; progress and each underlying run are persisted, so closing the dashboard does not stop the suite.
+7. **Automate CI** — start a suite from GitHub Actions on pushes, on a schedule, or manually. GitHub receives a normal pass/fail job result.
 
-## How a run works
+## Capabilities
 
+- Plain-English browser automation using Playwright and Chromium.
+- Gemini and OpenAI provider support, with timeout, retry, and fallback handling.
+- Live Server-Sent Events (SSE) with event replay after reconnect.
+- Two-tier self-healing: locator fallbacks followed by LLM replanning.
+- Evidence-based completion verification to reduce false-positive passes.
+- Human approval gates for configured high-risk actions.
+- Saved tests, reusable suites, server-managed sequential suite executions, and execution history.
+- Step screenshots, Markdown reports, structured JSON, ZIP evidence bundles, and generated Playwright scripts.
+- Run metrics including duration, LLM calls, token usage, and estimated cost.
+- API-key authentication, rate limiting, URL validation/SSRF protection, and credential placeholders.
+- SQLite storage by default; PostgreSQL and Redis are optional.
+
+## Architecture
+
+```text
+Next.js dashboard
+  ├─ New test / saved tests / suites
+  ├─ Live run timeline and approval controls
+  └─ History, reports, screenshots, evidence exports
+          |
+          | authenticated REST + SSE
+          v
+FastAPI API
+  ├─ RunManager — bounded browser execution
+  ├─ SuiteRunManager — sequential server-side orchestration
+  ├─ Agent — observe -> decide -> act -> heal -> verify
+  ├─ Playwright browser runtime
+  ├─ LLM provider, retry/fallback and cache layers
+  └─ SQLAlchemy repository — runs, events, tests, suites, suite executions
+          |
+          v
+SQLite by default (PostgreSQL optional) + local screenshot files
 ```
-observe -> decide -> act -> (success: next step | failure: heal) -> done / report_bug / limit
-```
 
-1. **Observe**: screenshot + numbered list of buttons, inputs and links.
-2. **Decide**: the LLM returns one JSON action ("click element 7"), validated by Pydantic.
-   Invalid replies are retried with the exact validation error.
-3. **Act**: Playwright tries each locator of the element in order (Tier 1 healing).
-4. **Heal**: if the action fails, the next loop re-observes and the LLM sees the error (Tier 2).
-5. **Finish**: `passed`, `failed` (bug reported, or agent gave up) or `error` (infrastructure).
+## Run locally
 
-## Week 1 topics mapped to code
+Requirements: Python 3.11+, Node.js 20+, and a Gemini or OpenAI API key.
 
-| Roadmap day | Topic | Where to look |
-|---|---|---|
-| 1 | async/await, Pydantic for LLM I/O | `app/models/agent.py`, `app/agent/parser.py`, `app/llm/` |
-| 2 | FastAPI routing, errors, `.env` | `app/main.py`, `app/api/`, `app/config.py` |
-| 3 | PostgreSQL storage | `app/db/` (tables, repository, session) |
-| 4 | Redis caching and rate limiting | `app/cache.py`, `app/api/deps.py`, `app/agent/parser.py` |
-| 5 | SSE streaming | `app/api/routes.py` (`/events`), `app/db/repository.py` |
-| 6 | Agent behind a streaming API with persistent memory | `app/agent/loop.py`, `app/runner.py` |
-| 7 | Pytest and clean repo | `tests/` |
+### Backend (Windows PowerShell)
 
-## Quick start (local)
-
-Requires Python 3.11+.
-
-```bash
+```powershell
 cd backend
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 playwright install chromium
-cp ../.env.example .env        # add GEMINI_API_KEY (or set LLM_PROVIDER=openai)
+```
+
+Create `backend/.env` with at least:
+
+```dotenv
+GEMINI_API_KEY=your-provider-key
+API_KEY=choose-a-long-random-api-key
+DATABASE_URL=sqlite+aiosqlite:///./data/testflow.db
+```
+
+Start the API:
+
+```powershell
 uvicorn app.main:create_app --factory --reload
 ```
 
-In another terminal, serve the demo shop and start a run:
+The API is available at `http://localhost:8000`; interactive API documentation is at
+`http://localhost:8000/docs`.
 
-```bash
-cd demo-site && python -m http.server 8080
-```
+### Frontend
 
-```bash
-curl -X POST http://localhost:8000/api/runs -H "Content-Type: application/json" \
-  -d '{"url": "http://localhost:8080", "goal": "Sign up, add a product to the cart and check out"}'
+In a second terminal:
 
-# watch it live (replace RUN_ID)
-curl -N http://localhost:8000/api/runs/RUN_ID/events
-```
-
-Interactive docs: http://localhost:8000/docs
-
-The demo shop has three test modes:
-`?v=2` (renamed ids and a cookie banner), `?v=3` (ids regenerate 1.2 s after every render, so the agent's
-locators fall back to the next one: a **healed** step), and `?bug=1` (the checkout is broken).
-
-### Dashboard (Week 3)
-
-```bash
+```powershell
 cd frontend
 npm install
-copy .env.local.example .env.local
+Copy-Item .env.local.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000 (the API and the demo shop must be running). Details: [frontend/README.md](frontend/README.md).
+Open `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in
+`frontend/.env.local` if it is not already set. Enter the API key configured as `API_KEY` on
+the backend when prompted.
 
-### Optional: Postgres and Redis locally
+## GitHub Actions integration
 
-```bash
-docker compose up -d
-# in backend/.env
-DATABASE_URL=postgresql://testflow:testflow@localhost:5432/testflow
-REDIS_URL=redis://localhost:6379
-```
+A ready-to-copy workflow is provided at
+[`integrations/github-actions/testflow-suite.yml`](integrations/github-actions/testflow-suite.yml).
+Follow [the integration guide](docs/GITHUB_ACTIONS.md) to configure the API URL, API key secret,
+and suite ID. It supports push, scheduled, and manual execution.
 
-## API
+The CI workflow uses the server-managed suite API:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/runs` | Start a run. Body: `url`, `goal`, optional `credentials`, `max_steps`. Returns `202` |
+| `POST /api/suites/{suite_id}/executions` | Start a sequential suite execution |
+| `GET /api/suite-executions/{execution_id}` | Poll durable execution status and per-test results |
+| `GET /api/suites/{suite_id}/executions` | List recent executions for a suite |
+
+## Other API endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/runs` | Start a browser run |
 | `GET /api/runs` | Recent runs |
-| `GET /api/runs/{id}` | Status, steps, bug, metrics |
-| `GET /api/runs/{id}/events` | SSE stream (`Last-Event-ID` supported) |
-| `GET /api/runs/{id}/steps/{n}/screenshot` | PNG of step n |
+| `GET /api/runs/{id}` | Run details, steps, metrics, and result |
+| `GET /api/runs/{id}/events` | Live/replayable SSE event stream |
 | `POST /api/runs/{id}/cancel` | Cancel an active run |
-| `GET /api/runs/{id}/script` | Download a Playwright test that replays the run with no AI |
-| `GET /api/runs/{id}/report` | Markdown bug report (`?format=json` for data) |
-| `GET /api/runs/{id}/approval` | The risky action a paused run is waiting on |
-| `POST /api/runs/{id}/approval` | Approve or reject it: `{"approved": true}` |
-| `GET /api/stats` | Monitoring: status mix, latency p50/p95, tokens, cost |
-| `GET /health` | Liveness |
+| `GET /api/runs/{id}/steps/{n}/screenshot` | Screenshot evidence |
+| `GET /api/runs/{id}/script` | Download a Playwright replay script |
+| `GET /api/runs/{id}/report` | Markdown report (`?format=json` for structured data) |
+| `GET /api/runs/{id}/evidence` | Download ZIP evidence bundle |
+| `GET /api/stats` | Aggregate run metrics |
+| `GET /health` | Liveness probe |
 
-SSE events: `run_started`, `observation`, `action`, `step_result`, `run_finished`.
-
-Credentials example: send `"credentials": {"password": "s3cret"}` and write the goal as
-"Sign up with password {{password}}". The LLM, database, logs and stream only ever see
-`{{password}}`; the real value is substituted inside the browser layer.
+All `/api` routes except `/api/config` require the configured `X-API-Key` header.
 
 ## Configuration
 
-See [.env.example](.env.example). Key variables:
+Settings are loaded from environment variables or `.env`. Common options:
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `LLM_PROVIDER` | `gemini` | `gemini` or `openai` |
-| `GEMINI_API_KEY` / `OPENAI_API_KEY` | | Provider key |
-| `DATABASE_URL` | SQLite file | Use your Supabase/Neon URL for Postgres |
-| `REDIS_URL` | empty | Empty = in-memory cache |
-| `BROWSER_CHANNEL` | empty | `msedge` or `chrome` to use an installed browser instead of bundled Chromium |
-| `MAX_ACTIONS_PER_CALL` | `1` | Actions the AI may return per request (4 = fewer requests per run) |
-| `LLM_CALL_TIMEOUT_SECONDS` | `40` | Longest one AI call may take before the fallback model is tried |
-| `AGENT_ENGINE` | `loop` | `loop` (Week 1) or `graph` (LangGraph) |
-| `REQUIRE_APPROVAL` | `false` | Human approval before risky clicks (graph engine) |
-| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | empty | Enables Langfuse tracing |
-| `LLM_COST_PER_1M_INPUT` / `_OUTPUT` | `0` | Prices used to estimate cost per run |
-| `ALLOW_PRIVATE_URLS` | `false` | Must be `true` to test `localhost` (dev only) |
-| `MAX_STEPS_DEFAULT` / `RUN_TIMEOUT_SECONDS` | `15` / `180` | Hard limits per run |
-| `MAX_CONCURRENT_RUNS` | `2` | Browsers running at once |
-| `RATE_LIMIT_PER_MINUTE` | `10` | Run starts per IP |
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY`, `OPENAI_API_KEY` | Provider credentials |
+| `LLM_PROVIDER` | `gemini` or `openai` |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `OPENAI_MODEL` | Model selection |
+| `DATABASE_URL` | SQLite by default; PostgreSQL optional |
+| `REDIS_URL` | Optional shared cache and rate-limit store |
+| `API_KEY` | Shared API key for this deployment |
+| `AGENT_ENGINE` | `loop` or `graph` |
+| `REQUIRE_APPROVAL` | Pause before configured risky actions |
+| `ALLOW_PRIVATE_URLS` | Keep false for internet-facing deployments |
+| `MAX_STEPS_DEFAULT`, `RUN_TIMEOUT_SECONDS` | Execution bounds |
+| `MAX_CONCURRENT_RUNS` | Browser concurrency limit |
 
-## Testing
+## Tests
 
-```bash
+Backend tests:
+
+```powershell
 cd backend
-pytest -q                       # unit + API tests, no API key and no browser needed
-pytest -q -m integration        # real Chromium against the demo shop
+pytest -q
 ```
 
-## Project structure
+Frontend tests and production build:
 
-```
-backend/app/
-├── agent/      prompts, validate-and-retry parser, agent loop
-├── api/        routes (REST + SSE), dependencies, rate limit
-├── browser/    Playwright session, DOM extraction, locator fallback
-├── db/         SQLAlchemy tables, repository, engine
-├── llm/        Gemini, OpenAI, scripted fake
-├── models/     Pydantic models (agent + API)
-├── codegen/    Playwright script and Markdown report generators
-├── cache.py    memory and Redis cache
-├── observability.py  run metrics and optional Langfuse tracing
-├── runner.py   run lifecycle and concurrency
-├── security.py SSRF guard, placeholders, redaction
-└── main.py     app factory
-backend/eval/   evaluation suite (cases, scoring, LLM judge, runner)
-backend/tests/  unit, API and integration tests
-frontend/       Next.js dashboard (live timeline, approval, results)
-demo-site/      static shop used for demos and tests
-docs/DESIGN.md  architecture and decisions
+```powershell
+cd frontend
+npm test
+npm run build
 ```
 
-## Week 2 additions
+## Operational boundaries
 
-- **Fewer AI requests**: with `MAX_ACTIONS_PER_CALL=4` one reply can carry several actions
-  (type, type, click). The agent runs them in order and looks at the page again afterwards, or at
-  once if one fails. A model that hangs is cut off after `LLM_CALL_TIMEOUT_SECONDS` so a backup model can take over.
-- **LangGraph engine** (`AGENT_ENGINE=graph`): the same agent as a state machine with the nodes
-  observe, decide, act, heal, approve and finish, plus state checkpointing.
-- **Human approval**: with `REQUIRE_APPROVAL=true` the run pauses (status `needs_approval`) before a
-  risky click such as "Place order" and waits for `POST /api/runs/{id}/approval`.
-- **Observability**: optional Langfuse traces (one trace per run, one span per node, LLM calls with
-  token counts), plus built-in per-run metrics: LLM calls, tokens, LLM wait time, estimated cost.
-- **Deliverables**: a replayable Playwright script and a Markdown bug report for every run. When the agent
-  says "done" it names the page text that proves the goal; the backend checks that the text is really on the
-  page (and was not there at the start), and only then the exported test ends with an `expect(...)` assertion.
-- **Evaluation suite** (`backend/eval/`): a fixed set of goals run against the demo shop, scored for
-  pass rate, false successes, false bug reports, missed bugs, latency and cost.
-  The demo shop has a broken-checkout mode: `http://localhost:8080/?bug=1`.
-
-```bash
-cd backend
-python -m eval.run --only signup_only                       # one case, a few LLM requests
-python -m eval.run --cassette eval/cassettes/demo.json      # record replies; re-runs replay them free
-python -m eval.run --engine loop,graph --judge              # compare engines, add the LLM judge
-```
-
-## Benchmarks
-
-Not measured yet. After running the evaluation, paste `backend/eval/results/latest.md` here.
-
-## Limitations
-
-- No CAPTCHA, real 2FA, bot-protected sites, drag-and-drop or canvas apps.
-- It is an agent: some runs fail. The result says whether a bug was reported or the agent gave up.
-- The generated script replays the steps but does not add assertions; add your own `expect(...)` lines.
-- Human approval needs the live browser, so a paused run cannot resume after a server restart.
-- SQLite is for local use; use Postgres when several runs write at once.
-
-## Roadmap
-
-| Stage | Deliverable | Status |
-|---|---|---|
-| Week 1 | API, Postgres, Redis, SSE, agent loop, tests | done |
-| Week 2 | LangGraph agent, approval, Langfuse tracing, eval suite, script + bug report export | code written, to verify |
-| Week 3 | Next.js dashboard: live timeline, approval, results | code written, to verify |
-| Week 4 | Dockerfile, deploy, CI, demo video | planned |
+- This version is a **single-workspace deployment** protected by one shared API key; it does not provide per-user accounts or tenant isolation.
+- Saved tests deliberately do not store credential values. Automated suites therefore cannot silently reuse login passwords.
+- Suite execution is server-managed, but an instance restart interrupts in-flight work; the execution is marked as interrupted on the next startup rather than automatically resumed.
+- SQLite works without paid infrastructure. On ephemeral hosts, local database and screenshot files can be lost when the instance is replaced. Use persistent storage if history must survive host replacement.
+- CAPTCHA, real 2FA, bot-protected pages, drag-and-drop, and canvas-heavy applications are outside the supported automation boundary.
+- AI-driven browser automation is not deterministic. Inspect run evidence before treating a result as a release sign-off.
 
 ## License
 

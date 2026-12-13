@@ -13,7 +13,7 @@ from app.api.auth import require_api_key
 from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
-from app.api.deps import get_gate, get_manager, get_repo, rate_limit
+from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rate_limit
 from app.codegen.report import markdown_report
 from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
@@ -30,9 +30,11 @@ from app.models.api import (
     SaveTestRequest,
     SavedTest,
     ScenarioInfo,
+    SuiteExecution,
     TestSuite,
 )
 from app.runner import RunManager
+from app.suite_runner import SuiteRunManager
 from app.security import UrlNotAllowedError
 
 router = APIRouter(
@@ -42,6 +44,8 @@ router = APIRouter(
 
 # run ids are uuid4 hex; validating the shape also blocks path traversal in file routes
 RunId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
+SuiteId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
+SuiteExecutionId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 POLL_SECONDS = 0.5
 KEEPALIVE_EVERY = 30  # idle polls (about 15 seconds)
 ACTIVE = ("queued", "running", "needs_approval")
@@ -80,7 +84,6 @@ async def create_run(
                 status_code=401,
                 detail="Invalid or missing API key",
             )
-
 
     if settings.demo_mode:
         try:
@@ -133,9 +136,53 @@ async def list_suites(repo: RunRepository = Depends(get_repo)) -> list[TestSuite
 
 
 @router.delete("/suites/{suite_id}", status_code=204)
-async def delete_suite(suite_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], repo: RunRepository = Depends(get_repo)) -> None:
+async def delete_suite(suite_id: SuiteId, repo: RunRepository = Depends(get_repo)) -> None:
     if not await repo.delete_suite(suite_id):
         raise HTTPException(status_code=404, detail="Test suite not found")
+
+
+@router.post(
+    "/suites/{suite_id}/executions",
+    status_code=202,
+    response_model=SuiteExecution,
+    dependencies=[Depends(rate_limit)],
+)
+async def start_suite_execution(
+    suite_id: SuiteId,
+    request: Request,
+    manager: SuiteRunManager = Depends(get_suite_manager),
+) -> SuiteExecution:
+    """Start a sequential suite run that continues on the server if the dashboard closes."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Suite execution is disabled in the public demo")
+    try:
+        execution = await manager.start(suite_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if execution is None:
+        raise HTTPException(status_code=404, detail="Test suite not found")
+    return execution
+
+
+@router.get("/suites/{suite_id}/executions", response_model=list[SuiteExecution])
+async def list_suite_executions(
+    suite_id: SuiteId,
+    repo: RunRepository = Depends(get_repo),
+) -> list[SuiteExecution]:
+    if await repo.get_suite(suite_id) is None:
+        raise HTTPException(status_code=404, detail="Test suite not found")
+    return await repo.list_suite_executions(suite_id)
+
+
+@router.get("/suite-executions/{execution_id}", response_model=SuiteExecution)
+async def get_suite_execution(
+    execution_id: SuiteExecutionId,
+    repo: RunRepository = Depends(get_repo),
+) -> SuiteExecution:
+    execution = await repo.get_suite_execution(execution_id)
+    if execution is None:
+        raise HTTPException(status_code=404, detail="Suite execution not found")
+    return execution
 
 
 @router.get("/stats")
@@ -207,7 +254,6 @@ async def run_report(
     return PlainTextResponse(markdown_report(run), media_type="text/markdown")
 
 
-
 @router.get("/runs/{run_id}/evidence")
 async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> Response:
     """Download a portable evidence bundle for a completed run."""
@@ -249,23 +295,21 @@ async def run_events(run_id: RunId, request: Request, repo: RunRepository = Depe
         nonlocal last_id
         idle = 0
         while not await request.is_disconnected():
-            # Read the status BEFORE the events: finish_run is atomic, so if the status is already
-            # final, every event (including run_finished) is already stored and we cannot miss one.
             status = await repo.get_status(run_id)
             events = await repo.get_events_after(run_id, last_id)
             for event in events:
                 last_id = event.id
                 yield f"id: {event.id}\nevent: {event.type}\ndata: {json.dumps(event.data)}\n\n"
                 if event.type == "run_finished":
-                    return  # the run is over, close the stream
+                    return
             if events:
                 idle = 0
                 continue
             if status not in ACTIVE:
-                return  # reconnecting client that already saw everything
+                return
             idle += 1
             if idle % KEEPALIVE_EVERY == 0:
-                yield ": keepalive\n\n"  # comment line stops proxies closing an idle connection
+                yield ": keepalive\n\n"
             await asyncio.sleep(POLL_SECONDS)
 
     return StreamingResponse(

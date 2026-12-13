@@ -25,6 +25,7 @@ from app.llm.base import LLMClient
 from app.llm.factory import build_llm
 from app.observability import build_tracer
 from app.runner import RunManager
+from app.suite_runner import SuiteRunManager
 
 log = logging.getLogger(__name__)
 
@@ -44,13 +45,18 @@ def create_app(
         engine = make_engine(settings.database_url)
         await init_db(engine)
         repo = RunRepository(make_session_factory(engine))
-        orphaned = await repo.fail_orphaned_runs()
-        if orphaned:
-            log.warning("Closed %d runs left over from a previous process", orphaned)
+        orphaned_runs = await repo.fail_orphaned_runs()
+        orphaned_suites = await repo.fail_orphaned_suite_executions()
+        if orphaned_runs or orphaned_suites:
+            log.warning(
+                "Closed %d orphaned runs and %d interrupted suite executions",
+                orphaned_runs,
+                orphaned_suites,
+            )
 
-        async with AsyncExitStack() as stack:  # closes the checkpointer connection on shutdown
+        async with AsyncExitStack() as stack:
             checkpointer = await open_checkpointer(settings, stack)
-            llm_client = llm or build_llm(settings)  # fail fast on a missing API key
+            llm_client = llm or build_llm(settings)
             log.info(
                 "LLM configuration: provider=%s primary=%s fallback=%s",
                 settings.llm_provider,
@@ -72,13 +78,16 @@ def create_app(
                 tracer=tracer,
                 checkpointer=checkpointer,
             )
+            suite_manager = SuiteRunManager(repo=repo, runs=manager, settings=settings)
             app.state.settings = settings
             app.state.repo = repo
             app.state.cache = cache
             app.state.manager = manager
+            app.state.suite_manager = suite_manager
             app.state.gate = gate
             log.info("Agent engine: %s | tracing: %s", settings.agent_engine, type(tracer).__name__)
             yield
+            await suite_manager.shutdown()
             await manager.shutdown()
             await browser_runtime.close()
             await cache.aclose()
@@ -99,14 +108,12 @@ def create_app(
         """Liveness probe for Docker/Render."""
         return {"status": "ok", "app": settings.app_name}
 
-    # Mounted last so the API routes above win. The practice shop lives at /demo-shop, the dashboard at /.
     if settings.demo_site_dir and Path(settings.demo_site_dir).is_dir():
         app.mount("/demo-shop", StaticFiles(directory=settings.demo_site_dir, html=True), name="demo-shop")
     static_ok = bool(settings.static_dir) and (Path(settings.static_dir) / "index.html").is_file()
     if static_ok:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")
     else:
-        # Say why "/" has no page instead of a bare 404, and log it so it shows up in the server window.
         log.warning("The dashboard is not served: STATIC_DIR=%r has no index.html", settings.static_dir)
 
         @app.get("/", include_in_schema=False)

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 from app.models.agent import BugInfo, StepRecord
 
 RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error", "cancelled"]
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 
@@ -116,3 +117,22 @@ class TestSuite(BaseModel):
     name: str
     test_ids: list[str]
     created_at: datetime
+
+
+class SuiteExecutionResult(BaseModel):
+    test_id: str
+    test_name: str
+    run_id: str | None = None
+    status: Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+    summary: str | None = None
+
+
+class SuiteExecution(BaseModel):
+    id: str
+    suite_id: str
+    suite_name: str
+    status: SuiteExecutionStatus
+    results: list[SuiteExecutionResult] = Field(default_factory=list)
+    summary: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
