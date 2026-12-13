@@ -174,6 +174,16 @@ class RunRepository:
             for row in rows:
                 row.status = "error"
                 row.summary = "Server restarted before the suite finished"
+                row.results = [
+                    {
+                        **item,
+                        "status": "error" if item.get("status") in {"queued", "running", "needs_approval"} else item.get("status"),
+                        "summary": "Interrupted because the TestFlow server restarted."
+                        if item.get("status") in {"queued", "running", "needs_approval"}
+                        else item.get("summary"),
+                    }
+                    for item in (row.results or [])
+                ]
                 row.finished_at = utcnow()
             await session.commit()
             return len(rows)
