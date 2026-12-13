@@ -132,7 +132,7 @@ export default function TestSuites() {
   }
 
   return (
-    <details className="sidebar-disclosure">
+    <details id="test-suites-nav" className="sidebar-disclosure">
       <summary><span>Test suites</span><span className="sidebar-disclosure-count">{suites.length}</span></summary>
       <section aria-labelledby="suites-title" className="sidebar-disclosure-content">
       <h2 id="suites-title" className="mb-2 text-base font-semibold">Test suites</h2>

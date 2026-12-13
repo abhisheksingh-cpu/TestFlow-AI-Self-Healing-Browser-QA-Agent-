@@ -12,6 +12,7 @@ import LearnedWorkflows from "@/components/LearnedWorkflows";
 import LiveBrowserStage from "@/components/LiveBrowserStage";
 import ReleaseReadiness from "@/components/ReleaseReadiness";
 import CommandPalette from "@/components/CommandPalette";
+import FlowCursor from "@/components/FlowCursor";
 import type { SavedTest } from "@/lib/types";
 import { API_URL, getApiKey, setApiKey, clearApiKey } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
@@ -84,7 +85,7 @@ export default function Home() {
 
   return (
     <div className="coworker-app min-h-screen">
-      <header className="coworker-topbar">
+      <header id="workspace-top" className="coworker-topbar">
         <div className="flex min-w-0 items-center gap-3">
           <div className="brand-mark" aria-hidden="true"><img src="/flow-mark.svg" alt="" /></div>
           <div className="min-w-0">
@@ -158,6 +159,7 @@ export default function Home() {
           </div>
         </aside>
       </main>
+      <FlowCursor />
     </div>
   );
 }
