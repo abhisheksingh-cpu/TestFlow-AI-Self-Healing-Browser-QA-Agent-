@@ -41,8 +41,8 @@ SQLAlchemy, and a Next.js dashboard.
 - Saved tests, reusable suites, server-managed sequential suite executions, and execution history.
 - Step screenshots, Markdown reports, structured JSON, ZIP evidence bundles, and generated Playwright scripts.
 - Run metrics including duration, LLM calls, token usage, and estimated cost.
-- API-key authentication, rate limiting, URL validation/SSRF protection, and credential placeholders.
-- SQLite storage by default; PostgreSQL and Redis remain optional.
+- Workspace accounts, isolated workspaces, invitations, roles, audit history, API-key authentication, rate limiting, URL validation/SSRF protection, and credential placeholders.
+- SQLite storage by default; PostgreSQL and Redis remain optional for local/single-instance setups.
 
 ## Architecture
 
@@ -118,7 +118,7 @@ The optional Chrome extension is installed manually from `browser-extension/`. I
 
 ## Assistant API
 
-All assistant endpoints require the same `X-API-Key` authentication as the rest of the live API.
+All assistant endpoints require the same authenticated workspace session or configured API key as the rest of the live API.
 
 | Endpoint | Purpose |
 |---|---|
@@ -151,8 +151,6 @@ and suite ID. It supports push, scheduled, and manual execution.
 | `GET /api/stats` | Aggregate run metrics |
 | `GET /health` | Liveness probe |
 
-All `/api` routes except `/api/config` require the configured `X-API-Key` header.
-
 ## Configuration
 
 Settings are loaded from environment variables or a `.env` file. Common options:
@@ -162,7 +160,7 @@ Settings are loaded from environment variables or a `.env` file. Common options:
 | `GEMINI_API_KEY`, `OPENAI_API_KEY` | Provider credentials |
 | `LLM_PROVIDER` | `gemini` or `openai` |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `OPENAI_MODEL` | Model selection |
-| `DATABASE_URL` | SQLite by default; PostgreSQL optional |
+| `DATABASE_URL` | SQLite by default; use durable PostgreSQL for hosted multi-user deployments |
 | `REDIS_URL` | Optional shared cache and rate-limit store |
 | `API_KEY` | Shared API key for this deployment |
 | `AGENT_ENGINE` | `loop` or `graph` |
@@ -190,10 +188,10 @@ npm run build
 
 ## Operational boundaries
 
-- This version is a **single-workspace deployment** protected by one shared API key; it does not provide per-user accounts or tenant isolation.
-- Saved tests deliberately do not store credential values. Automated suites therefore cannot silently reuse login passwords.
-- Suite execution is server-managed, but an instance restart interrupts in-flight work; the execution is marked as interrupted on the next startup rather than automatically resumed.
-- SQLite works without paid infrastructure. On ephemeral hosts, local database and screenshot files can be lost when the instance is replaced.
+- Workspace accounts and roles are persisted in the configured database. If the database file is lost, user accounts, sessions, runs, and workspace data stored there are lost too.
+- Render's local filesystem is ephemeral unless a persistent disk is mounted. For a hosted multi-user deployment, configure `DATABASE_URL` to a durable PostgreSQL database. A mounted persistent disk can be used for SQLite only when the service is configured to mount it and the database URL points inside that mount.
+- A process restart interrupts in-flight browser work; interrupted runs are marked failed during the next startup and are not automatically resumed.
+- SQLite works without paid infrastructure for local development and single-instance deployments with durable storage. Screenshots and other local artifacts also require persistent storage if they must survive instance replacement.
 - CAPTCHA, real 2FA, bot-protected pages, drag-and-drop, and canvas-heavy applications are outside the supported automation boundary.
 - AI-driven browser automation is not deterministic. Inspect run evidence before treating a result as a release sign-off.
 
