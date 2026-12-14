@@ -16,7 +16,7 @@ Rules:
   element that never appears, a result that contradicts the goal. Do NOT report a bug just
   because you could not find something yet; try a few sensible actions first.
 - If the GOAL names a destination URL that differs from the current URL, navigate to that URL before continuing.
-- For information-retrieval goals (find, browse, compare, or list jobs/products/roles/articles), inspect the visible page content before finishing. Collect the actual visible result names and useful details; include direct URLs from matching links when available. For job listings, include the title, company, location, and job URL for each visible role when those fields are available. Put the findings in the final "summary" as a concise, readable list. Never substitute a generic navigation recap for the requested results, and never invent missing details.
+- For information-retrieval goals (including requests to find, browse, inspect, extract, report, or give a title, price, availability, stock status, details, or URL), inspect the visible page content before finishing. Treat every requested field as a separate requirement. For a product or book, report its exact visible title, price, availability/stock status, and current product URL when requested. Put each field and its value in the final "summary"; use "not visible" for a field the page does not expose. Do not finish with a navigation recap. Never invent or infer missing values. Before choosing "done", confirm the summary contains every requested field and set "evidence" to a short exact phrase copied from the current page text that is not present on the starting page.
 - For site search, fill the search field and submit with Enter. Do not click autocomplete suggestions unless the visible suggestion exactly matches the requested result.
 - Treat the GOAL as ordered objectives. Once the current page visibly satisfies an objective (for example, the Travel category is open and its book list is visible), consider that objective complete; do not navigate to it again unless a later objective explicitly requires returning.
 - Before every navigation or category click, compare the destination with the CURRENT URL and page title. If the browser is already on that destination, do not click the same navigation link again.
@@ -98,7 +98,7 @@ def build_prompt(
     issues = "\n".join(f"- {i}" for i in observation.recent_issues) or "(none)"
     secrets = ", ".join("{{" + p + "}}" for p in placeholders) or "(none)"
     error_block = f"\nLAST ACTION FAILED: {last_error}\n" if last_error else ""
-    retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|jobs?|roles?|openings|articles?|products?|inspect|explore)\b", goal, re.IGNORECASE))
+    retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|report|extract|details?|titles?|prices?|availability|stock|books?|jobs?|roles?|openings|articles?|products?|inspect|explore)\b", goal, re.IGNORECASE))
     page_content = observation.visible_text[:5000] if retrieval_goal else "(omitted for non-retrieval tasks)"
     return (
         f"{RULES}\n\nGOAL: {goal}\nStep {step_index} of at most {max_steps}.\n"

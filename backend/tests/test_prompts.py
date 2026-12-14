@@ -25,3 +25,27 @@ def test_batch_prompt_explains_the_rules():
     assert '"actions"' in text and "up to 4 actions" in text
     assert "LAST" in text and "must be the only action" in text
     assert "Required fields per action" in text
+
+
+def test_product_reporting_goal_includes_visible_page_text():
+    from app.agent.prompts import build_prompt
+    from app.models.agent import Observation
+
+    observation = Observation(
+        url="https://books.toscrape.com/catalogue/example_1/index.html",
+        title="Example book",
+        elements=[],
+        visible_text="Example book £12.34 In stock",
+    )
+    text = build_prompt(
+        goal="Open the book and report its title, price, availability, and product URL.",
+        observation=observation,
+        history=[],
+        last_error=None,
+        placeholders=[],
+        step_index=3,
+        max_steps=10,
+    )
+    assert "Example book £12.34 In stock" in text
+    assert "product URL" in text
+    assert "every requested field" in text
