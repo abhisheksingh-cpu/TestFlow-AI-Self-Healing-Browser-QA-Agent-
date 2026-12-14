@@ -115,6 +115,16 @@ class EventRow(WorkspaceOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RunCheckpointRow(WorkspaceOwned, Base):
+    """Latest durable safe-boundary snapshot for a run; never stores credential values."""
+
+    __tablename__ = "run_checkpoints"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class SavedTestRow(WorkspaceOwned, Base):
     __tablename__ = "saved_tests"
 

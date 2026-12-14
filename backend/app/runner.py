@@ -73,6 +73,9 @@ class DbRecorder:
         await asyncio.to_thread(write)  # file I/O off the event loop
         return f"/api/runs/{self._run_id}/steps/{index}/screenshot"
 
+    async def checkpoint(self, data: dict) -> None:
+        await self._repo.save_checkpoint(self._run_id, data)
+
 
 class RunManager:
     def __init__(
@@ -98,6 +101,26 @@ class RunManager:
         self._tasks: dict[str, asyncio.Task] = {}
         self._slots = asyncio.Semaphore(settings.max_concurrent_runs)  # one browser per slot
 
+    async def recover_interrupted_runs(self) -> int:
+        """Restart only runs with a durable ready checkpoint and no stored credentials."""
+        if self._settings.agent_engine != "loop":
+            return 0
+        recoverable = await self._repo.list_recoverable_runs()
+        started = 0
+        for item in recoverable:
+            run_id = item["id"]
+            if run_id in self._tasks:
+                continue
+            checkpoint = item["checkpoint"]
+            max_steps = int(checkpoint.get("max_steps") or self._settings.max_steps_default)
+            task = asyncio.create_task(
+                self._execute(run_id, item["url"], item["goal"], {}, max_steps, resume_checkpoint=checkpoint)
+            )
+            self._tasks[run_id] = task
+            task.add_done_callback(lambda _t, key=run_id: self._tasks.pop(key, None))
+            started += 1
+        return started
+
     async def start_run(self, request: CreateRunRequest) -> str:
         """Validate, store, and start a run. Returns immediately with the run id."""
         assert request.url is not None and request.goal is not None  # a scenario was already turned into these
@@ -122,7 +145,10 @@ class RunManager:
             task.cancel()
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
-    async def _execute(self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int) -> None:
+    async def _execute(
+        self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
+        resume_checkpoint: dict | None = None,
+    ) -> None:
         settings = self._settings
         start_metrics()  # fresh counters for this run (this task's own context)
         recorder = DbRecorder(self._repo, run_id, settings.data_dir)
@@ -161,14 +187,17 @@ class RunManager:
                                 "of its limit. Wait for memory to recover and retry."
                             )
                     await self._repo.set_status(run_id, "running")
-                    await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
+                    await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
                     async with self._runtime.new_session() as browser:
-                        outcome = await asyncio.wait_for(
-                            agent.run(
-                                browser=browser, start_url=url, goal=goal, credentials=credentials, max_steps=max_steps
-                            ),
-                            timeout=timeout,
-                        )
+                        run_args = {
+                            "browser": browser, "start_url": url, "goal": goal,
+                            "credentials": credentials, "max_steps": max_steps,
+                        }
+                        # Graph engine has its own state model; recovery is deliberately enabled
+                        # only for the default loop engine until graph-state restoration is covered.
+                        if resume_checkpoint is not None and settings.agent_engine == "loop":
+                            run_args["resume_checkpoint"] = resume_checkpoint
+                        outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
                 root.update(output={"status": outcome.status, "summary": outcome.summary})
         except asyncio.CancelledError:
             outcome = Outcome(status="cancelled", summary="Run cancelled", **metrics_fields(settings))

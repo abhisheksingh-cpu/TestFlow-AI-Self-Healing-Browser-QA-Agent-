@@ -188,3 +188,43 @@ async def test_evidence_that_was_already_on_the_start_page_is_dropped(tmp_path):
     agent, browser, rec = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
     await run(agent, browser)
     assert rec.steps[-1].evidence is None
+
+
+
+async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_steps(tmp_path):
+    from app.models.agent import StepRecord
+
+    browser = FakeBrowser(page_texts=["Order confirmed"])
+    agent, browser, recorder = build(tmp_path, [DONE_WITH_EVIDENCE], browser)
+    prior_step = StepRecord(
+        index=1, action="click", element_ref=1, element_label="Open product",
+        status="ok", url="http://demo.test/catalog",
+    )
+    checkpoint = {
+        "phase": "ready",
+        "url": "http://demo.test/product/1",
+        "title": "Product",
+        "step_index": 1,
+        "max_steps": 5,
+        "history": [prior_step.model_dump()],
+        "heals": 0,
+        "failures_in_row": 0,
+        "last_error": None,
+        "start_text": "Catalog",
+        "start_title": "Store",
+        "has_credentials": False,
+    }
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Inspect the product",
+        credentials={},
+        max_steps=5,
+        resume_checkpoint=checkpoint,
+    )
+
+    assert browser.opened == ["http://demo.test/product/1"]
+    assert outcome.status == "passed"
+    assert outcome.steps == 2
+    assert recorder.steps[-1].index == 2
