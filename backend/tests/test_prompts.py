@@ -73,3 +73,34 @@ def test_general_retrieval_terms_include_page_content():
         max_steps=5,
     )
     assert "Available balance: $42.00" in text
+
+def test_planner_receives_component_semantics_and_safe_interaction_guidance():
+    from app.models.agent import Observation
+    from app.browser.dom import parse_elements
+
+    observation = Observation(
+        url="https://example.com",
+        title="Preferences",
+        elements=parse_elements([{
+            "role": "button",
+            "text": "Email alerts",
+            "semanticRole": "switch",
+            "componentType": "switch",
+            "state": {"checked": False, "expanded": None},
+            "context": "Notification preferences",
+        }]),
+    )
+    text = build_prompt(
+        goal="Enable email alerts.",
+        observation=observation,
+        history=[],
+        last_error=None,
+        placeholders=[],
+        step_index=1,
+        max_steps=5,
+    )
+    assert "aria=switch" in text
+    assert "component=switch" in text
+    assert "checked:False" in text
+    assert 'value "true"' in text
+    assert "never assume a particular website" in text
