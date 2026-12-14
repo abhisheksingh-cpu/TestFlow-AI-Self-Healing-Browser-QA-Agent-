@@ -174,7 +174,7 @@ def navigate(url):
     return AgentAction(action="navigate", value=url, reasoning="model navigate")
 
 
-def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL, science_late=False):
+def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL, science_late=False, browser=None):
     """Run the real graph. `policy(observation, calls)` is the scripted model; returns (outcome, browser, model_calls)."""
     calls: list[str] = []
 
@@ -198,7 +198,7 @@ def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_ste
         llm=None, cache=None, settings=_settings(), recorder=FakeRecorder(), run_id="t",
         gate=None, on_status=lambda s: asyncio.sleep(0), tracer=FakeTracer(),
     )
-    browser = FakeBrowser(start, products_visible=products_visible, science_late=science_late)
+    browser = browser or FakeBrowser(start, products_visible=products_visible, science_late=science_late)
     outcome = asyncio.run(
         agent.run(browser=browser, start_url=start, goal=goal, credentials={}, max_steps=max_steps)
     )
@@ -454,6 +454,7 @@ def test_graph_compares_full_listing_before_opening_price_winner(monkeypatch):
             "and stock status, product URL, the number of books inspected, and the comparison."
         ),
         max_steps=8,
+        browser=ComparisonBrowser(SCIENCE),
     )
 
     assert browser.visited == [selected_url]
