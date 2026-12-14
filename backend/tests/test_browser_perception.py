@@ -1,6 +1,9 @@
 import pytest
 
-from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements\nfrom app.browser.playwright_browser import parse_scroll_command\nfrom app.browser.base import ActionError\nfrom app.models.agent import AgentAction
+from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements
+from app.browser.playwright_browser import parse_scroll_command
+from app.browser.base import ActionError
+from app.models.agent import AgentAction
 from app.models.agent import Observation
 
 
@@ -77,7 +80,9 @@ def test_structural_extractor_covers_common_content_regions():
     assert "rows" in STRUCTURE_JS
     assert "items" in STRUCTURE_JS
     assert "links" in STRUCTURE_JS
-\n\n@pytest.mark.parametrize("command,expected", [
+
+
+@pytest.mark.parametrize("command,expected", [
     ("down", ("down", 600)),
     ("up:1200", ("up", 1200)),
     ("top", ("top", 0)),
