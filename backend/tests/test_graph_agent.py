@@ -109,14 +109,14 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
     home = make_obs("Travel").model_copy(update={
         "url": "https://books.toscrape.com/",
         "elements": [make_obs("Travel").elements[0].model_copy(
-            update={"href": "/catalogue/category/books/travel_2/index.html"}
+            update={"role": "link", "href": "/catalogue/category/books/travel_2/index.html"}
         )],
     })
     travel = make_obs("Travel", "It's Only the Himalayas").model_copy(update={
         "url": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
         "elements": [
             make_obs("Travel", "It's Only the Himalayas").elements[0].model_copy(
-                update={"href": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html"}
+                update={"role": "link", "href": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html"}
             ),
             make_obs("Travel", "It's Only the Himalayas").elements[1].model_copy(
                 update={"href": "/catalogue/its-only-the-himalayas_981/index.html"}
@@ -125,13 +125,17 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
     })
     agent, browser, _, _ = build(
         tmp_path,
-        [CLICK_1, CLICK_1, CLICK_2, DONE],
+        [CLICK_1, CLICK_2, DONE],
         FakeBrowser([home, travel]),
     )
     outcome = await run(agent, browser)
     assert outcome.status == "passed"
     assert browser.performed == [("click", 1, None), ("click", 2, None)]
-    assert "Skipped repeated action" in agent._llm.prompts[2]
+    # Assert against the actionable element list, not prior-action history.
+    prompt = agent._llm.prompts[1]
+    interactive = prompt.split("Interactive elements:\n", 1)[1].split("Visible page text", 1)[0]
+    assert '"Travel"' not in interactive
+    assert '"It\'s Only the Himalayas"' in interactive
 
 
 async def test_repeated_action_replans_are_bounded(tmp_path):
