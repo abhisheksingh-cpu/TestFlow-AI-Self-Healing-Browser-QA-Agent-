@@ -137,7 +137,8 @@ def verify_product_report(
         if not comparison or not re.search(direction, comparison.group(1), re.I):
             return "The report is missing an explicit comparison explaining the requested price ranking."
         count = re.search(r"(?im)^\s*books inspected\s*:\s*(\d+)\s*$", summary)
-        if not count:
+        count_requested = bool(re.search(r"\b(?:number|count|how many)\b", requested))
+        if count_requested and not count:
             return "The report must state how many books were inspected."
         listing = "\n".join(listing_texts or [])
         if not listing.strip():
@@ -151,7 +152,7 @@ def verify_product_report(
         expected = max(prices) if highest else min(prices)
         if float(selected_price.group(1).replace(",", "")) != expected:
             return "The selected book's price does not match the requested ranking in the captured category listing."
-        if int(count.group(1)) != len(prices):
+        if count and int(count.group(1)) != len(prices):
             return "The reported inspected-book count does not match the captured listing price count."
 
     path = urlparse(page_url).path.lower()
