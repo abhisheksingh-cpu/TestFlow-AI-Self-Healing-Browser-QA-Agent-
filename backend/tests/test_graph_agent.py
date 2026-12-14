@@ -105,6 +105,35 @@ async def test_repeated_successful_action_triggers_replan_and_next_objective(tmp
     assert "Skipped repeated action" in agent._llm.prompts[2]
 
 
+async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
+    home = make_obs("Travel").model_copy(update={
+        "url": "https://books.toscrape.com/",
+        "elements": [make_obs("Travel").elements[0].model_copy(
+            update={"href": "/catalogue/category/books/travel_2/index.html"}
+        )],
+    })
+    travel = make_obs("Travel", "It's Only the Himalayas").model_copy(update={
+        "url": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        "elements": [
+            make_obs("Travel", "It's Only the Himalayas").elements[0].model_copy(
+                update={"href": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html"}
+            ),
+            make_obs("Travel", "It's Only the Himalayas").elements[1].model_copy(
+                update={"href": "/catalogue/its-only-the-himalayas_981/index.html"}
+            ),
+        ],
+    })
+    agent, browser, _, _ = build(
+        tmp_path,
+        [CLICK_1, CLICK_1, CLICK_2, DONE],
+        FakeBrowser([home, travel]),
+    )
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed"
+    assert browser.performed == [("click", 1, None), ("click", 2, None)]
+    assert "Skipped repeated action" in agent._llm.prompts[2]
+
+
 async def test_repeated_action_replans_are_bounded(tmp_path):
     agent, browser, _, _ = build(tmp_path, [CLICK_1] * 6)
     outcome = await run(agent, browser)
