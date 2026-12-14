@@ -41,9 +41,9 @@ def parse_scroll_command(value: str) -> tuple[str, int]:
     """Validate a bounded, site-independent page scroll command."""
     parts = value.strip().casefold().split(":", 1)
     direction = parts[0]
-    if direction not in {"down", "up", "top", "bottom"}:
+    if direction not in {"down", "up", "top", "bottom", "into_view"}:
         raise ActionError("Scroll value must be down, up, top, bottom, or a direction with pixels.")
-    if direction in {"top", "bottom"} and len(parts) == 1:
+    if direction in {"top", "bottom", "into_view"} and len(parts) == 1:
         return direction, 0
     if direction in {"top", "bottom"}:
         raise ActionError("Pixel distances are only supported for up and down scrolling.")
