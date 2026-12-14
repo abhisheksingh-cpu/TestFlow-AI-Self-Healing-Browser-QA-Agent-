@@ -208,6 +208,7 @@ class GraphAgent(Agent):
                     current.netloc.lower(),
                     current.path.rstrip("/") or "/",
                     current.query,
+                    current.fragment,
                 )
                 actionable_elements = []
                 for element in observation.elements:
@@ -218,6 +219,7 @@ class GraphAgent(Agent):
                             destination.netloc.lower(),
                             destination.path.rstrip("/") or "/",
                             destination.query,
+                            destination.fragment,
                         )
                         if destination_page == current_page:
                             continue
