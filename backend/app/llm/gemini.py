@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import time
 
 from google import genai
@@ -21,19 +22,34 @@ DAILY_QUOTA_MARKERS = (
 )
 
 
+def _status_code(exc: Exception) -> int | None:
+    """Read HTTP status from SDK attributes or its rendered error message."""
+    for attribute in ("code", "status_code"):
+        value = getattr(exc, attribute, None)
+        try:
+            if value is not None:
+                return int(value)
+        except (TypeError, ValueError):
+            pass
+
+    # Google SDK versions differ: some expose code=503, while others only
+    # include "503 UNAVAILABLE" in the exception text.
+    match = re.search(r"(?<!\\d)(429|500|502|503|504)(?!\\d)", str(exc))
+    return int(match.group(1)) if match else None
+
+
 def _is_daily_quota(exc: Exception) -> bool:
     """Recognize hard daily caps across Google SDK exception representations."""
     message = str(exc).lower()
     has_daily_marker = any(marker in message for marker in DAILY_QUOTA_MARKERS)
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    return has_daily_marker and (code in (None, 429, "429") or "resource_exhausted" in message)
+    code = _status_code(exc)
+    return has_daily_marker and (code in (None, 429) or "resource_exhausted" in message)
 
 
 def _is_transient(exc: Exception) -> bool:
     if _is_daily_quota(exc):
         return False
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    return code in TRANSIENT_CODES or str(code) in {str(value) for value in TRANSIENT_CODES}
+    return _status_code(exc) in TRANSIENT_CODES
 
 
 class GeminiClient:
@@ -75,11 +91,13 @@ class GeminiClient:
             raise
         except Exception as exc:
             daily_quota = _is_daily_quota(exc)
+            status_code = _status_code(exc)
             log.warning(
-                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s daily_quota=%s",
+                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s status_code=%s daily_quota=%s",
                 self._model,
                 time.monotonic() - started,
                 type(exc).__name__,
+                status_code,
                 daily_quota,
             )
             raise LLMError(
