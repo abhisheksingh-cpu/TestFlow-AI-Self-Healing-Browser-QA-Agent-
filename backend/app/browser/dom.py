@@ -11,7 +11,7 @@ from app.models.agent import PageElement
 # Runs inside the page. Returns one record per visible, enabled, interactive element.
 EXTRACT_JS = r"""
 (maxElements) => {
-  const q = (s) => s.replace(/\\\\/g, "\\\\\\\").replace(/"/g, '\\"');
+  const q = (s) => CSS.escape(s);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const st = window.getComputedStyle(el);
