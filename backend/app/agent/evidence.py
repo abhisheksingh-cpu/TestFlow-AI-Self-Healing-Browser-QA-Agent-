@@ -112,9 +112,6 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
         if role == "button" or semantic == "button" or component == "button":
             return "button"
         return None
-    if not required_roles:
-        return None
-
     # Split the report into independently attributable entries; don't let one
     # control's label or type satisfy another control's requirements.
     entries = [

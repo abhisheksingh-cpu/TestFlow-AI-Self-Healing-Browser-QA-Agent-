@@ -306,3 +306,16 @@ def test_control_type_must_be_in_the_same_report_entry_as_its_label():
     )
     assert error is not None
     assert "Password" in error and "Username" in error
+
+
+def test_control_inventory_includes_custom_semantic_checkbox_and_select_controls():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Preferences",
+        elements=[
+            PageElement(ref=1, role="button", text="Remember me", component_type="checkbox", semantic_role="checkbox", accessible_name="Remember me"),
+            PageElement(ref=2, role="select", text="Country", component_type="select", accessible_name="Country"),
+        ],
+    )
+    report = "Remember me — input (checkbox); Country — input (select)."
+    assert verify_read_only_report(report, observation, "Inspect every visible input.") is None
