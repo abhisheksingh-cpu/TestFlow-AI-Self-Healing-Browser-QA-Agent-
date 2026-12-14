@@ -11,7 +11,7 @@ from app.models.agent import PageElement
 # Runs inside the page. Returns one record per visible, enabled, interactive element.
 EXTRACT_JS = r"""
 (maxElements) => {
-  const q = (s) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const q = (s) => CSS.escape(s);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const st = window.getComputedStyle(el);
@@ -29,9 +29,9 @@ EXTRACT_JS = r"""
     return parts.join(" > ");
   };
   const nodes = document.querySelectorAll('a[href], button, input, select, textarea, [role="button"]');
-  const out = [];
+  const candidates = [];
+  let order = 0;
   for (const el of nodes) {
-    if (out.length >= maxElements) break;
     if (!visible(el) || el.disabled) continue;
     const tag = el.tagName.toLowerCase();
     const type = (el.getAttribute("type") || "").toLowerCase();
@@ -49,9 +49,8 @@ EXTRACT_JS = r"""
       el.getAttribute("aria-label") || assoc || el.getAttribute("placeholder") ||
       (isTextField ? "" : (el.innerText || el.value || "")) ||
       el.getAttribute("title") || el.getAttribute("name") || ""
-    ).trim().replace(/\s+/g, " ").slice(0, 60);
+    ).trim().replace(/\\s+/g, " ").slice(0, 60);
 
-    // Locators, most stable first. The executor tries them in this order (Tier 1 healing).
     const locators = [];
     const testid = el.getAttribute("data-testid");
     if (testid) locators.push(`[data-testid="${q(testid)}"]`);
@@ -65,9 +64,25 @@ EXTRACT_JS = r"""
     if ((role === "button" || role === "link") && label) locators.push(`role=${role}[name="${q(label)}"]`);
     locators.push(cssPath(el));
 
-    out.push({ role, text: label, inputType: type, placeholder: ph || "", href: role === "link" && (el.href.startsWith("http://") || el.href.startsWith("https://")) ? el.href : "", locators });
+    const inProductCard = role === "link" && Boolean(
+      el.closest('.product_pod, [itemtype*="Product"], [class*="product-card"], [class*="product-item"]')
+    );
+    candidates.push({
+      priority: inProductCard ? 0 : 1,
+      order: order++,
+      element: {
+        role, text: label, inputType: type, placeholder: ph || "",
+        href: role === "link" && (el.href.startsWith("http://") || el.href.startsWith("https://")) ? el.href : "",
+        locators
+      }
+    });
   }
-  return out;
+
+  // Product cards often appear after a long sidebar/menu in DOM order. Put their links
+  // first so the bounded observation still includes the actual listing, preserving the
+  // DOM order among product links (and therefore the meaning of "first product").
+  candidates.sort((a, b) => a.priority - b.priority || a.order - b.order);
+  return candidates.slice(0, maxElements).map(candidate => candidate.element);
 }
 """
 
