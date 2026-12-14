@@ -106,6 +106,9 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
         if label.casefold() not in report:
             missing.append(f"{element.role} '{label}' (label missing)")
             continue
+        label_match = re.search(re.escape(label), report)
+        entry = report[label_match.end():] if label_match else ""
+        entry = re.split(r"[;\\n]", entry, maxsplit=1)[0]
         kind = (element.input_type or element.component_type or element.role).casefold()
         if element.role == "input":
             aliases = {
@@ -116,12 +119,12 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
                 "select": ("select", "dropdown", "combobox"),
             }
             accepted = aliases.get(kind, (kind,))
-            if not any(token in report for token in accepted):
+            if not any(token in entry for token in accepted):
                 missing.append(f"input '{label}' (type {kind} missing)")
         else:
-            if "button" not in report:
+            if "button" not in entry:
                 missing.append(f"button '{label}' (type missing)")
-            if element.input_type and element.input_type.casefold() not in report:
+            if element.input_type and element.input_type.casefold() not in entry:
                 missing.append(f"button '{label}' (type {element.input_type} missing)")
     if missing:
         return "The control inventory is incomplete: " + "; ".join(missing[:12]) + "."

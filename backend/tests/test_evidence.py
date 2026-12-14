@@ -272,3 +272,13 @@ def test_control_inventory_verifier_rejects_missing_input_type():
     )
     error = verify_read_only_report("Search field is visible.", observation, "Inspect every input.")
     assert error and "type" in error
+
+
+def test_control_label_cannot_substitute_for_its_reported_type():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test/login", title="Login",
+        elements=[PageElement(ref=1, role="input", text="Password", input_type="password")],
+    )
+    error = verify_read_only_report("Password — input (text).", observation, "Inspect every input.")
+    assert error and "type password missing" in error
