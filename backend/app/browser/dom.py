@@ -146,7 +146,7 @@ EXTRACT_JS = r"""
 # over tables, lists, cards and page landmarks without relying on site-specific selectors.
 STRUCTURE_JS = r"""
 () => {
-  const clean = (v, n = 180) => (v || "").replace(/\\s+/g, " ").trim().slice(0, n);
+  const clean = (v, n = 180) => (v || "").replace(/\s+/g, " ").trim().slice(0, n);
   const visible = (el) => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
