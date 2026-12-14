@@ -87,6 +87,7 @@ def test_structural_extractor_covers_common_content_regions():
     ("up:1200", ("up", 1200)),
     ("top", ("top", 0)),
     ("bottom", ("bottom", 0)),
+    ("into_view", ("into_view", 600)),
 ])
 def test_scroll_commands_are_bounded_and_normalized(command, expected):
     assert parse_scroll_command(command) == expected
