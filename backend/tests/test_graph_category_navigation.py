@@ -404,3 +404,60 @@ def test_price_comparison_selects_lowest_price():
     )
     assert selected.text == "Book B"
     assert facts["winner_price"] == "£25.00"
+
+
+def test_graph_compares_full_listing_before_opening_price_winner(monkeypatch):
+    selected_url = SECOND
+    listing_url = SCIENCE
+    listing_text = "Book A\n£40.00\nBook B\n£55.00\nBook C\n£55.00"
+    report = (
+        "Books inspected: 3\n"
+        "Title: Book B\n"
+        "Price: £55.00\n"
+        "Availability and stock status: In stock (7 available)\n"
+        f"Product URL: {selected_url}\n"
+        "Comparison: Book B has the highest displayed price (£55.00). "
+        "The tie was resolved by selecting the first book in page order."
+    )
+
+    class ComparisonBrowser(FakeBrowser):
+        @property
+        def text(self):
+            return "Book B £55.00 In stock (7 available)" if self.url == selected_url else ""
+
+        async def observe(self, max_elements):
+            self.observe_limits.append(max_elements)
+            if self.url == listing_url:
+                elements = [
+                    PageElement(ref=1, role="link", text="Book A", href=PRODUCT),
+                    PageElement(ref=2, role="link", text="Book B", href=SECOND),
+                    PageElement(ref=3, role="link", text="Book C", href="/catalogue/book-c_810/index.html"),
+                ]
+                return Observation(
+                    url=self.url, title="Science", elements=elements, visible_text=listing_text
+                )
+            return Observation(url=self.url, title="Book B", elements=[], visible_text=self.text)
+
+    def policy(obs, calls):
+        assert obs.url == selected_url, "The model must not choose a product before deterministic comparison."
+        return AgentAction(
+            action="done", summary=report, evidence="Book B", reasoning="Report verified comparison."
+        )
+
+    outcome, browser, calls = run_agent(
+        monkeypatch,
+        policy,
+        start=SCIENCE,
+        goal=(
+            "Navigate to the Science category. Inspect every book on the first page and identify "
+            "the highest displayed price. Open the winner and report its title, price, availability "
+            "and stock status, product URL, the number of books inspected, and the comparison."
+        ),
+        max_steps=8,
+    )
+
+    assert browser.visited == [selected_url]
+    assert calls == [selected_url]
+    assert outcome.status == "passed", outcome.summary
+    assert "Books inspected: 3" in outcome.summary
+    assert "Book B" in outcome.summary
