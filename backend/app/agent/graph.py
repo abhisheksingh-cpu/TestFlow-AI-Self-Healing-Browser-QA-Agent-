@@ -40,6 +40,7 @@ from app.models.agent import (
     StepRecord,
 )
 from app.observability import Tracer, current_metrics, metrics_fields
+from app.memory_probe import log_memory
 from app.security import PlaceholderError, redact, site_domain_for_start, substitute_placeholders
 
 
@@ -237,6 +238,12 @@ class GraphAgent(Agent):
             index = state["step_index"] + 1  # number of the first step planned from this page
             with self._tracer.span("observe", metadata={"step": index}):
                 observation = await browser.observe(settings.max_elements)
+                log_memory(
+                    "observe.dom",
+                    step=index,
+                    host=urlsplit(observation.url).netloc,
+                    elements=len(observation.elements),
+                )
                 # Do not offer links that only navigate to the page already open.
                 # Otherwise the model can repeatedly choose a category's own menu link;
                 # duplicate-action replanning alone cannot make progress if that link
@@ -266,6 +273,7 @@ class GraphAgent(Agent):
                 if len(actionable_elements) != len(observation.elements):
                     observation = observation.model_copy(update={"elements": actionable_elements})
                 box["png"] = await browser.screenshot()
+                log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
             shot_url = await rec.screenshot(index, box["png"])
             await rec.event(
                 "observation",
@@ -363,6 +371,12 @@ class GraphAgent(Agent):
                 step_index=index,
                 max_steps=max_steps,
                 max_actions=batch,
+            )
+            log_memory(
+                "decide.before_llm",
+                step=index,
+                png_kb=len(box["png"]) // 1024,
+                vision=settings.use_vision,
             )
             metrics = current_metrics()
             tokens_before = (metrics.input_tokens, metrics.output_tokens) if metrics else (0, 0)
@@ -537,6 +551,7 @@ class GraphAgent(Agent):
                 value = substitute_placeholders(action.value, credentials) if action.value else None
                 with self._tracer.span("act", metadata={"step": state["step_index"], "action": action.action}):
                     result = await browser.perform(action, element, value)
+                    log_memory("act.after", step=state["step_index"], action=action.action)
             except (ActionError, PlaceholderError) as exc:
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0
