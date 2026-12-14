@@ -109,7 +109,10 @@ def _describe(exc: Exception) -> str:
 def _retry_context(observation: Observation) -> str:
     """List valid element refs without repeating labels already present in the base prompt."""
     if not observation.elements:
-        return "Available element references: none."
+        return (
+            "Available element references: none. "
+            "For navigate, press_key, done, and report_bug, use null element_ref."
+        )
 
     refs = ", ".join(str(element.ref) for element in observation.elements)
     return (
