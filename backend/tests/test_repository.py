@@ -85,3 +85,43 @@ async def test_orphan_recovery_does_not_close_a_finished_run(repo):
     events = await repo.get_events_after(run_id, 0)
     assert run.status == "passed"
     assert [event.type for event in events].count("run_finished") == 1
+
+
+
+async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
+    run_id = await repo.create_run("http://x.test", "Read product details")
+    checkpoint = {
+        "version": 1,
+        "phase": "ready",
+        "url": "http://x.test/products",
+        "title": "Products",
+        "step_index": 2,
+        "max_steps": 10,
+        "history": [],
+        "has_credentials": False,
+    }
+    await repo.save_checkpoint(run_id, checkpoint)
+
+    assert await repo.get_checkpoint(run_id) == checkpoint
+    recoverable = await repo.list_recoverable_runs()
+    assert len(recoverable) == 1
+    assert recoverable[0]["id"] == run_id
+    assert recoverable[0]["checkpoint"]["url"] == "http://x.test/products"
+    assert await repo.fail_orphaned_runs() == 0
+    assert (await repo.get_run(run_id)).status == "queued"
+
+
+async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(repo):
+    run_id = await repo.create_run("http://x.test", "Submit a form")
+    await repo.set_status(run_id, "running")
+    await repo.save_checkpoint(run_id, {
+        "version": 1,
+        "phase": "action_started",
+        "url": "http://x.test/form",
+        "has_credentials": False,
+        "action": {"action": "click", "element_ref": 2},
+    })
+
+    assert await repo.list_recoverable_runs() == []
+    assert await repo.fail_orphaned_runs() == 1
+    assert (await repo.get_run(run_id)).status == "error"
