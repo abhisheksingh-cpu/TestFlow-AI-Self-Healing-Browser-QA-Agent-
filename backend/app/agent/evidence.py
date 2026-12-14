@@ -8,6 +8,7 @@ Verified evidence becomes an assertion in the exported test.
 import logging
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 log = logging.getLogger(__name__)
 
@@ -56,3 +57,37 @@ async def safe_page_text(browser: Any) -> str:
     except Exception:
         log.debug("Could not read the page text", exc_info=True)
         return ""
+
+
+
+def verify_product_report(summary: str | None, page_text: str, page_url: str) -> str | None:
+    """Require every requested product field to be explicitly reported and page-grounded."""
+    if not summary:
+        return "The product report is empty."
+
+    fields = {
+        "title": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:exact\\s+book\\s+)?title\\s*:\\s*(.+?)\\s*$",
+        "price": r"(?im)^\\s*(?:\\d+[.)]\\s*)?price\\s*:\\s*(.+?)\\s*$",
+        "availability": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:availability(?:\\s+and\\s+stock\\s+status)?|stock(?:\\s+status)?)\\s*:\\s*(.+?)\\s*$",
+        "product URL": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:product\\s+)?url\\s*:\\s*(https?://\\S+)\\s*$",
+    }
+    values: dict[str, str] = {}
+    for name, pattern in fields.items():
+        match = re.search(pattern, summary)
+        if not match:
+            return f"The product report is missing the {name} field."
+        values[name] = match.group(1).strip().rstrip(".")
+
+    if not values["title"] or values["title"].casefold() not in page_text.casefold():
+        return "The reported title is not present in the final visible page text."
+    if not values["price"] or values["price"].casefold() not in page_text.casefold():
+        return "The reported price is not present in the final visible page text."
+    if not values["availability"] or values["availability"].casefold() not in page_text.casefold():
+        return "The reported availability/stock status is not present in the final visible page text."
+    if values["product URL"].rstrip("/") != page_url.rstrip("/"):
+        return "The reported product URL does not match the browser's final URL."
+
+    path = urlparse(page_url).path.lower()
+    if "/category/" in path or not path.endswith("/index.html"):
+        return "The final URL is not a product detail page."
+    return None
