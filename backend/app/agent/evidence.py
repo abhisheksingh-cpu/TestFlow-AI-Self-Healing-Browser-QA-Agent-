@@ -83,8 +83,6 @@ def is_read_only_goal(goal: str) -> bool:
         if not re.search(r"\b(?:do\s+not|don't|never|without)\b", clause, re.IGNORECASE)
     ]
     positive_goal = " ".join(positive_clauses)
-    # "type" is commonly a requested data field ("report the input type"), not an action.
-    positive_goal = re.sub(r"\btype\b", "type", positive_goal, flags=re.IGNORECASE)
     return bool(
         _READ_ONLY_VERBS.search(positive_goal)
         and not _MUTATING_VERBS.search(positive_goal)
@@ -96,11 +94,24 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
     if not summary or not summary.strip():
         return "The read-only report is empty."
     requested = goal.casefold()
-    required_roles: set[str] = set()
-    if re.search(r"\b(?:inputs?|text\s+fields?|form\s+fields?)\b", requested):
-        required_roles.add("input")
-    if re.search(r"\bbuttons?\b", requested):
-        required_roles.add("button")
+    wants_inputs = bool(re.search(r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?)\b", requested))
+    wants_buttons = bool(re.search(r"\bbuttons?\b", requested))
+    if not (wants_inputs or wants_buttons):
+        return None
+
+    def inventory_kind(element: Any) -> str | None:
+        role = getattr(element, "role", "")
+        component = (getattr(element, "component_type", "") or "").casefold()
+        semantic = (getattr(element, "semantic_role", "") or "").casefold()
+        if role == "link" or component == "link" or semantic == "link":
+            return None
+        if role == "select" or component in {"select", "checkbox", "radio", "switch", "slider", "text-input", "search"}:
+            return "input"
+        if role == "input" or semantic in {"textbox", "searchbox", "spinbutton", "checkbox", "radio", "switch", "slider", "combobox"}:
+            return "input"
+        if role == "button" or semantic == "button" or component == "button":
+            return "button"
+        return None
     if not required_roles:
         return None
 
@@ -113,7 +124,12 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
     ]
     missing: list[str] = []
     for element in observation.elements:
-        if element.role not in required_roles:
+        category = inventory_kind(element)
+        if category == "input" and not wants_inputs:
+            continue
+        if category == "button" and not wants_buttons:
+            continue
+        if category is None:
             continue
         label = (element.accessible_name or element.text or element.placeholder or "").strip()
         if not label:
@@ -123,13 +139,15 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
             missing.append(f"{element.role} '{label}' (label missing)")
             continue
         kind = (element.input_type or element.component_type or element.role).casefold()
-        if element.role == "input":
+        if category == "input":
             aliases = {
                 "text-input": ("text", "text input"),
                 "search": ("search", "search input"),
                 "checkbox": ("checkbox",),
                 "radio": ("radio",),
                 "select": ("select", "dropdown", "combobox"),
+                "switch": ("switch", "toggle"),
+                "slider": ("slider", "range"),
             }
             accepted = aliases.get(kind, (kind,))
             if not any(any(re.search(r"\b" + re.escape(token) + r"\b", entry) for token in accepted) for entry in matching):
