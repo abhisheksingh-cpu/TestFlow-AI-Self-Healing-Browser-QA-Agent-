@@ -42,6 +42,29 @@ async def test_invalid_ref_recovers_when_reasoning_uniquely_names_visible_elemen
     assert action.element_ref == 1
     assert len(llm.prompts) == 1
 
+async def test_invalid_ref_recovers_from_explicit_exact_target_label():
+    observation = make_obs("Travel", "History")
+    llm = FakeLLM([reply(
+        action="click",
+        element_ref=41,
+        reasoning="Open the requested category",
+        target_label="Travel",
+    )])
+    action = await get_next_action("p", observation, llm)
+    assert action.element_ref == 1
+    assert len(llm.prompts) == 1
+
+
+async def test_explicit_target_label_must_match_one_current_element():
+    observation = make_obs("Travel", "Travel")
+    llm = FakeLLM([
+        reply(action="click", element_ref=41, reasoning="Open the requested category", target_label="Travel"),
+        CLICK_1,
+    ])
+    action = await get_next_action("p", observation, llm)
+    assert action.element_ref == 1
+    assert "element_ref 41 does not exist" in llm.prompts[1]
+
 
 async def test_invalid_ref_is_not_guessed_when_reasoning_matches_multiple_elements():
     observation = make_obs("Travel", "Travel")
