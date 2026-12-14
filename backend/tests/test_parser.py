@@ -34,6 +34,26 @@ async def test_unknown_element_ref_is_rejected_then_retried_with_valid_refs():
     assert "set element_ref to null" in retry
 
 
+async def test_invalid_ref_recovers_when_reasoning_uniquely_names_visible_element():
+    observation = make_obs("Travel", "History")
+    llm = FakeLLM([reply(action="click", element_ref=41, reasoning="Click the Travel category link")])
+    action = await get_next_action("p", observation, llm)
+    assert action.action == "click"
+    assert action.element_ref == 1
+    assert len(llm.prompts) == 1
+
+
+async def test_invalid_ref_is_not_guessed_when_reasoning_matches_multiple_elements():
+    observation = make_obs("Travel", "Travel")
+    llm = FakeLLM([
+        reply(action="click", element_ref=41, reasoning="Click Travel"),
+        CLICK_1,
+    ])
+    action = await get_next_action("p", observation, llm)
+    assert action.element_ref == 1
+    assert "element_ref 41 does not exist" in llm.prompts[1]
+
+
 async def test_empty_observation_retry_explains_no_valid_element_refs():
     llm = FakeLLM([reply(action="click", element_ref=41), reply(action="press_key", value="Enter", element_ref=None)])
     action = await get_next_action("p", make_obs(), llm)
