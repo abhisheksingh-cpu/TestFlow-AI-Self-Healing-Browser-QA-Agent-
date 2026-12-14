@@ -430,7 +430,15 @@ async def test_requested_category_is_enforced_before_first_product_selection(tmp
         ],
     })
     product = make_obs("Product details").model_copy(update={
-        "url": "http://demo.test/catalogue/first-book_1/index.html"
+        "url": "http://demo.test/catalogue/first-book_1/index.html",
+        # Real product pages retain the category navigation menu. Once the first
+        # product is selected, dispatch must not send the browser back to Travel.
+        "elements": [
+            make_obs("Travel").elements[0].model_copy(update={
+                "role": "link",
+                "href": "/catalogue/category/books/travel_2/index.html",
+            })
+        ],
     })
     # Category navigation and first-product selection are deterministic; Gemini is
     # called only after the product page is open.
