@@ -64,7 +64,7 @@ class AgentAction(BaseModel):
             raise ValueError(f"'{a}' needs element_ref")
         if a in ("type", "scroll", "press_key", "navigate") and not self.value:
             raise ValueError(f"'{a}' needs value")
-        if a == "done" and not self.summary:
+        if a == "scroll" and self.value == "into_view" and self.element_ref is None:\n            raise ValueError("'scroll into_view' needs element_ref")\n        if a == "done" and not self.summary:
             raise ValueError("'done' needs summary")
         if a == "report_bug" and not (self.bug_title and self.expected and self.actual):
             raise ValueError("'report_bug' needs bug_title, expected and actual")
