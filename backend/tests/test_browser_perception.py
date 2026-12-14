@@ -108,4 +108,5 @@ def test_agent_action_contract_supports_hover_and_scroll():
     hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")
     scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")
     assert hover.action == "hover" and scroll.action == "scroll"
-    with pytest.raises(ValidationError, match="scroll into_view.*element_ref"):\n        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
+    with pytest.raises(ValidationError, match="scroll into_view.*element_ref"):
+        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
