@@ -1,4 +1,4 @@
-from app.browser.dom import EXTRACT_JS, parse_elements
+from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.models.agent import Observation
 
 
@@ -66,3 +66,12 @@ def test_observation_accepts_new_component_metadata_without_changing_contract():
     )
     assert observation.elements[0].component_type == "text-input"
     assert observation.elements[0].state["required"] is True
+
+
+
+def test_structural_extractor_covers_common_content_regions():
+    for selector in ("table", "[role='table']", "ul,ol,[role='list']", "article", "h1,h2,h3", "dialog"):
+        assert selector in STRUCTURE_JS
+    assert "rows" in STRUCTURE_JS
+    assert "items" in STRUCTURE_JS
+    assert "links" in STRUCTURE_JS
