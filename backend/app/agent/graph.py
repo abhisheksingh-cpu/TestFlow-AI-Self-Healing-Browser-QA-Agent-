@@ -59,6 +59,7 @@ class AgentState(TypedDict, total=False):
     failures_in_row: int  # the heal budget counter
     planning_failures: int  # bounded retries for invalid model plans
     repeat_replans: int  # bounded replans after duplicate successful actions
+    requested_category_url: str | None  # resolved destination for an explicitly requested category
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -115,6 +116,7 @@ class GraphAgent(Agent):
                 "failures_in_row": 0,
                 "planning_failures": 0,
                 "repeat_replans": 0,
+                "requested_category_url": None,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -310,18 +312,91 @@ class GraphAgent(Agent):
             """Hand out the next action of the plan and decide whether it needs a human's approval."""
             position = state["plan_pos"]
             action = AgentAction.model_validate(state["plan"][position])
-            # For a "first book" retrieval task, the first visible product link on a
-            # category listing is the authoritative target. Do not let the model bypass
-            # that observed link with a guessed/direct product URL.
+            # Enforce an explicitly requested category as a deterministic navigation
+            # objective. The model must not wander into a neighboring category after
+            # reaching the requested listing. Once there, first-book tasks advance to
+            # the first observed product link without asking the model to choose again.
             goal = state["goal"]
             current_url = state["observation"]["url"]
             current_path = urlparse(current_url).path.lower()
-            if (
+            current_observation = Observation.model_validate(state["observation"])
+            requested_category_url = state.get("requested_category_url")
+            category_match = re.search(
+                r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b",
+                goal,
+                re.IGNORECASE,
+            )
+            if category_match:
+                category_name = " ".join(category_match.group(1).split()).casefold()
+                if not requested_category_url:
+                    category_link = next(
+                        (
+                            candidate for candidate in current_observation.elements
+                            if candidate.role == "link"
+                            and candidate.href
+                            and candidate.text.strip().casefold() == category_name
+                            and "/category/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
+                        ),
+                        None,
+                    )
+                    if category_link:
+                        requested_category_url = urljoin(current_url, category_link.href)
+
+                def normalized_url(value: str) -> tuple[str, str, str, str, str]:
+                    parsed = urlsplit(value)
+                    return (
+                        parsed.scheme.lower(),
+                        parsed.netloc.lower(),
+                        parsed.path.rstrip("/") or "/",
+                        parsed.query,
+                        parsed.fragment,
+                    )
+
+                if requested_category_url and normalized_url(current_url) != normalized_url(requested_category_url):
+                    target = next(
+                        (
+                            candidate for candidate in current_observation.elements
+                            if candidate.role == "link"
+                            and candidate.href
+                            and normalized_url(urljoin(current_url, candidate.href)) == normalized_url(requested_category_url)
+                        ),
+                        None,
+                    )
+                    if target:
+                        action = AgentAction(
+                            action="click",
+                            element_ref=target.ref,
+                            target_label=target.text or None,
+                            reasoning=f"Open the requested {category_match.group(1)} category.",
+                        )
+                elif (
+                    requested_category_url
+                    and normalized_url(current_url) == normalized_url(requested_category_url)
+                    and re.search(r"\bfirst\s+(?:book|product)\b", goal, re.IGNORECASE)
+                ):
+                    product_links = [
+                        candidate for candidate in current_observation.elements
+                        if candidate.role == "link"
+                        and candidate.href
+                        and "/catalogue/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
+                        and "/category/" not in urlparse(urljoin(current_url, candidate.href)).path.lower()
+                        and urlparse(urljoin(current_url, candidate.href)).path.lower().endswith("/index.html")
+                    ]
+                    if product_links:
+                        first_product = product_links[0]
+                        action = AgentAction(
+                            action="click",
+                            element_ref=first_product.ref,
+                            target_label=first_product.text or None,
+                            reasoning="Open the first product link visible in the requested category listing.",
+                        )
+            # Keep the existing direct-navigation guard for tasks that start on a
+            # category page without an explicit category-navigation objective.
+            elif (
                 action.action == "navigate"
                 and re.search(r"\bfirst\s+(?:book|product)\b", goal, re.IGNORECASE)
                 and "/category/" in current_path
             ):
-                current_observation = Observation.model_validate(state["observation"])
                 product_links = [
                     candidate for candidate in current_observation.elements
                     if candidate.role == "link"
@@ -355,6 +430,7 @@ class GraphAgent(Agent):
                 "action": action.model_dump(),
                 "step_index": number,
                 "plan_pos": position + 1,
+                "requested_category_url": requested_category_url,
                 "needs_approval": False,
             }
             if position > 0:
