@@ -19,6 +19,7 @@ BASE = "http://books.toscrape.com"
 HOME = f"{BASE}/index.html"
 BOOKS = f"{BASE}/catalogue/category/books_1/index.html"
 TRAVEL = f"{BASE}/catalogue/category/books/travel_2/index.html"
+SCIENCE = f"{BASE}/catalogue/category/books/science_22/index.html"
 PRODUCT = f"{BASE}/catalogue/its-only-the-himalayas_981/index.html"
 SECOND = f"{BASE}/catalogue/full-moon-over-noahs-ark_811/index.html"
 GOAL = (
@@ -62,6 +63,12 @@ def _page(url: str, *, products_visible: bool = True):
                 ("link", "Full Moon over Noah's Ark", "../../../full-moon-over-noahs-ark_811/index.html"),
             ]
         return links
+    if url == SCIENCE:
+        return [
+            ("link", "Home", "../../../../index.html"),
+            ("link", "Science", "index.html"),
+            ("link", "Immunity", "../../immunity_900/index.html"),
+        ]
     if url == PRODUCT:
         return [
             ("link", "Home", "../index.html"),
@@ -72,21 +79,35 @@ def _page(url: str, *, products_visible: bool = True):
 
 
 class FakeBrowser:
-    def __init__(self, start: str, *, products_visible: bool = True):
+    def __init__(self, start: str, *, products_visible: bool = True, science_late: bool = False):
         self.url = start
         self.products_visible = products_visible
+        self.science_late = science_late
+        self.observe_limits: list[int] = []
         self.performed: list[tuple[str, str, str | None]] = []  # (action, label, resulting url)
         self.title = ""
 
     @property
     def text(self):
-        return PRODUCT_TEXT if self.url == PRODUCT else ""
+        if self.url == PRODUCT:
+            return PRODUCT_TEXT
+        if self.url == SCIENCE:
+            return "Science category books"
+        return ""
 
     async def open(self, url):
         self.url = url
 
     async def observe(self, max_elements):
-        entries = _page(self.url, products_visible=self.products_visible)[:max_elements]
+        self.observe_limits.append(max_elements)
+        entries = _page(self.url, products_visible=self.products_visible)
+        if self.science_late and self.url == HOME:
+            entries.extend(
+                ("link", f"Unrelated product {index}", f"catalogue/unrelated-{index}_1/index.html")
+                for index in range(70)
+            )
+            entries.append(("link", "Science", "catalogue/category/books/science_22/index.html"))
+        entries = entries[:max_elements]
         elements = [PageElement(ref=i + 1, role=r, text=t, href=h) for i, (r, t, h) in enumerate(entries)]
         return Observation(url=self.url, title="", elements=elements)
 
@@ -153,7 +174,7 @@ def navigate(url):
     return AgentAction(action="navigate", value=url, reasoning="model navigate")
 
 
-def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12):
+def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL, science_late=False):
     """Run the real graph. `policy(observation, calls)` is the scripted model; returns (outcome, browser, model_calls)."""
     calls: list[str] = []
 
@@ -177,9 +198,9 @@ def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_ste
         llm=None, cache=None, settings=_settings(), recorder=FakeRecorder(), run_id="t",
         gate=None, on_status=lambda s: asyncio.sleep(0), tracer=FakeTracer(),
     )
-    browser = FakeBrowser(start, products_visible=products_visible)
+    browser = FakeBrowser(start, products_visible=products_visible, science_late=science_late)
     outcome = asyncio.run(
-        agent.run(browser=browser, start_url=start, goal=GOAL, credentials={}, max_steps=max_steps)
+        agent.run(browser=browser, start_url=start, goal=goal, credentials={}, max_steps=max_steps)
     )
     return outcome, browser, calls
 
@@ -293,3 +314,41 @@ def test_done_on_product_page_is_not_overwritten(monkeypatch):
 )
 def test_requested_category_url_recognizes_current_category(url, category, expected):
     assert graph_mod._is_requested_category_url(url, category) is expected
+
+
+
+def test_unresolved_category_fails_closed_without_model_selected_product(monkeypatch):
+    goal = "Navigate to the Science category and inspect the books."
+
+    def unexpected_model_call(obs, calls):
+        pytest.fail("The model must not choose a product before the requested category is resolved.")
+
+    outcome, browser, calls = run_agent(monkeypatch, unexpected_model_call, goal=goal)
+
+    assert browser.observe_limits[0] >= 200
+    assert browser.visited == []
+    assert calls == []
+    assert outcome.status == "failed"
+    assert "could not find a link" in outcome.summary.lower()
+
+
+def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(monkeypatch):
+    goal = "Navigate to the Science category and inspect the books."
+
+    def policy(obs, calls):
+        assert obs.url == SCIENCE
+        return AgentAction(
+            action="done",
+            summary="The Science category is open.",
+            evidence="Science category books",
+            reasoning="The requested category is open.",
+        )
+
+    outcome, browser, calls = run_agent(
+        monkeypatch, policy, goal=goal, science_late=True
+    )
+
+    assert browser.observe_limits[0] >= 200
+    assert browser.visited == [SCIENCE]
+    assert calls == [SCIENCE]
+    assert outcome.status == "passed", outcome.summary
