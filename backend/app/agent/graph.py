@@ -83,6 +83,7 @@ class AgentState(TypedDict, total=False):
     step_index: int  # steps handed out so far (one step = one action)
     max_steps: int
     observation: dict
+    page_evidence: list[dict]
     screenshot_url: str
     plan: list[dict]  # the actions the AI returned for this page
     plan_pos: int  # how many of them were handed out
@@ -148,6 +149,7 @@ class GraphAgent(Agent):
                 "plan": [],
                 "plan_pos": 0,
                 "history": [],
+                "page_evidence": [],
                 "heals": 0,
                 "failures_in_row": 0,
                 "planning_failures": 0,
@@ -615,7 +617,14 @@ class GraphAgent(Agent):
                 and re.search(r"\b(?:title|price|availability|stock)\b", state["goal"], re.IGNORECASE)
             )
             if action.action == "done" and product_retrieval:
-                report_error = verify_product_report(action.summary, page_text, page_url)
+                listing_texts = [
+                    item.get("text", "") for item in state.get("page_evidence", [])
+                    if "/category/" in urlparse(item.get("url", "")).path.lower()
+                ]
+                report_error = verify_product_report(
+                    action.summary, page_text, page_url,
+                    goal=state["goal"], listing_texts=listing_texts,
+                )
                 # A fully page-grounded four-field product report is itself the completion
                 # proof. Do not reject it because a separate generic evidence phrase was
                 # already present on the start page or was omitted by the model.
