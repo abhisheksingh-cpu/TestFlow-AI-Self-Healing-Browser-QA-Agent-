@@ -108,13 +108,16 @@ class Agent:
         goal: str,
         credentials: dict[str, str],
         max_steps: int,
+        resume_checkpoint: dict | None = None,
     ) -> Outcome:
         started = time.monotonic()
-        history: list[StepRecord] = []
-        heals = 0
-        failures_in_row = 0  # consecutive failed actions (the "heal budget")
-        last_error: str | None = None
-        step_no = 0  # steps recorded so far
+        history: list[StepRecord] = [
+            StepRecord.model_validate(item) for item in (resume_checkpoint or {}).get("history", [])
+        ]
+        heals = int((resume_checkpoint or {}).get("heals", 0))
+        failures_in_row = int((resume_checkpoint or {}).get("failures_in_row", 0))
+        last_error: str | None = (resume_checkpoint or {}).get("last_error")
+        step_no = len(history)
         batch = max(1, self._settings.max_actions_per_call)
         start_host = (urlparse(start_url).hostname or "").lower()
         allowed = {site_domain_for_start(start_host)} | self._settings.allowed_domain_set
@@ -131,9 +134,35 @@ class Agent:
                 **metrics_fields(self._settings),
             )
 
-        await browser.open(start_url)
-        start_text = await safe_page_text(browser)  # what the page showed before the agent did anything
-        start_title = await safe_page_title(browser)
+        resume_url = (resume_checkpoint or {}).get("url") or start_url
+        await browser.open(resume_url)
+        start_text = (resume_checkpoint or {}).get("start_text")
+        start_title = (resume_checkpoint or {}).get("start_title")
+        if start_text is None:
+            start_text = await safe_page_text(browser)  # baseline before the agent did anything
+        if start_title is None:
+            start_title = await safe_page_title(browser)
+
+        async def persist_checkpoint(phase: str, *, url: str, title: str, action: dict | None = None) -> None:
+            save = getattr(self._rec, "checkpoint", None)
+            if save is None:
+                return
+            await save({
+                "version": 1,
+                "phase": phase,
+                "url": url,
+                "title": title,
+                "step_index": step_no,
+                "max_steps": max_steps,
+                "history": [item.model_dump() for item in history],
+                "heals": heals,
+                "failures_in_row": failures_in_row,
+                "last_error": last_error,
+                "start_text": start_text,
+                "start_title": start_title,
+                "has_credentials": bool(credentials),
+                "action": action,
+            })
 
         while step_no < max_steps:
             await self._check_page_url(browser.url, allowed, checked)
@@ -141,6 +170,9 @@ class Agent:
 
             # 1. OBSERVE
             observation = await browser.observe(self._settings.max_elements)
+            # This is the only automatic-recovery boundary: the browser has been reopened
+            # and observed, and no action from the next plan has started yet.
+            await persist_checkpoint("ready", url=observation.url, title=observation.title)
             png = await browser.screenshot()
             shot_url = await self._rec.screenshot(index, png)
             await self._rec.event(
@@ -258,6 +290,14 @@ class Agent:
                 if self._is_repeating(history, action, element, observation.url):
                     return outcome("failed", "Stopped: the agent kept repeating the same action")
 
+                # Persist intent before touching the page. If the process dies during
+                # this action, startup will refuse automatic replay because its outcome is unknown.
+                await persist_checkpoint(
+                    "action_started",
+                    url=observation.url,
+                    title=observation.title,
+                    action=action.model_dump(),
+                )
                 try:
                     value = substitute_placeholders(action.value, credentials) if action.value else None
                     result = await browser.perform(action, element, value)
