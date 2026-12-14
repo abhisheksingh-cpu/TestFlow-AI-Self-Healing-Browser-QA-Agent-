@@ -1,6 +1,6 @@
 import asyncio
 
-from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
+from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence, verify_product_report
 
 START = "Demo Shop Cart (0) Create your account Email Password Sign up"
 END = "Demo Shop Cart (0)\nOrder confirmed\nThank you for your purchase."
@@ -49,3 +49,40 @@ class BrokenBrowser:
 def test_an_unreadable_page_never_breaks_a_run():
     assert asyncio.run(safe_page_text(BrokenBrowser())) == ""
     assert asyncio.run(safe_page_title(BrokenBrowser())) == ""
+
+
+
+def test_product_report_requires_all_four_fields_and_page_grounding():
+    page = "It's Only the Himalayas £45.17 In stock (22 available)"
+    url = "https://books.toscrape.com/catalogue/its-only-the-himalayas_981/index.html"
+    summary = """Title: It's Only the Himalayas
+Price: £45.17
+Availability and stock status: In stock (22 available)
+Product URL: https://books.toscrape.com/catalogue/its-only-the-himalayas_981/index.html"""
+    assert verify_product_report(summary, page, url) is None
+
+
+def test_product_report_rejects_missing_field():
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock"""
+    error = verify_product_report(summary, "Example Book £10.00 In stock", "https://shop.test/catalogue/example_1/index.html")
+    assert error and "url" in error.lower()
+
+
+def test_product_report_rejects_values_not_visible_on_page():
+    summary = """Title: Invented Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html"""
+    error = verify_product_report(summary, "Different Book £9.00 Out of stock", "https://shop.test/catalogue/example_1/index.html")
+    assert error and "title" in error.lower()
+
+
+def test_product_report_rejects_category_page_as_product_detail():
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/category/books/travel_2/index.html"""
+    error = verify_product_report(summary, "Example Book £10.00 In stock", "https://shop.test/catalogue/category/books/travel_2/index.html")
+    assert error and "product detail page" in error.lower()
