@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.browser.playwright_browser import parse_scroll_command
@@ -87,6 +88,7 @@ def test_structural_extractor_covers_common_content_regions():
     ("up:1200", ("up", 1200)),
     ("top", ("top", 0)),
     ("bottom", ("bottom", 0)),
+    ("into_view", ("into_view", 0)),
     ("into_view", ("into_view", 600)),
 ])
 def test_scroll_commands_are_bounded_and_normalized(command, expected):
@@ -94,7 +96,7 @@ def test_scroll_commands_are_bounded_and_normalized(command, expected):
 
 
 def test_scroll_rejects_unbounded_or_ambiguous_commands():
-    for command in ("sideways", "down:99999", "up:abc", "top:500"):
+    for command in ("sideways", "down:99999", "up:abc", "top:500", "into_view:500"):
         try:
             parse_scroll_command(command)
         except ActionError:
@@ -105,4 +107,5 @@ def test_scroll_rejects_unbounded_or_ambiguous_commands():
 def test_agent_action_contract_supports_hover_and_scroll():
     hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")
     scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")
-    assert hover.action == "hover" and scroll.action == "scroll"\n    with pytest.raises(ValueError, match="scroll into_view.*element_ref"):\n        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
+    assert hover.action == "hover" and scroll.action == "scroll"
+    with pytest.raises(ValidationError, match="scroll into_view.*element_ref"):\n        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
