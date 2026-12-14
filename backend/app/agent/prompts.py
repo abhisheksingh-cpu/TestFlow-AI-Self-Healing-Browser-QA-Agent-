@@ -9,6 +9,7 @@ Your job: achieve the GOAL by performing one action at a time, then judge whethe
 
 Rules:
 - Pick exactly ONE action per reply. Refer to elements ONLY by their [number].
+- For every click/type action, also set "target_label" to the exact visible text of the intended element, copied from the current interactive-elements list. Never paraphrase it. If the element has no visible text, use null and do not guess a different target.
 - Use "done" only when the page clearly shows the goal was achieved. In "summary", say what you saw.
   In "evidence", copy a short phrase (at most 8 words) that is visible on the page RIGHT NOW and
   proves the goal was achieved, for example "Order confirmed". Pick text that was not there at the start.
@@ -30,6 +31,7 @@ Rules:
 FORMAT = """Reply with ONE JSON object and nothing else:
 {"action": "click|type|press_key|navigate|done|report_bug",
  "element_ref": <integer from the element list, or null>,
+ "target_label": <exact visible label for click/type, otherwise null>,
  "value": <string or null>,
  "reasoning": "<one short sentence>",
  "summary": <string or null>,
@@ -53,7 +55,7 @@ def _batch_format(max_actions: int) -> str:
         "Reply with ONE JSON object and nothing else:\n"
         '{"actions": [ ACTION, ACTION, ... ]}\n'
         "Each ACTION looks like this:\n"
-        '{"action": "click|type|press_key|navigate|done|report_bug", "element_ref": <integer or null>, '
+        '{"action": "click|type|press_key|navigate|done|report_bug", "element_ref": <integer or null>, "target_label": <exact visible label or null>, '
         '"value": <string or null>, "reasoning": "<one short sentence>", '
 '"summary": <string or null>, "evidence": <string or null>, '
         '"bug_title": <string or null>, "expected": <string or null>, "actual": <string or null>}\n\n'
