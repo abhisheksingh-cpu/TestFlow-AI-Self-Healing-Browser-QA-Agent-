@@ -150,9 +150,29 @@ class PlaywrightSession:
         return result
 
     async def _type(self, locator, element: PageElement, value: str) -> None:
+        """Apply type-like intent to native controls without assuming a site's markup."""
         timeout = self._settings.action_timeout_ms
-        if element.role == "select":
+        component = element.component_type
+        normalized = value.strip().casefold()
+        if component in {"checkbox", "switch"}:
+            if normalized in {"true", "yes", "checked", "on", "1"}:
+                await locator.check(timeout=timeout)
+            elif normalized in {"false", "no", "unchecked", "off", "0"}:
+                await locator.uncheck(timeout=timeout)
+            else:
+                raise ActionError("For checkbox or switch controls, value must express true or false.")
+        elif component == "radio" or element.semantic_role == "radio":
+            if normalized not in {"true", "yes", "checked", "on", "1", "select"}:
+                raise ActionError("Radio controls can only be selected, not cleared.")
+            await locator.check(timeout=timeout)
+        elif element.role == "select" and element.tag_name == "select":
             await locator.select_option(label=value, timeout=timeout)
+        elif element.role == "select":
+            raise ActionError(
+                "This is a custom listbox/combobox. Open it with click, inspect its options, then select the matching option."
+            )
+        elif element.component_type == "slider":
+            await locator.fill(value, timeout=timeout)
         else:
             await locator.fill(value, timeout=timeout)
 
