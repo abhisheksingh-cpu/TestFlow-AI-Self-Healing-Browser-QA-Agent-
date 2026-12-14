@@ -400,3 +400,51 @@ async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_repo
     assert all(value in outcome.summary for value in (
         product_title, product_price, stock_status, product_url
     ))
+
+
+async def test_requested_category_is_enforced_before_first_product_selection(tmp_path):
+    """A wrong model-selected category must not derail an ordered retrieval goal."""
+    home = make_obs("Travel", "Thriller").model_copy(update={
+        "url": "http://demo.test/",
+        "elements": [
+            make_obs("Travel").elements[0].model_copy(
+                update={"role": "link", "href": "/catalogue/category/books/travel_2/index.html"}
+            ),
+            make_obs("Thriller").elements[0].model_copy(
+                update={"ref": 2, "role": "link", "href": "/catalogue/category/books/thriller_37/index.html"}
+            ),
+        ],
+    })
+    travel = make_obs("Travel", "Thriller", "First book").model_copy(update={
+        "url": "http://demo.test/catalogue/category/books/travel_2/index.html",
+        "elements": [
+            make_obs("Travel").elements[0].model_copy(
+                update={"role": "link", "href": "/catalogue/category/books/travel_2/index.html"}
+            ),
+            make_obs("Thriller").elements[0].model_copy(
+                update={"ref": 2, "role": "link", "href": "/catalogue/category/books/thriller_37/index.html"}
+            ),
+            make_obs("First book").elements[0].model_copy(
+                update={"ref": 3, "role": "link", "href": "/catalogue/first-book_1/index.html"}
+            ),
+        ],
+    })
+    product = make_obs("Product details").model_copy(update={
+        "url": "http://demo.test/catalogue/first-book_1/index.html"
+    })
+    # The model incorrectly chooses Thriller on both observations. Dispatch must
+    # follow the explicit Travel objective, then select the first observed product.
+    agent, browser, _, _ = build(
+        tmp_path,
+        [CLICK_2, CLICK_2, DONE],
+        FakeBrowser([home, travel, product]),
+    )
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Open the Travel category and select the first book.",
+        credentials={},
+        max_steps=10,
+    )
+    assert browser.performed == [("click", 1, None), ("click", 3, None)]
+    assert outcome.status == "passed"
