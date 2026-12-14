@@ -319,3 +319,13 @@ def test_control_inventory_includes_custom_semantic_checkbox_and_select_controls
     )
     report = "Remember me — input (checkbox); Country — input (select)."
     assert verify_read_only_report(report, observation, "Inspect every visible input.") is None
+
+
+def test_search_label_does_not_count_as_search_input_type():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Search",
+        elements=[PageElement(ref=1, role="input", text="Search", input_type="search")],
+    )
+    error = verify_read_only_report("Search field is visible.", observation, "Inspect every input.")
+    assert error and "type search missing" in error

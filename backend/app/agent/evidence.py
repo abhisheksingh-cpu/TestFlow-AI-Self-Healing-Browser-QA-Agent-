@@ -136,10 +136,16 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
             missing.append(f"{element.role} '{label}' (label missing)")
             continue
         kind = (element.input_type or element.component_type or element.role).casefold()
+        # A label must not satisfy the type requirement (e.g. "Password" is
+        # the label, not proof that the input type was reported as password).
+        typed_entries = [
+            re.sub(re.escape(label.casefold()), " ", entry, count=1)
+            for entry in matching
+        ]
         if category == "input":
             aliases = {
                 "text-input": ("text", "text input"),
-                "search": ("search", "search input"),
+                "search": ("search", "search input", "search field"),
                 "checkbox": ("checkbox",),
                 "radio": ("radio",),
                 "select": ("select", "dropdown", "combobox"),
@@ -147,14 +153,17 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
                 "slider": ("slider", "range"),
             }
             accepted = aliases.get(kind, (kind,))
-            if not any(any(re.search(r"\b" + re.escape(token) + r"\b", entry) for token in accepted) for entry in matching):
+            if not any(
+                any(re.search(r"\b" + re.escape(token) + r"\b", entry) for token in accepted)
+                for entry in typed_entries
+            ):
                 missing.append(f"input '{label}' (type {kind} missing)")
         else:
-            if not any(re.search(r"\bbutton\b", entry) for entry in matching):
+            if not any(re.search(r"\bbutton\b", entry) for entry in typed_entries):
                 missing.append(f"button '{label}' (type missing)")
             if element.input_type and not any(
                 re.search(r"\b" + re.escape(element.input_type.casefold()) + r"\b", entry)
-                for entry in matching
+                for entry in typed_entries
             ):
                 missing.append(f"button '{label}' (type {element.input_type} missing)")
     if missing:
