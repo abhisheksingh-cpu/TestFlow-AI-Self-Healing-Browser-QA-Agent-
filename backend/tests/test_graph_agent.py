@@ -308,3 +308,95 @@ def test_common_model_keyboard_aliases_are_normalized():
     assert normalize_playwright_key("Page_Up") == "PageUp"
     assert normalize_playwright_key("Arrow_Down") == "ArrowDown"
     assert normalize_playwright_key("Enter") == "Enter"
+
+
+
+async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_report(tmp_path):
+    """Exercise the real graph from category listing through verified product completion."""
+    listing_url = "http://demo.test/catalogue/category/books/travel_2/index.html"
+    product_url = "http://demo.test/catalogue/first-book_1/index.html"
+    product_title = "A Deterministic Test Book"
+    product_price = "£45.17"
+    stock_status = "In stock (19 available)"
+    final_page_text = (
+        f"{product_title}\n"
+        f"Price: {product_price}\n"
+        f"Availability: {stock_status}\n"
+    )
+
+    listing = make_obs("First product", "Second product").model_copy(update={
+        "url": listing_url,
+        "elements": [
+            make_obs("First product").elements[0].model_copy(
+                update={"role": "link", "href": "/catalogue/first-book_1/index.html"}
+            ),
+            make_obs("Second product").elements[0].model_copy(
+                update={"ref": 2, "role": "link", "href": "/catalogue/second-book_2/index.html"}
+            ),
+        ],
+    })
+    product_page = make_obs(product_title).model_copy(update={
+        "url": product_url,
+        "title": product_title,
+    })
+
+    class ProductFlowBrowser(FakeBrowser):
+        def __init__(self):
+            super().__init__(
+                observations=[listing, product_page],
+                page_texts=["Books to Scrape", final_page_text],
+            )
+            self._current_url = "http://demo.test/"
+
+        @property
+        def url(self):
+            return self._current_url
+
+        async def open(self, url):
+            self._current_url = url
+            await super().open(url)
+
+        async def observe(self, max_elements):
+            observation = await super().observe(max_elements)
+            self._current_url = observation.url
+            return observation
+
+    report = (
+        f"Title: {product_title}\n"
+        f"Price: {product_price}\n"
+        f"Availability and stock status: {stock_status}\n"
+        f"Product URL: {product_url}"
+    )
+    navigate_to_first_book = reply(
+        action="navigate",
+        value=product_url,
+        reasoning="Open the first product in the Travel category.",
+    )
+    done_with_report = reply(action="done", summary=report)
+    browser = ProductFlowBrowser()
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [navigate_to_first_book, done_with_report],
+        browser,
+    )
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal=(
+            "Open the Travel category, select the first book, and report its title, "
+            "price, availability, stock status, and product URL."
+        ),
+        credentials={},
+        max_steps=10,
+    )
+
+    assert browser.performed == [("click", 1, None)]
+    assert browser.url == product_url
+    assert outcome.status == "passed"
+    assert outcome.steps == 2
+    assert recorder.steps[-1].status == "ok"
+    assert recorder.steps[-1].evidence == product_title
+    assert all(value in outcome.summary for value in (
+        product_title, product_price, stock_status, product_url
+    ))
