@@ -35,7 +35,8 @@ export default function Home() {
   const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
   const [savedTestsVersion, setSavedTestsVersion] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);\n  const [clearingFailed, setClearingFailed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [clearingFailed, setClearingFailed] = useState(false);
   const config = useConfig();
 
   const checkSession = useCallback(async () => {
