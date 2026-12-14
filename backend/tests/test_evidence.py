@@ -1,6 +1,6 @@
 import asyncio
 
-from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence, verify_product_report
+from app.agent.evidence import product_report_evidence, safe_page_text, safe_page_title, verified_evidence, verify_product_report
 
 START = "Demo Shop Cart (0) Create your account Email Password Sign up"
 END = "Demo Shop Cart (0)\nOrder confirmed\nThank you for your purchase."
@@ -86,3 +86,16 @@ Availability and stock status: In stock
 Product URL: https://shop.test/catalogue/category/books/travel_2/index.html"""
     error = verify_product_report(summary, "Example Book £10.00 In stock", "https://shop.test/catalogue/category/books/travel_2/index.html")
     assert error and "product detail page" in error.lower()
+
+
+def test_product_report_title_can_serve_as_completion_evidence():
+    summary = """Title: It's Only the Himalayas
+Price: £45.17
+Availability and stock status: In stock (22 available)
+Product URL: https://books.toscrape.com/catalogue/its-only-the-himalayas_981/index.html"""
+    page = "It's Only the Himalayas £45.17 In stock (22 available)"
+    assert product_report_evidence(summary, page) == "It's Only the Himalayas"
+
+
+def test_product_report_evidence_rejects_title_not_on_final_page():
+    assert product_report_evidence("Title: Invented Book", "Different Book") is None
