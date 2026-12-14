@@ -37,7 +37,7 @@ def normalize_playwright_key(value: str) -> str:
     return aliases.get(compact, value.strip())
 
 
-def _first_line(exc: Exception) -> str:
+def parse_scroll_command(value: str) -> tuple[str, int]:\n    """Validate a bounded, site-independent page scroll command."""\n    parts = value.strip().casefold().split(":", 1)\n    direction = parts[0]\n    if direction not in {"down", "up", "top", "bottom"}:\n        raise ActionError("Scroll value must be down, up, top, bottom, or a direction with pixels.")\n    if direction in {"top", "bottom"} and len(parts) == 1:\n        return direction, 0\n    if direction in {"top", "bottom"}:\n        raise ActionError("Pixel distances are only supported for up and down scrolling.")\n    try:\n        pixels = int(parts[1]) if len(parts) == 2 else 600\n    except ValueError as exc:\n        raise ActionError("Scroll distance must be an integer number of pixels.") from exc\n    if not 100 <= pixels <= 2000:\n        raise ActionError("Scroll distance must be between 100 and 2000 pixels.")\n    return direction, pixels\n\n\ndef _first_line(exc: Exception) -> str:
     return str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
 
 
