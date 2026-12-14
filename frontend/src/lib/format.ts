@@ -8,6 +8,10 @@ export function describeStep(step: Pick<StepRecord, "action" | "element_label" |
       return `Type ${step.value_display ?? ""} into ${target}`;
     case "click":
       return `Click ${target}`;
+    case "hover":
+      return `Hover over ${target}`;
+    case "scroll":
+      return step.value_display === "into_view" ? `Scroll ${target} into view` : `Scroll ${step.value_display ?? "the page"}`;
     case "press_key":
       return `Press ${step.value_display ?? "a key"}`;
     case "navigate":
