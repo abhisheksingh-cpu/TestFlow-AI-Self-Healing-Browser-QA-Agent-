@@ -6,8 +6,8 @@ const STYLES: Record<RunStatus, string> = {
   running: "border-neutral-950 bg-neutral-950 text-white",
   needs_approval: "border-neutral-500 bg-neutral-100 text-neutral-950",
   passed: "border-neutral-700 bg-neutral-100 text-neutral-950",
-  failed: "border-neutral-700 bg-neutral-100 text-neutral-950",
-  error: "border-neutral-950 bg-neutral-950 text-white",
+  failed: "border-red-700 bg-red-100 text-red-950 ring-1 ring-red-700/30",
+  error: "border-red-800 bg-red-800 text-white ring-1 ring-red-900",
   cancelled: "border-neutral-300 bg-white text-neutral-500",
 };
 
