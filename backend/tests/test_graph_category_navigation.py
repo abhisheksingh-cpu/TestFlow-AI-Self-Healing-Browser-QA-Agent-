@@ -352,3 +352,55 @@ def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(mon
     assert browser.visited == [SCIENCE]
     assert calls == [SCIENCE]
     assert outcome.status == "passed", outcome.summary
+
+
+def test_price_comparison_selects_highest_price_and_preserves_first_tie():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+            PageElement(ref=3, role="link", text="Book C", href="/catalogue/c_3/index.html"),
+        ],
+        visible_text="Book A\n£40.00\nBook B\n£55.00\nBook C\n£55.00",
+    )
+    selected, facts = graph_mod._comparison_selection(
+        observation, "Select the book with the highest displayed price."
+    )
+    assert selected.text == "Book B"
+    assert facts["count"] == 3
+    assert facts["winner_price"] == "£55.00"
+    assert facts["records"][1]["position"] == 2
+
+
+def test_price_comparison_fails_closed_when_listing_is_incomplete():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+        ],
+        visible_text="Book A\n£40.00",
+    )
+    assert graph_mod._comparison_selection(
+        observation, "Select the most expensive book."
+    ) is None
+
+
+def test_price_comparison_selects_lowest_price():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+        ],
+        visible_text="Book A\n£40.00\nBook B\n£25.00",
+    )
+    selected, facts = graph_mod._comparison_selection(
+        observation, "Choose the cheapest product."
+    )
+    assert selected.text == "Book B"
+    assert facts["winner_price"] == "£25.00"

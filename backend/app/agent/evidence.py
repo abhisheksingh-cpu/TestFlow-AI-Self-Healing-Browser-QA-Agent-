@@ -130,21 +130,29 @@ def verify_product_report(
         if values["product description"].casefold() not in page_text.casefold():
             return "The reported product description is not present in the final visible page text."
 
-    if re.search(r"\b(?:highest|most expensive)\b", requested):
+    if re.search(r"\b(?:highest|most expensive|lowest|cheapest)\b", requested):
         comparison = re.search(r"(?im)^\s*comparison\s*:\s*(.+?)\s*$", summary)
-        if not comparison or not re.search(r"\b(?:highest|most expensive)\b", comparison.group(1), re.I):
-            return "The report is missing an explicit comparison explaining why the selected book has the highest price."
+        highest = bool(re.search(r"\b(?:highest|most expensive)\b", requested))
+        direction = r"(?:highest|most expensive)" if highest else r"(?:lowest|cheapest)"
+        if not comparison or not re.search(direction, comparison.group(1), re.I):
+            return "The report is missing an explicit comparison explaining the requested price ranking."
+        count = re.search(r"(?im)^\s*books inspected\s*:\s*(\d+)\s*$", summary)
+        if not count:
+            return "The report must state how many books were inspected."
         listing = "\n".join(listing_texts or [])
         if not listing.strip():
             return "No captured category-listing evidence is available to verify the price comparison."
         if values["title"].casefold() not in listing.casefold():
             return "The selected title was not found in the captured category-listing evidence."
-        prices = [float(value) for value in re.findall(r"£\s*(\d+\.\d{2})", listing)]
-        selected_price = re.search(r"£\s*(\d+\.\d{2})", values["price"])
+        prices = [float(value.replace(",", "")) for value in re.findall(r"[£$€₹]\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", listing)]
+        selected_price = re.search(r"[£$€₹]\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", values["price"])
         if not prices or not selected_price:
             return "The listing evidence does not contain enough displayed prices to verify the comparison."
-        if float(selected_price.group(1)) != max(prices):
-            return "The selected book's price is not the highest price found in the captured category listing."
+        expected = max(prices) if highest else min(prices)
+        if float(selected_price.group(1).replace(",", "")) != expected:
+            return "The selected book's price does not match the requested ranking in the captured category listing."
+        if int(count.group(1)) != len(prices):
+            return "The reported inspected-book count does not match the captured listing price count."
 
     path = urlparse(page_url).path.lower()
     if "/category/" in path or not path.endswith("/index.html"):
