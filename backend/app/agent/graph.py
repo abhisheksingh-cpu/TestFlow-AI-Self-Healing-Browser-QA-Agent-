@@ -299,7 +299,6 @@ class GraphAgent(Agent):
                 "step_index": number,
                 "plan_pos": position + 1,
                 "needs_approval": False,
-                "repeat_replans": 0,
             }
             if position > 0:
                 update["llm_ms"] = 0  # the AI wait belongs to the first action of the plan
@@ -381,6 +380,7 @@ class GraphAgent(Agent):
                 "history": state["history"] + [step.model_dump()],
                 "heals": state["heals"] + (1 if healed else 0),
                 "failures_in_row": 0,
+                "repeat_replans": 0,
                 "last_error": None,
                 "act_error": None,
             }
