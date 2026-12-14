@@ -1,0 +1,246 @@
+import json
+
+from app.agent.loop import Agent
+from app.config import Settings
+from app.llm.fake import FakeLLM
+from tests.fakes import (
+    BUG,
+    CLICK_1,
+    CLICK_2,
+    CLICK_3,
+    DONE,
+    DONE_WITH_EVIDENCE,
+    TYPE_1,
+    TYPE_2,
+    FakeBrowser,
+    MemoryRecorder,
+    make_obs,
+    plan_reply,
+    reply,
+)
+
+
+def build(tmp_path, replies, browser=None, **overrides):
+    settings = Settings(_env_file=None, data_dir=tmp_path, use_vision=False, allow_private_urls=True, **overrides)
+    recorder = MemoryRecorder()
+    agent = Agent(llm=FakeLLM(replies), cache=None, settings=settings, recorder=recorder)
+    return agent, browser or FakeBrowser(), recorder
+
+
+async def run(agent, browser, credentials=None, max_steps=10):
+    return await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Sign up and check out",
+        credentials=credentials or {},
+        max_steps=max_steps,
+    )
+
+
+async def test_done_without_visible_evidence_cannot_pass(tmp_path):
+    agent, browser, rec = build(tmp_path, [reply(action="done", summary="Goal achieved")])
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed"
+    assert "Completion was not verified" in outcome.summary
+    assert rec.steps[-1].status == "failed"
+
+
+async def test_goal_achieved(tmp_path):
+    agent, browser, _rec = build(tmp_path, [CLICK_1, DONE])
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.steps == 2
+    assert browser.performed == [("click", 1, None)]
+
+
+async def test_agent_heals_after_a_failed_action(tmp_path):
+    agent, browser, rec = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.heals == 1
+    assert rec.steps[0].status == "failed"
+    assert rec.steps[1].status == "ok" and rec.steps[1].healed is True
+
+
+async def test_error_is_shown_to_llm_after_failure(tmp_path):
+    agent, browser, _ = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
+    llm = agent._llm
+    await run(agent, browser)
+    assert "LAST ACTION FAILED: element not found" in llm.prompts[1]
+
+
+async def test_gives_up_after_heal_budget(tmp_path):
+    agent, browser, rec = build(tmp_path, [CLICK_1] * 5, FakeBrowser(fail_times=99), max_heal_attempts=2)
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and "could not recover" in outcome.summary
+    assert len(rec.steps) == 3  # original attempt + 2 heals
+
+
+async def test_bug_report_is_returned(tmp_path):
+    agent, browser, _ = build(tmp_path, [CLICK_1, BUG])
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and outcome.bug.title == "Cart broken"
+
+
+async def test_repeating_action_is_stopped(tmp_path):
+    agent, browser, _ = build(tmp_path, [CLICK_1] * 5)
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and "repeating" in outcome.summary
+
+
+async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_path):
+    from app.models.agent import AgentAction, PageElement, StepRecord
+
+    agent, _browser, _rec = build(tmp_path, [CLICK_1])
+    history = [
+        StepRecord(
+            index=1,
+            action="click",
+            element_ref=4,
+            element_label="Travel",
+            status="ok",
+            url="https://books.toscrape.com/catalogue/book_1/index.html",
+        )
+    ]
+    action = AgentAction.model_validate(json.loads(CLICK_1))
+    # A newly observed element may have a different numeric ref; the visible target is unchanged.
+    element = PageElement(ref=19, role="link", text="Travel", locators=["a"])
+    assert agent._is_repeating(
+        history, action.model_copy(update={"element_ref": 19}), element,
+        "https://books.toscrape.com/catalogue/book_1/index.html",
+    )
+    assert not agent._is_repeating(
+        history, action.model_copy(update={"element_ref": 19}), element,
+        "https://books.toscrape.com/catalogue/category/books/travel_32/index.html",
+    )
+
+
+async def test_step_limit(tmp_path):
+    agent, browser, _ = build(tmp_path, [CLICK_1, CLICK_2, CLICK_1])
+    outcome = await run(agent, browser, max_steps=2)
+    assert outcome.status == "failed" and "Step limit" in outcome.summary
+
+
+async def test_secrets_never_reach_storage_or_prompts(tmp_path):
+    type_pw = reply(action="type", element_ref=1, value="{{password}}")
+    agent, browser, rec = build(tmp_path, [type_pw, DONE])
+    await run(agent, browser, credentials={"password": "s3cret"})
+    assert browser.performed[0][2] == "s3cret"  # the browser got the real value
+    assert rec.steps[0].value_display == "{{password}}"  # storage got the placeholder
+    everything = json.dumps(rec.events) + "".join(s.model_dump_json() for s in rec.steps) + "".join(agent._llm.prompts)
+    assert "s3cret" not in everything
+
+
+FORM = ("Email", "Password", "Sign up")
+
+
+async def test_one_ai_request_can_carry_several_actions(tmp_path):
+    agent, browser, rec = build(
+        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3), DONE], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+    )
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and outcome.steps == 4
+    assert [p[0] for p in browser.performed] == ["type", "type", "click"]
+    assert len(agent._llm.prompts) == 2  # two AI requests for four steps
+    assert [s.index for s in rec.steps] == [1, 2, 3, 4]
+
+
+async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
+    browser = FakeBrowser([make_obs(*FORM)], fail_times=1)
+    agent, browser, rec = build(tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_3, DONE], browser, max_actions_per_call=4)
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed"
+    assert browser.performed == [("click", 3, None)]  # the batched click never ran; only the retry did
+    assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
+    assert "LAST ACTION FAILED" in agent._llm.prompts[1]
+
+
+async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
+    agent, browser, _ = build(
+        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3)], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+    )
+    outcome = await run(agent, browser, max_steps=2)
+    assert len(browser.performed) == 2
+    assert outcome.status == "failed" and "Step limit" in outcome.summary
+
+
+async def test_batching_is_off_by_default(tmp_path):
+    agent, browser, _ = build(tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_1, DONE], FakeBrowser([make_obs(*FORM)]))
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and "too many actions" in agent._llm.prompts[1]
+    assert browser.performed == [("click", 1, None)]
+
+
+async def test_verified_evidence_is_stored_on_the_done_step(tmp_path):
+    browser = FakeBrowser(page_texts=["Create your account", "Thanks! Order confirmed."])
+    agent, browser, rec = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
+    outcome = await run(agent, browser)
+    assert outcome.status == "passed" and rec.steps[-1].evidence == "Order confirmed"
+
+
+async def test_evidence_that_is_not_on_the_page_is_dropped(tmp_path):
+    browser = FakeBrowser(page_texts=["Create your account", "Something else entirely"])
+    agent, browser, rec = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
+    await run(agent, browser)
+    assert rec.steps[-1].evidence is None
+
+
+async def test_evidence_that_was_already_on_the_start_page_is_dropped(tmp_path):
+    browser = FakeBrowser(page_texts=["Order confirmed banner", "Order confirmed banner"])
+    agent, browser, rec = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
+    await run(agent, browser)
+    assert rec.steps[-1].evidence is None
+
+
+
+async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_steps(tmp_path):
+    from app.models.agent import StepRecord
+
+    browser = FakeBrowser(page_texts=["Order confirmed"])
+    agent, browser, recorder = build(tmp_path, [DONE_WITH_EVIDENCE], browser)
+    prior_step = StepRecord(
+        index=1, action="click", element_ref=1, element_label="Open product",
+        status="ok", url="http://demo.test/catalog",
+    )
+    checkpoint = {
+        "phase": "ready",
+        "url": "http://demo.test/product/1",
+        "title": "Product",
+        "step_index": 1,
+        "max_steps": 5,
+        "history": [prior_step.model_dump()],
+        "heals": 0,
+        "failures_in_row": 0,
+        "last_error": None,
+        "start_text": "Catalog",
+        "start_title": "Store",
+        "has_credentials": False,
+    }
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Inspect the product",
+        credentials={},
+        max_steps=5,
+        resume_checkpoint=checkpoint,
+    )
+
+    assert browser.opened == ["http://demo.test/product/1"]
+    assert outcome.status == "passed"
+    assert outcome.steps == 2
+    assert recorder.steps[-1].index == 2
+
+
+async def test_invalid_element_reference_reobserves_before_retrying_plan(tmp_path):
+    invalid = reply(action="click", element_ref=41)
+    agent, browser, _rec = build(
+        tmp_path,
+        [invalid, invalid, invalid, DONE_WITH_EVIDENCE],
+        FakeBrowser(page_texts=["Initial page", "Order confirmed"]),
+    )
+    outcome = await run(agent, browser)
+
+    assert outcome.status == "passed"
+    assert outcome.steps == 1
+    assert len(agent._llm.prompts) == 4
+    assert "Invalid plan (1/3)" in agent._llm.prompts[3]
+    assert browser.performed == []

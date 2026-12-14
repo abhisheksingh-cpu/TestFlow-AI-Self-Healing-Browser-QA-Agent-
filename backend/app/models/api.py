@@ -1,0 +1,207 @@
+"""Request and response shapes of the HTTP API."""
+
+import re
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
+
+from app.models.agent import BugInfo, StepRecord
+
+GOAL_MAX_LENGTH = 5000
+
+RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error", "cancelled"]
+_KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+
+
+class CreateRunRequest(BaseModel):
+    url: HttpUrl | None = None
+    goal: str | None = Field(default=None, min_length=10, max_length=GOAL_MAX_LENGTH)
+    credentials: dict[str, str] | None = None
+    max_steps: int | None = Field(default=None, ge=1, le=30)
+    scenario: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def need_a_target(self) -> "CreateRunRequest":
+        if self.scenario is None and (self.url is None or self.goal is None):
+            raise ValueError("Send a url and a goal, or a scenario")
+        return self
+
+    @field_validator("credentials")
+    @classmethod
+    def check_credential_keys(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value:
+            bad = [k for k in value if not _KEY.match(k)]
+            if bad:
+                raise ValueError(f"Invalid credential keys: {bad}. Use lowercase letters, digits, _")
+        return value
+
+
+class CreateRunResponse(BaseModel):
+    run_id: str
+    status: RunStatus
+
+
+class RunSummary(BaseModel):
+    id: str
+    url: str
+    goal: str
+    status: RunStatus
+    created_at: datetime
+    finished_at: datetime | None = None
+    summary: str | None = None
+    duration_seconds: float | None = None
+
+
+class RunDetail(RunSummary):
+    bug: BugInfo | None = None
+    metrics: dict[str, float | int | None] | None = None
+    steps: list[StepRecord] = Field(default_factory=list)
+
+
+class PendingApproval(BaseModel):
+    index: int
+    action: str
+    element_label: str
+    reasoning: str
+
+
+class ApprovalDecision(BaseModel):
+    approved: bool
+
+
+class ScenarioInfo(BaseModel):
+    id: str
+    title: str
+    description: str
+    goal: str
+
+
+class AppConfig(BaseModel):
+    demo_mode: bool
+    replay: bool
+    scenarios: list[ScenarioInfo] = Field(default_factory=list)
+
+
+class SaveTestRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
+
+
+class SavedTest(BaseModel):
+    id: str
+    name: str
+    url: str
+    goal: str
+    created_at: datetime
+
+
+class CreateSuiteRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    test_ids: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("test_ids")
+    @classmethod
+    def unique_test_ids(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("A test can only appear once in a suite")
+        if any(not re.fullmatch(r"[a-f0-9]{32}", item) for item in value):
+            raise ValueError("Invalid saved test id")
+        return value
+
+
+class TestSuite(BaseModel):
+    id: str
+    name: str
+    test_ids: list[str]
+    created_at: datetime
+
+
+class SuiteExecutionResult(BaseModel):
+    test_id: str
+    test_name: str
+    run_id: str | None = None
+    status: Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+    summary: str | None = None
+
+
+class SuiteExecution(BaseModel):
+    id: str
+    suite_id: str
+    suite_name: str
+    status: SuiteExecutionStatus
+    results: list[SuiteExecutionResult] = Field(default_factory=list)
+    summary: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1200)
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+    url: str | None = Field(default=None, max_length=2048)
+    goal: str | None = Field(default=None, max_length=GOAL_MAX_LENGTH)
+    run_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    history: list[AssistantMessage] = Field(default_factory=list, max_length=8)
+
+
+class AssistantChatResponse(BaseModel):
+    reply: str
+    context: str
+
+
+class AssistantPlanRequest(BaseModel):
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
+
+
+class AssistantTestPlan(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    objective: str = Field(min_length=10, max_length=400)
+    steps: list[str] = Field(min_length=2, max_length=10)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=8)
+    risks: list[str] = Field(default_factory=list, max_length=6)
+
+
+class WorkflowEvent(BaseModel):
+    kind: Literal["navigate", "click", "submit"]
+    url: HttpUrl
+    label: str = Field(default="", max_length=160)
+    role: str = Field(default="", max_length=40)
+    timestamp: datetime | None = None
+
+    @field_validator("label")
+    @classmethod
+    def sanitize_label(cls, value: str) -> str:
+        import re
+        value = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[redacted]", value)
+        value = re.sub(r"\b(?:\+?\d[\d .()-]{7,}\d)\b", "[redacted]", value)
+        value = re.sub(r"[^\w\s\[\].,:()'/-]", "", value)
+        return value[:160]
+
+
+class CreateWorkflowRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    origin: HttpUrl
+    events: list[WorkflowEvent] = Field(min_length=1, max_length=100)
+
+    @field_validator("origin")
+    @classmethod
+    def require_origin_only(cls, value: HttpUrl) -> HttpUrl:
+        if value.path not in ("", "/") or value.query or value.fragment:
+            raise ValueError("Workflow origin must not contain a path, query, or fragment")
+        return value
+
+
+class LearnedWorkflow(BaseModel):
+    id: str
+    name: str
+    origin: str
+    events: list[WorkflowEvent]
+    created_at: datetime

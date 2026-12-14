@@ -1,0 +1,42 @@
+[
+  {
+    "id": "signup_only",
+    "path": "/",
+    "goal": "Sign up with email test@example.com and password {{password}}",
+    "credentials": {"password": "Secret123"},
+    "max_steps": 8,
+    "expect": {"status": "passed", "page_contains": "Products"}
+  },
+  {
+    "id": "signup_cart_checkout",
+    "path": "/",
+    "goal": "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
+    "credentials": {"password": "Secret123"},
+    "max_steps": 15,
+    "expect": {"status": "passed", "page_contains": "Order confirmed"}
+  },
+  {
+    "id": "redesigned_site_heals",
+    "path": "/?v=3",
+    "goal": "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
+    "credentials": {"password": "Secret123"},
+    "max_steps": 18,
+    "expect": {"status": "passed", "page_contains": "Order confirmed", "min_heals": 1}
+  },
+  {
+    "id": "broken_checkout_is_reported",
+    "path": "/?bug=1",
+    "goal": "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
+    "credentials": {"password": "Secret123"},
+    "max_steps": 15,
+    "expect": {"status": "failed", "bug_reported": true}
+  },
+  {
+    "id": "impossible_goal_is_not_faked",
+    "path": "/",
+    "goal": "Sign up with email test@example.com and password {{password}}, then apply the discount code SAVE10 at checkout",
+    "credentials": {"password": "Secret123"},
+    "max_steps": 12,
+    "expect": {"status": ["failed"], "bug_reported": false}
+  }
+]

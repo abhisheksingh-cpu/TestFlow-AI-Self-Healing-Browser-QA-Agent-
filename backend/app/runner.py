@@ -1,0 +1,249 @@
+"""Run lifecycle: start a run in the background, store progress, enforce limits."""
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+from app.agent.approval import ApprovalGate
+from app.agent.factory import build_agent
+from app.agent.parser import ActionParseError
+from app.browser.base import ActionError, BrowserRuntime
+from app.cache import Cache
+from app.config import Settings
+from app.db.repository import RunRepository
+from app.llm.base import LLMClient, LLMError
+from app.memory_probe import log_memory
+from app.models.agent import Outcome, StepRecord
+from app.models.api import CreateRunRequest
+from app.observability import Tracer, metrics_fields, start_metrics
+from app.security import UrlNotAllowedError, redact, validate_url
+
+log = logging.getLogger(__name__)
+
+
+_CGROUP_ROOT = Path("/sys/fs/cgroup")
+_CGROUP_UNLIMITED = 1 << 60
+
+
+def _read_stat_value(stat_path: Path, key: str) -> int:
+    """Return a non-negative cgroup statistic, or zero if unavailable/invalid."""
+    try:
+        for line in stat_path.read_text().splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == key:
+                return max(0, int(parts[1]))
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _container_memory_usage_percent(root: Path = _CGROUP_ROOT) -> float | None:
+    """Estimate cgroup working-set memory, excluding inactive file cache.
+
+    Supports cgroup v2 and v1. Returns None when no finite cgroup limit
+    can be read; callers should then retain their existing no-measurement
+    behavior rather than treating an unavailable reading as zero.
+    """
+    candidates = (
+        # cgroup v2
+        (root / "memory.current", root / "memory.max", root / "memory.stat", "inactive_file"),
+        # cgroup v1
+        (
+            root / "memory" / "memory.usage_in_bytes",
+            root / "memory" / "memory.limit_in_bytes",
+            root / "memory" / "memory.stat",
+            "total_inactive_file",
+        ),
+    )
+
+    for usage_path, limit_path, stat_path, cache_key in candidates:
+        try:
+            usage = int(usage_path.read_text().strip())
+            limit_raw = limit_path.read_text().strip()
+            if limit_raw == "max":
+                continue
+            limit = int(limit_raw)
+        except (OSError, ValueError):
+            continue
+
+        if usage < 0 or limit <= 0 or limit >= _CGROUP_UNLIMITED:
+            continue
+
+        # Missing or malformed stats conservatively fall back to raw usage.
+        reclaimable = min(_read_stat_value(stat_path, cache_key), usage)
+        working_set = usage - reclaimable
+        return min(100.0, working_set * 100.0 / limit)
+
+    return None
+
+def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str:
+    """Return a useful, bounded diagnostic without leaking runtime credentials."""
+    message = redact(str(exc).strip(), credentials).replace("\n", " ").replace("\r", " ")
+    if not message:
+        message = "No exception message was provided"
+    return f"Unexpected error ({type(exc).__name__}): {message[:240]}"
+
+
+class DbRecorder:
+    """Implements the agent's Recorder interface by writing to the database and disk."""
+
+    def __init__(self, repo: RunRepository, run_id: str, data_dir: Path) -> None:
+        self._repo = repo
+        self._run_id = run_id
+        self._dir = data_dir / "runs" / run_id
+
+    async def event(self, type_: str, data: dict) -> None:
+        await self._repo.add_event(self._run_id, type_, data)
+
+    async def step(self, step: StepRecord) -> None:
+        await self._repo.add_step(self._run_id, step)
+        await self.event("step_result", step.model_dump())
+
+    async def screenshot(self, index: int, png: bytes) -> str:
+        def write() -> None:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            (self._dir / f"step_{index}.png").write_bytes(png)
+
+        await asyncio.to_thread(write)  # file I/O off the event loop
+        return f"/api/runs/{self._run_id}/steps/{index}/screenshot"
+
+    async def checkpoint(self, data: dict) -> None:
+        await self._repo.save_checkpoint(self._run_id, data)
+
+
+class RunManager:
+    def __init__(
+        self,
+        *,
+        repo: RunRepository,
+        runtime: BrowserRuntime,
+        llm: LLMClient,
+        cache: Cache,
+        settings: Settings,
+        gate: ApprovalGate | None = None,
+        tracer: Tracer | None = None,
+        checkpointer: Any | None = None,
+    ) -> None:
+        self._repo = repo
+        self._runtime = runtime
+        self._llm = llm
+        self._cache = cache
+        self._settings = settings
+        self._gate = gate or ApprovalGate()
+        self._tracer = tracer or Tracer()
+        self._checkpointer = checkpointer
+        self._tasks: dict[str, asyncio.Task] = {}
+        self._slots = asyncio.Semaphore(settings.max_concurrent_runs)  # one browser per slot
+
+    async def recover_interrupted_runs(self) -> int:
+        """Restart only runs with a durable ready checkpoint and no stored credentials."""
+        if self._settings.agent_engine != "loop":
+            return 0
+        recoverable = await self._repo.list_recoverable_runs()
+        started = 0
+        for item in recoverable:
+            run_id = item["id"]
+            if run_id in self._tasks:
+                continue
+            checkpoint = item["checkpoint"]
+            max_steps = int(checkpoint.get("max_steps") or self._settings.max_steps_default)
+            task = asyncio.create_task(
+                self._execute(run_id, item["url"], item["goal"], {}, max_steps, resume_checkpoint=checkpoint)
+            )
+            self._tasks[run_id] = task
+            task.add_done_callback(lambda _t, key=run_id: self._tasks.pop(key, None))
+            started += 1
+        return started
+
+    async def start_run(self, request: CreateRunRequest) -> str:
+        """Validate, store, and start a run. Returns immediately with the run id."""
+        assert request.url is not None and request.goal is not None  # a scenario was already turned into these
+        url = str(request.url)
+        await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
+        run_id = await self._repo.create_run(url, request.goal)
+        max_steps = min(request.max_steps or self._settings.max_steps_default, 30)
+        task = asyncio.create_task(self._execute(run_id, url, request.goal, dict(request.credentials or {}), max_steps))
+        self._tasks[run_id] = task
+        task.add_done_callback(lambda _t: self._tasks.pop(run_id, None))
+        return run_id
+
+    async def cancel(self, run_id: str) -> bool:
+        task = self._tasks.get(run_id)
+        if task is None:
+            return False
+        task.cancel()
+        return True
+
+    async def shutdown(self) -> None:
+        for task in list(self._tasks.values()):
+            task.cancel()
+        await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+
+    async def _execute(
+        self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
+        resume_checkpoint: dict | None = None,
+    ) -> None:
+        settings = self._settings
+        start_metrics()  # fresh counters for this run (this task's own context)
+        recorder = DbRecorder(self._repo, run_id, settings.data_dir)
+
+        async def set_status(status: str) -> None:
+            await self._repo.set_status(run_id, status)
+
+        timeout = settings.run_timeout_seconds
+        if settings.require_approval:
+            timeout += settings.approval_timeout_seconds  # human review is outside the execution budget
+        try:
+            agent = build_agent(
+                engine=settings.agent_engine,
+                llm=self._llm,
+                cache=self._cache,
+                settings=settings,
+                recorder=recorder,
+                run_id=run_id,
+                gate=self._gate,
+                on_status=set_status,
+                tracer=self._tracer,
+                checkpointer=self._checkpointer,
+            )
+            with self._tracer.span(
+                "testflow-run",
+                input={"goal": goal, "url": url},
+                metadata={"run_id": run_id, "engine": settings.agent_engine},
+            ) as root:
+                async with self._slots:  # queued runs wait here
+                    memory_percent = _container_memory_usage_percent()
+                    if memory_percent is not None:
+                        log.info("Run %s starting at %.1f%% of the container memory limit", run_id, memory_percent)
+                        if memory_percent >= 90.0:
+                            raise RuntimeError(
+                                f"Browser run not started: container memory is already at {memory_percent:.0f}% "
+                                "of its limit. Wait for memory to recover and retry."
+                            )
+                    await self._repo.set_status(run_id, "running")
+                    await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
+                    async with self._runtime.new_session() as browser:
+                        run_args = {
+                            "browser": browser, "start_url": url, "goal": goal,
+                            "credentials": credentials, "max_steps": max_steps,
+                        }
+                        # Graph engine has its own state model; recovery is deliberately enabled
+                        # only for the default loop engine until graph-state restoration is covered.
+                        if resume_checkpoint is not None and settings.agent_engine == "loop":
+                            run_args["resume_checkpoint"] = resume_checkpoint
+                        outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
+                    log_memory("run.after_session_close", run_id=run_id)
+                root.update(output={"status": outcome.status, "summary": outcome.summary})
+        except asyncio.CancelledError:
+            outcome = Outcome(status="cancelled", summary="Run cancelled", **metrics_fields(settings))
+        except TimeoutError:
+            outcome = Outcome(status="error", summary=f"Run timed out after {timeout}s", **metrics_fields(settings))
+        except (UrlNotAllowedError, ActionError, LLMError, ActionParseError, RuntimeError) as exc:
+            outcome = Outcome(status="error", summary=str(exc), **metrics_fields(settings))
+        except Exception as exc:  # last resort: never leave a run stuck in "running"
+            log.exception("Run %s crashed", run_id)
+            outcome = Outcome(
+                status="error", summary=unexpected_error_summary(exc, credentials), **metrics_fields(settings)
+            )
+        await self._repo.finish_run(run_id, outcome)

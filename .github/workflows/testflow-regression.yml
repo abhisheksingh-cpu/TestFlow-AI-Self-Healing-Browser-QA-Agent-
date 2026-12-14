@@ -1,0 +1,68 @@
+name: TestFlow regression suite
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite_id:
+        description: "TestFlow saved suite ID (32-character ID)"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      suite_id:
+        description: "TestFlow saved suite ID"
+        required: true
+        type: string
+    secrets:
+      TESTFLOW_API_KEY:
+        required: true
+      TESTFLOW_BASE_URL:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  testflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TESTFLOW_BASE_URL: ${{ secrets.TESTFLOW_BASE_URL }}
+      TESTFLOW_API_KEY: ${{ secrets.TESTFLOW_API_KEY }}
+      SUITE_ID: ${{ inputs.suite_id }}
+    steps:
+      - name: Validate configuration
+        shell: bash
+        run: |
+          test -n "$TESTFLOW_BASE_URL" || { echo "Set repository secret TESTFLOW_BASE_URL"; exit 1; }
+          test -n "$TESTFLOW_API_KEY" || { echo "Set repository secret TESTFLOW_API_KEY"; exit 1; }
+          [[ "$SUITE_ID" =~ ^[a-f0-9]{32}$ ]] || { echo "suite_id must be a 32-character TestFlow ID"; exit 1; }
+      - name: Start TestFlow suite
+        id: start
+        shell: bash
+        run: |
+          response=$(curl --fail-with-body --silent --show-error \
+            -X POST "$TESTFLOW_BASE_URL/api/suites/$SUITE_ID/executions" \
+            -H "X-API-Key: $TESTFLOW_API_KEY" -H "Accept: application/json")
+          execution_id=$(python -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<< "$response")
+          echo "execution_id=$execution_id" >> "$GITHUB_OUTPUT"
+      - name: Wait for suite result
+        env:
+          EXECUTION_ID: ${{ steps.start.outputs.execution_id }}
+        shell: bash
+        run: |
+          deadline=$((SECONDS + 2400))
+          while (( SECONDS < deadline )); do
+            response=$(curl --fail-with-body --silent --show-error \
+              "$TESTFLOW_BASE_URL/api/suite-executions/$EXECUTION_ID" \
+              -H "X-API-Key: $TESTFLOW_API_KEY" -H "Accept: application/json")
+            status=$(python -c 'import json,sys; print(json.load(sys.stdin)["status"])' <<< "$response")
+            echo "TestFlow suite status: $status"
+            case "$status" in
+              passed) exit 0 ;;
+              failed|error|cancelled) echo "$response" >> "$GITHUB_STEP_SUMMARY"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "Timed out waiting for TestFlow suite execution." >> "$GITHUB_STEP_SUMMARY"
+          exit 1

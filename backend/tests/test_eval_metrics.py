@@ -1,0 +1,51 @@
+import json
+
+from eval.judge import claim_of, parse_verdict
+from eval.metrics import evaluate, flags, summarize
+
+
+def outcome(status="passed", bug=None, heals=0, steps=4):
+    return {"status": status, "summary": "done", "bug": bug, "heals": heals, "steps": steps}
+
+
+def test_evaluate_checks_each_expectation():
+    expect = {"status": "passed", "page_contains": "Order confirmed", "min_heals": 1}
+    checks = evaluate(expect, outcome(heals=1), "Thanks! ORDER CONFIRMED")
+    assert checks == {"status": True, "page_contains": True, "min_heals": True}
+    assert evaluate(expect, outcome(heals=0), "nothing")["min_heals"] is False
+
+
+def test_false_success_is_flagged_when_the_page_does_not_back_the_claim():
+    expect = {"status": "passed", "page_contains": "Order confirmed"}
+    checks = evaluate(expect, outcome(), "Checkout page, error 500")
+    assert flags(expect, outcome(), checks) == ["false_success"]
+
+
+def test_bug_flags():
+    bug = {"title": "t", "expected": "e", "actual": "a"}
+    fake = {"status": ["failed"], "bug_reported": False}
+    assert "false_bug" in flags(fake, outcome("failed", bug), evaluate(fake, outcome("failed", bug), ""))
+    real = {"status": "failed", "bug_reported": True}
+    assert "missed_bug" in flags(real, outcome("failed"), evaluate(real, outcome("failed"), ""))
+
+
+def test_summarize_rates():
+    good = {"id": "a", "outcome": outcome(), "seconds": 10.0, "flags": [], "passed": True, "judge": {"supported": True}}
+    bad = {
+        "id": "b",
+        "outcome": outcome(),
+        "seconds": 30.0,
+        "flags": ["false_success"],
+        "passed": False,
+        "judge": {"supported": False},
+    }
+    summary = summarize([good, bad])
+    assert summary["pass_rate"] == 50.0 and summary["false_success_rate"] == 50.0
+    assert summary["faithful_rate"] == 50.0 and summary["p95_seconds"] == 30.0
+
+
+def test_judge_helpers():
+    assert claim_of({"status": "failed", "summary": "x", "bug": None}) is None
+    assert parse_verdict('{"supported": true, "reason": "ok"}')["supported"] is True
+    assert parse_verdict("```json\n" + json.dumps({"supported": False}) + "\n```")["supported"] is False
+    assert parse_verdict("not json")["supported"] is None
