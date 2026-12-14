@@ -44,3 +44,10 @@ test("slug, formatSeconds, formatCount", () => {
   assert.equal(formatSeconds(null), "-");
   assert.equal(formatCount(5214), "5.2k");
 });
+
+
+test("describeStep explains hover and scroll interactions", () => {
+  assert.equal(describeStep({ action: "hover", element_label: "Products", value_display: null }), 'Hover over "Products"');
+  assert.equal(describeStep({ action: "scroll", element_label: "", value_display: "down:800" }), "Scroll down:800");
+  assert.equal(describeStep({ action: "scroll", element_label: "Footer", value_display: "into_view" }), 'Scroll "Footer" into view');
+});

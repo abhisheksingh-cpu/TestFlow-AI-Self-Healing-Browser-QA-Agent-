@@ -1,4 +1,10 @@
+import pytest
+from pydantic import ValidationError
+
 from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements
+from app.browser.playwright_browser import parse_scroll_command
+from app.browser.base import ActionError
+from app.models.agent import AgentAction
 from app.models.agent import Observation
 
 
@@ -48,6 +54,8 @@ def test_extractor_targets_native_aria_and_custom_focusable_components():
     assert '[role]' in EXTRACT_JS
     assert '[tabindex]:not([tabindex="-1"])' in EXTRACT_JS
     assert '[contenteditable="true"]' in EXTRACT_JS
+    assert "el.shadowRoot" in EXTRACT_JS
+    assert "collect(document)" in EXTRACT_JS
     for role in ("checkbox", "radio", "switch", "combobox", "listbox", "tab", "menuitem"):
         assert f'"{role}"' in EXTRACT_JS
 
@@ -75,3 +83,31 @@ def test_structural_extractor_covers_common_content_regions():
     assert "rows" in STRUCTURE_JS
     assert "items" in STRUCTURE_JS
     assert "links" in STRUCTURE_JS
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("down", ("down", 600)),
+    ("up:1200", ("up", 1200)),
+    ("top", ("top", 0)),
+    ("bottom", ("bottom", 0)),
+    ("into_view", ("into_view", 0)),
+])
+def test_scroll_commands_are_bounded_and_normalized(command, expected):
+    assert parse_scroll_command(command) == expected
+
+
+def test_scroll_rejects_unbounded_or_ambiguous_commands():
+    for command in ("sideways", "down:99999", "up:abc", "top:500", "into_view:500"):
+        try:
+            parse_scroll_command(command)
+        except ActionError:
+            continue
+        raise AssertionError(f"Expected {command!r} to be rejected")
+
+
+def test_agent_action_contract_supports_hover_and_scroll():
+    hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")
+    scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")
+    assert hover.action == "hover" and scroll.action == "scroll"
+    with pytest.raises(ValidationError, match="scroll into_view.*element_ref"):
+        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")

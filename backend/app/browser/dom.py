@@ -33,14 +33,27 @@ EXTRACT_JS = r"""
     }
     return parts.join(" > ");
   };
-  const labelledBy = (el) => clean((el.getAttribute("aria-labelledby") || "")
-    .split(/\s+/).map(id => document.getElementById(id)?.innerText || "").join(" "));
+  const labelledBy = (el) => {
+    const root = el.getRootNode();
+    const lookup = (id) => root.getElementById?.(id) || document.getElementById(id);
+    return clean((el.getAttribute("aria-labelledby") || "")
+      .split(/\s+/).map(id => lookup(id)?.innerText || "").join(" "));
+  };
   const native = "a[href],button,input,select,textarea,summary";
+  const selector = native + ',[role],[tabindex]:not([tabindex="-1"]),[contenteditable="true"],[onclick]';
   const candidates = [];
   const seen = new Set();
-  const nodes = document.querySelectorAll(
-    native + ',[role],[tabindex]:not([tabindex="-1"]),[contenteditable="true"],[onclick]'
-  );
+  const nodes = [];
+  // Traverse open shadow roots as part of the same composed interactive surface.
+  // Playwright's CSS/role locators can pierce open shadow roots, so extracted
+  // semantic metadata remains actionable without site-specific selectors.
+  const collect = (root) => {
+    for (const el of root.querySelectorAll(selector)) {
+      nodes.push(el);
+      if (el.shadowRoot) collect(el.shadowRoot);
+    }
+  };
+  collect(document);
   let order = 0;
   const interactiveRoles = new Set([
     "button","link","textbox","searchbox","combobox","listbox","option",

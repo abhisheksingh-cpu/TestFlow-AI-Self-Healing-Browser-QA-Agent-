@@ -37,6 +37,27 @@ def normalize_playwright_key(value: str) -> str:
     return aliases.get(compact, value.strip())
 
 
+def parse_scroll_command(value: str) -> tuple[str, int]:
+    """Validate a bounded, site-independent page scroll command."""
+    parts = value.strip().casefold().split(":", 1)
+    direction = parts[0]
+    if direction not in {"down", "up", "top", "bottom", "into_view"}:
+        raise ActionError("Scroll value must be down, up, top, bottom, or a direction with pixels.")
+    if direction in {"top", "bottom", "into_view"} and len(parts) == 1:
+        return direction, 0
+    if direction == "into_view":
+        raise ActionError("into_view does not accept a pixel distance.")
+    if direction in {"top", "bottom"}:
+        raise ActionError("Pixel distances are only supported for up and down scrolling.")
+    try:
+        pixels = int(parts[1]) if len(parts) == 2 else 600
+    except ValueError as exc:
+        raise ActionError("Scroll distance must be an integer number of pixels.") from exc
+    if not 100 <= pixels <= 2000:
+        raise ActionError("Scroll distance must be between 100 and 2000 pixels.")
+    return direction, pixels
+
+
 def _first_line(exc: Exception) -> str:
     return str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
 
@@ -138,6 +159,28 @@ class PlaywrightSession:
                 )
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
+            elif action.action == "hover" and element:
+                result = await self._with_fallback(
+                    element, lambda loc: loc.hover(timeout=self._settings.action_timeout_ms)
+                )
+            elif action.action == "scroll" and value:
+                direction, pixels = parse_scroll_command(value)
+                if direction == "into_view":
+                    if element is None:
+                        raise ActionError("Scroll into_view requires an observed element_ref.")
+                    result = await self._with_fallback(
+                        element,
+                        lambda loc: loc.scroll_into_view_if_needed(timeout=self._settings.action_timeout_ms),
+                    )
+                elif direction == "top":
+                    await self._page.evaluate("window.scrollTo(0, 0)")
+                    result = ActionResult(locator_used=None, fallback_used=False)
+                elif direction == "bottom":
+                    await self._page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                    result = ActionResult(locator_used=None, fallback_used=False)
+                else:
+                    await self._page.mouse.wheel(0, pixels if direction == "down" else -pixels)
+                    result = ActionResult(locator_used=None, fallback_used=False)
             elif action.action == "press_key" and value:
                 await self._page.keyboard.press(normalize_playwright_key(value))
                 result = ActionResult(locator_used=None, fallback_used=False)

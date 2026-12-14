@@ -187,3 +187,19 @@ async def test_invalid_attempt_log_records_validation_reason(caplog):
     assert len(warnings) == 1
     assert "attempt=1" in warnings[0]
     assert "needs element_ref" in warnings[0]
+
+
+async def test_hover_and_scroll_actions_are_validated_and_grounded():
+    hover = reply(action="hover", element_ref=1, target_label="Sign up", reasoning="Reveal the menu")
+    action = await get_next_action("p", OBS, FakeLLM([hover]))
+    assert action.action == "hover" and action.element_ref == 1
+
+    scroll = reply(action="scroll", value="down:800", reasoning="Reveal lower page content")
+    action = await get_next_action("p", OBS, FakeLLM([scroll]))
+    assert action.action == "scroll" and action.value == "down:800"
+
+
+async def test_stale_hover_ref_recovers_only_from_exact_target_label():
+    hover = reply(action="hover", element_ref=99, target_label="Sign up", reasoning="Reveal menu")
+    action = await get_next_action("p", OBS, FakeLLM([hover]))
+    assert action.action == "hover" and action.element_ref == 1
