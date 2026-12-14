@@ -77,4 +77,26 @@ def test_structural_extractor_covers_common_content_regions():
     assert "rows" in STRUCTURE_JS
     assert "items" in STRUCTURE_JS
     assert "links" in STRUCTURE_JS
-\n\n@pytest.mark.parametrize("command,expected", [\n    ("down", ("down", 600)),\n    ("up:1200", ("up", 1200)),\n    ("top", ("top", 0)),\n    ("bottom", ("bottom", 0)),\n])\ndef test_scroll_commands_are_bounded_and_normalized(command, expected):\n    assert parse_scroll_command(command) == expected\n\n\ndef test_scroll_rejects_unbounded_or_ambiguous_commands():\n    for command in ("sideways", "down:99999", "up:abc", "top:500"):\n        try:\n            parse_scroll_command(command)\n        except ActionError:\n            continue\n        raise AssertionError(f"Expected {command!r} to be rejected")\n\n\ndef test_agent_action_contract_supports_hover_and_scroll():\n    hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")\n    scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")\n    assert hover.action == "hover" and scroll.action == "scroll"\n
+\n\n@pytest.mark.parametrize("command,expected", [
+    ("down", ("down", 600)),
+    ("up:1200", ("up", 1200)),
+    ("top", ("top", 0)),
+    ("bottom", ("bottom", 0)),
+])
+def test_scroll_commands_are_bounded_and_normalized(command, expected):
+    assert parse_scroll_command(command) == expected
+
+
+def test_scroll_rejects_unbounded_or_ambiguous_commands():
+    for command in ("sideways", "down:99999", "up:abc", "top:500"):
+        try:
+            parse_scroll_command(command)
+        except ActionError:
+            continue
+        raise AssertionError(f"Expected {command!r} to be rejected")
+
+
+def test_agent_action_contract_supports_hover_and_scroll():
+    hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")
+    scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")
+    assert hover.action == "hover" and scroll.action == "scroll"
