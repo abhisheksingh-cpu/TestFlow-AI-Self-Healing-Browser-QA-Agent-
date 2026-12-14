@@ -77,18 +77,18 @@ _MUTATING_VERBS = re.compile(
 
 def is_read_only_goal(goal: str) -> bool:
     """Classify the requested outcome without discarding affirmative work in mixed clauses."""
-    clauses = re.split(r"(?<=[.!?;])\\s+", goal.strip())
+    clauses = re.split(r"(?<=[.!?;])\s+", goal.strip())
     positive_clauses = []
     for clause in clauses:
         # A trailing prohibition constrains the task; it does not erase the
         # inspection/reporting objective that precedes it in the same sentence.
         positive = re.sub(
-            r"\\b(?:and\\s+)?(?:do\\s+not|don't|never)\\b.*$",
+            r"\b(?:and\s+)?(?:do\s+not|don't|never)\b.*$",
             "",
             clause,
             flags=re.IGNORECASE,
         )
-        positive = re.sub(r"\\bwithout\\b.*$", "", positive, flags=re.IGNORECASE)
+        positive = re.sub(r"\bwithout\b.*$", "", positive, flags=re.IGNORECASE)
         if positive.strip():
             positive_clauses.append(positive)
     positive_goal = " ".join(positive_clauses)
