@@ -49,3 +49,11 @@ def test_product_reporting_goal_includes_visible_page_text():
     assert "Example book £12.34 In stock" in text
     assert "product URL" in text
     assert "every requested field" in text
+
+
+
+def test_verified_browser_facts_are_supplied_as_trusted_prompt_evidence():
+    text = prompt(verified_facts={"Star rating": "Three stars"})
+    assert "Verified browser facts" in text
+    assert "Star rating: Three stars" in text
+    assert "copy exact values" in text

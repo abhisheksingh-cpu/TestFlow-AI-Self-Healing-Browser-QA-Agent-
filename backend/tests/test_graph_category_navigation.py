@@ -74,6 +74,7 @@ def _page(url: str, *, products_visible: bool = True):
 class FakeBrowser:
     def __init__(self, start: str, *, products_visible: bool = True):
         self.url = start
+        self.observe_limits: list[int] = []
         self.products_visible = products_visible
         self.performed: list[tuple[str, str, str | None]] = []  # (action, label, resulting url)
         self.title = ""
@@ -86,6 +87,7 @@ class FakeBrowser:
         self.url = url
 
     async def observe(self, max_elements):
+        self.observe_limits.append(max_elements)
         entries = _page(self.url, products_visible=self.products_visible)[:max_elements]
         elements = [PageElement(ref=i + 1, role=r, text=t, href=h) for i, (r, t, h) in enumerate(entries)]
         return Observation(url=self.url, title="", elements=elements)
@@ -153,7 +155,7 @@ def navigate(url):
     return AgentAction(action="navigate", value=url, reasoning="model navigate")
 
 
-def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12):
+def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL):
     """Run the real graph. `policy(observation, calls)` is the scripted model; returns (outcome, browser, model_calls)."""
     calls: list[str] = []
 
@@ -179,7 +181,7 @@ def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_ste
     )
     browser = FakeBrowser(start, products_visible=products_visible)
     outcome = asyncio.run(
-        agent.run(browser=browser, start_url=start, goal=GOAL, credentials={}, max_steps=max_steps)
+        agent.run(browser=browser, start_url=start, goal=goal, credentials={}, max_steps=max_steps)
     )
     return outcome, browser, calls
 
@@ -280,3 +282,18 @@ def test_done_on_product_page_is_not_overwritten(monkeypatch):
     assert seen[PRODUCT] == "done"
     assert browser.visited[-1] == PRODUCT
     assert outcome.status == "passed"
+
+
+def test_unresolved_category_fails_closed_instead_of_clicking_an_unrelated_product(monkeypatch):
+    goal = "Navigate to the Science category and compare the books on the first page."
+
+    def unexpected_model_call(obs, calls):
+        pytest.fail("The model must not be allowed to choose an unrelated product before category resolution.")
+
+    outcome, browser, calls = run_agent(monkeypatch, unexpected_model_call, goal=goal)
+
+    assert browser.observe_limits[0] >= 160
+    assert browser.visited == []
+    assert calls == []
+    assert outcome.status == "failed"
+    assert "could not find a link" in outcome.summary.lower()
