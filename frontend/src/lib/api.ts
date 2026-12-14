@@ -67,6 +67,7 @@ export const createRun = (body: CreateRunBody) => requestJson<{ run_id: string; 
 export const fetchConfig = () => requestJson<AppConfig>("/api/config");
 export const createScenarioRun = (scenario: string) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost({ scenario }));
 export const listRuns = () => requestJson<RunSummary[]>("/api/runs");
+export const clearFailedRuns = () => requestJson<{ deleted: number }>("/api/runs/failed", { method: "DELETE" });
 export const cancelRun = (runId: string) => requestJson<{ cancelled: boolean }>(`/api/runs/${runId}/cancel`, { method: "POST" });
 export const decideApproval = (runId: string, approved: boolean) => requestJson<{ approved: boolean }>(`/api/runs/${runId}/approval`, jsonPost({ approved }));
 export const fetchScript = async (runId: string) => (await send(`/api/runs/${runId}/script`)).text();
