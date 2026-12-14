@@ -130,7 +130,7 @@ def _settings():
     return SimpleNamespace(
         max_actions_per_call=1, max_elements=50, use_vision=False, active_model="fake", llm_provider="fake",
         llm_cache_ttl_seconds=0, llm_timeout_seconds=1, require_approval=False, risky_word_list=[],
-        max_heal_attempts=2, allowed_domain_set=set(),
+        max_heal_attempts=2, allowed_domain_set=set(), allow_private_urls=False,
     )
 
 
