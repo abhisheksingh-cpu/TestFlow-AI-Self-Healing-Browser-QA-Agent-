@@ -24,6 +24,7 @@ import { useRuns } from "@/hooks/useRuns";
 
 export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
+  const [contextTab, setContextTab] = useState<"browser" | "run" | "quality">("browser");
   const [keyReady, setKeyReady] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [authCheckError, setAuthCheckError] = useState("");
@@ -213,22 +214,33 @@ export default function Home() {
 
         <aside className="coworker-context" aria-label="Live browser and run context">
           <div className="context-heading">
-            <div><p className="text-sm font-semibold text-[#26352b]">Live workspace</p><p className="text-[11px] text-[#87938a]">Browser activity and evidence</p></div>
-            <span className="browser-chip"><span /> BROWSER</span>
+            <div><p className="text-sm font-semibold text-[#26352b]">Live workspace</p><p className="text-[11px] text-[#87938a]">Focused browser, run and quality views</p></div>
+            <span className="browser-chip"><span /> {contextTab === "browser" ? "BROWSER" : contextTab === "run" ? "RUN" : "QUALITY"}</span>
           </div>
-          <LiveBrowserStage state={state} />
-          {state.runId && <div className="context-card execution-timeline"><RunView state={state} /></div>}
-          {state.runId && <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>}
-          {state.runId && !config.demo_mode && <div className="context-card"><RunComments runId={state.runId} /></div>}
-          <QualityInsightsPanel enabled={!config.demo_mode && hasAccess} />
-          <VisualRegressionPanel enabled={!config.demo_mode && hasAccess} runId={state.runId} steps={state.steps} />
-          <ReleaseReadiness runs={runs} />
-          <div className="context-bottom">
-            <div className="sidebar-section-title">WORKSPACE STATUS</div>
-            <div className="status-row"><span>Browser runner</span><strong>{state.runId ? (state.connection === "live" ? "Connected" : state.status ?? "Ready") : "Standby"}</strong></div>
-            <div className="status-row"><span>Saved workflows</span><strong>Available in Library</strong></div>
-            <div className="status-row"><span>Execution evidence</span><strong>{state.runId ? "Run details" : "Awaiting run"}</strong></div>
+          <div className="context-tabs" role="tablist" aria-label="Workspace panels">
+            <button type="button" role="tab" aria-selected={contextTab === "browser"} className={contextTab === "browser" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("browser")}>Browser</button>
+            <button type="button" role="tab" aria-selected={contextTab === "run"} className={contextTab === "run" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("run")}>Run details</button>
+            <button type="button" role="tab" aria-selected={contextTab === "quality"} className={contextTab === "quality" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("quality")}>Quality</button>
           </div>
+          {contextTab === "browser" && <div role="tabpanel" className="context-tab-panel"><LiveBrowserStage state={state} /></div>}
+          {contextTab === "run" && <div role="tabpanel" className="context-tab-panel">
+            {state.runId ? <>
+              <div className="context-card execution-timeline"><RunView state={state} /></div>
+              <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>
+              {!config.demo_mode && <div className="context-card"><RunComments runId={state.runId} /></div>}
+            </> : <div className="context-tab-empty"><strong>No run selected</strong><p>Start a test to see its steps, verdict and report here.</p></div>}
+          </div>}
+          {contextTab === "quality" && <div role="tabpanel" className="context-tab-panel">
+            <QualityInsightsPanel enabled={!config.demo_mode && hasAccess} />
+            <VisualRegressionPanel enabled={!config.demo_mode && hasAccess} runId={state.runId} steps={state.steps} />
+            <ReleaseReadiness runs={runs} />
+            <div className="context-bottom">
+              <div className="sidebar-section-title">WORKSPACE STATUS</div>
+              <div className="status-row"><span>Browser runner</span><strong>{state.runId ? (state.connection === "live" ? "Connected" : state.status ?? "Ready") : "Standby"}</strong></div>
+              <div className="status-row"><span>Saved workflows</span><strong>Available in Library</strong></div>
+              <div className="status-row"><span>Execution evidence</span><strong>{state.runId ? "Run details" : "Awaiting run"}</strong></div>
+            </div>
+          </div>}
         </aside>
       </main>
     </div>
