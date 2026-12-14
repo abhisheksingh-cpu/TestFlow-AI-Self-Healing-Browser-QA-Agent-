@@ -10,12 +10,14 @@ interface Props {
   selected: string | null;
   onSelect: (runId: string) => void;
   onRetry: () => void;
+  onClearFailed: () => void;
+  clearingFailed: boolean;
 }
 
-export default function RecentRuns({ runs, loading, error, selected, onSelect, onRetry }: Props) {
+export default function RecentRuns({ runs, loading, error, selected, onSelect, onRetry, onClearFailed, clearingFailed }: Props) {
   return (
     <section aria-labelledby="recent-title" className="rounded-sm border border-neutral-200 bg-white p-5">
-      <h2 id="recent-title" className="mb-2 text-base font-semibold">Recent runs</h2>
+      <div className="mb-3 flex items-center justify-between gap-2"><h2 id="recent-title" className="text-base font-semibold">Recent runs</h2>{runs.some((run) => run.status === "failed" || run.status === "error") && <button type="button" onClick={onClearFailed} disabled={clearingFailed} className="rounded border border-red-700 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-900 hover:bg-red-100 disabled:opacity-60">{clearingFailed ? "Clearing…" : "Clear failed"}</button>}</div>
 
       {error && <ErrorBanner message={error} onRetry={onRetry} />}
 
