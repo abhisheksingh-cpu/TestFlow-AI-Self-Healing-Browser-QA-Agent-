@@ -54,6 +54,8 @@ def test_extractor_targets_native_aria_and_custom_focusable_components():
     assert '[role]' in EXTRACT_JS
     assert '[tabindex]:not([tabindex="-1"])' in EXTRACT_JS
     assert '[contenteditable="true"]' in EXTRACT_JS
+    assert "el.shadowRoot" in EXTRACT_JS
+    assert "collect(document)" in EXTRACT_JS
     for role in ("checkbox", "radio", "switch", "combobox", "listbox", "tab", "menuitem"):
         assert f'"{role}"' in EXTRACT_JS
 
