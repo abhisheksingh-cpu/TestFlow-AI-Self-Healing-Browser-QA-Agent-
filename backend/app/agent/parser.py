@@ -73,7 +73,7 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         label = " ".join(element.text.split()).strip()
         if len(label) < 2:
             continue
-        pattern = rf"(?<![\\w]){re.escape(label.casefold())}(?![\\w])"
+        pattern = rf"(?<![\w]){re.escape(label.casefold())}(?![\\w])"
         if re.search(pattern, context):
             matches.append(element)
     if len(matches) != 1:
