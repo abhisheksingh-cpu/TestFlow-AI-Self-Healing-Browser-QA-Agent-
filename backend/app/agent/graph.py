@@ -239,7 +239,13 @@ class GraphAgent(Agent):
             await self._check_page_url(browser.url, allowed, checked)
             index = state["step_index"] + 1  # number of the first step planned from this page
             with self._tracer.span("observe", metadata={"step": index}):
-                observation = await browser.observe(settings.max_elements)
+                # Expand only while an explicit category objective is unresolved. This keeps
+                # navigation links from being crowded out by product-card links.
+                category_unresolved = bool(
+                    _CATEGORY_GOAL.search(state["goal"]) and not state.get("requested_category_url")
+                )
+                element_limit = max(settings.max_elements, 160) if category_unresolved else settings.max_elements
+                observation = await browser.observe(element_limit)
                 log_memory(
                     "observe.dom",
                     step=index,
@@ -353,9 +359,23 @@ class GraphAgent(Agent):
                             reasoning="Open the first product link visible in the requested category listing.",
                         )
                         category_product_selected = True
-                else:
-                    # The category objective is complete; let the model handle the rest.
+                elif requested_category_url:
+                    # The requested category is open; category navigation is complete.
                     category_product_selected = True
+                else:
+                    # Never hand control to the model with an unresolved category target:
+                    # it could select an unrelated product from the current page.
+                    return {
+                        "outcome": self._outcome(
+                            "failed",
+                            f"Could not find a link for the requested {category_match.group(1)} category. "
+                            "No unrelated page or product was opened.",
+                            history=state["history"],
+                            heals=state["heals"],
+                            started=started,
+                        ),
+                        "category_product_selected": False,
+                    }
 
                 if forced_action:
                     return {
@@ -368,9 +388,13 @@ class GraphAgent(Agent):
                     }
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
+            verified_facts: dict[str, str] = {}
+            if _is_product_detail_url(observation.url) and "star rating" in state["goal"].casefold():
+                verified_facts["Star rating"] = await safe_page_star_rating(browser) or "unavailable"
             prompt = build_prompt(
                 goal=state["goal"],
                 observation=observation,
+                verified_facts=verified_facts,
                 history=history,
                 last_error=state.get("last_error"),
                 placeholders=sorted(credentials),
