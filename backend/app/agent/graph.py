@@ -22,7 +22,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
+from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence, verify_product_report
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -309,6 +309,34 @@ class GraphAgent(Agent):
             """Hand out the next action of the plan and decide whether it needs a human's approval."""
             position = state["plan_pos"]
             action = AgentAction.model_validate(state["plan"][position])
+            # For a "first book" retrieval task, the first visible product link on a
+            # category listing is the authoritative target. Do not let the model bypass
+            # that observed link with a guessed/direct product URL.
+            goal = state["goal"]
+            current_url = state["observation"]["url"]
+            current_path = urlparse(current_url).path.lower()
+            if (
+                action.action == "navigate"
+                and re.search(r"\\bfirst\\s+(?:book|product)\\b", goal, re.IGNORECASE)
+                and "/category/" in current_path
+            ):
+                current_observation = Observation.model_validate(state["observation"])
+                product_links = [
+                    candidate for candidate in current_observation.elements
+                    if candidate.role == "link"
+                    and candidate.href
+                    and "/catalogue/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
+                    and "/category/" not in urlparse(urljoin(current_url, candidate.href)).path.lower()
+                    and urlparse(urljoin(current_url, candidate.href)).path.lower().endswith("/index.html")
+                ]
+                if product_links:
+                    first_product = product_links[0]
+                    action = AgentAction(
+                        action="click",
+                        element_ref=first_product.ref,
+                        target_label=first_product.text or None,
+                        reasoning="Open the first product link visible in the current category listing.",
+                    )
             element = self._element(state, action)
             number = state["step_index"] + 1
             await rec.event(
@@ -443,16 +471,31 @@ class GraphAgent(Agent):
         async def finish(state: AgentState) -> dict:
             action = AgentAction.model_validate(state["action"])
             evidence = None
+            page_text = ""
+            page_title = ""
+            page_url = browser.url
             if action.action == "done":
+                page_text = await safe_page_text(browser)
+                page_title = await safe_page_title(browser)
                 evidence = verified_evidence(
                     action.evidence,
-                    await safe_page_text(browser),
+                    page_text,
                     self._start_text,
-                    page_title=await safe_page_title(browser),
+                    page_title=page_title,
                     start_title=self._start_title,
                 )
-            verified = action.action != "done" or evidence is not None
-            error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
+            report_error = None
+            product_retrieval = bool(
+                re.search(r"\\b(?:book|product)\\b", state["goal"], re.IGNORECASE)
+                and re.search(r"\\b(?:title|price|availability|stock)\\b", state["goal"], re.IGNORECASE)
+            )
+            if action.action == "done" and product_retrieval:
+                report_error = verify_product_report(action.summary, page_text, page_url)
+            verified = action.action != "done" or (evidence is not None and report_error is None)
+            error = None if verified else (
+                report_error
+                or "Completion was not verified: the agent did not provide evidence visible on the final page."
+            )
             step = self._step(
                 state, action, None, "ok" if verified else "failed", evidence=evidence, error=error
             )
