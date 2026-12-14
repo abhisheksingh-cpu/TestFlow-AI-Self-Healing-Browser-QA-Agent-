@@ -21,26 +21,60 @@ from app.security import UrlNotAllowedError, redact, validate_url
 log = logging.getLogger(__name__)
 
 
-def _container_memory_usage_percent() -> float | None:
-    """Read the container memory controller when available (cgroup v2 or v1)."""
+_CGROUP_ROOT = Path("/sys/fs/cgroup")
+_CGROUP_UNLIMITED = 1 << 60
+
+
+def _read_stat_value(stat_path: Path, key: str) -> int:
+    """Return a non-negative cgroup statistic, or zero if unavailable/invalid."""
+    try:
+        for line in stat_path.read_text().splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == key:
+                return max(0, int(parts[1]))
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _container_memory_usage_percent(root: Path = _CGROUP_ROOT) -> float | None:
+    """Estimate cgroup working-set memory, excluding inactive file cache.
+
+    Supports cgroup v2 and v1. Returns None when no finite cgroup limit
+    can be read; callers should then retain their existing no-measurement
+    behavior rather than treating an unavailable reading as zero.
+    """
     candidates = (
-        (Path("/sys/fs/cgroup/memory.current"), Path("/sys/fs/cgroup/memory.max")),
-        (Path("/sys/fs/cgroup/memory/memory.usage_in_bytes"), Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")),
+        # cgroup v2
+        (root / "memory.current", root / "memory.max", root / "memory.stat", "inactive_file"),
+        # cgroup v1
+        (
+            root / "memory" / "memory.usage_in_bytes",
+            root / "memory" / "memory.limit_in_bytes",
+            root / "memory" / "memory.stat",
+            "total_inactive_file",
+        ),
     )
-    for usage_path, limit_path in candidates:
+
+    for usage_path, limit_path, stat_path, cache_key in candidates:
         try:
-            usage_raw = usage_path.read_text().strip()
+            usage = int(usage_path.read_text().strip())
             limit_raw = limit_path.read_text().strip()
             if limit_raw == "max":
                 continue
-            usage, limit = int(usage_raw), int(limit_raw)
-            # cgroup v1 may report a huge sentinel value when no limit is configured.
-            if 0 < limit < (1 << 60):
-                return min(100.0, usage * 100.0 / limit)
+            limit = int(limit_raw)
         except (OSError, ValueError):
             continue
-    return None
 
+        if usage < 0 or limit <= 0 or limit >= _CGROUP_UNLIMITED:
+            continue
+
+        # Missing or malformed stats conservatively fall back to raw usage.
+        reclaimable = min(_read_stat_value(stat_path, cache_key), usage)
+        working_set = usage - reclaimable
+        return min(100.0, working_set * 100.0 / limit)
+
+    return None
 
 def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str:
     """Return a useful, bounded diagnostic without leaking runtime credentials."""
