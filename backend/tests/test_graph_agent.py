@@ -527,3 +527,24 @@ async def test_redundant_navigation_to_current_url_is_skipped_for_non_category_g
     assert browser.performed == []
     assert len(recorder.steps) == 1
     assert "Skipped a redundant navigation" in agent._llm.prompts[1]
+
+
+async def test_repeated_redundant_navigation_stops_after_bounded_replans(tmp_path):
+    repeated_navigation = reply(
+        action="navigate",
+        value="http://demo.test/",
+        reasoning="Navigate to the page that is already open.",
+    )
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [repeated_navigation] * 4,
+        FakeBrowser([make_obs("Dashboard")]),
+    )
+
+    outcome = await run(agent, browser, max_steps=10)
+
+    assert outcome.status == "failed"
+    assert "repeated attempts to navigate" in outcome.summary.lower()
+    assert browser.performed == []
+    assert recorder.steps == []
+    assert len(agent._llm.prompts) == 3

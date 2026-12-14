@@ -495,6 +495,36 @@ class GraphAgent(Agent):
             # category objective must not `navigate` away; open the first product instead.
             goal = state["goal"]
             current_url = state["observation"]["url"]
+            # Never reload the page when the planner repeats the exact current URL.
+            # Reloads can reset forms, scroll position, and client-side application state.
+            if (
+                action.action == "navigate"
+                and action.value
+                and _normalized_url(urljoin(current_url, action.value)) == _normalized_url(current_url)
+            ):
+                repeats = state.get("repeat_replans", 0) + 1
+                if repeats > 2:
+                    return {
+                        "outcome": self._outcome(
+                            "failed",
+                            "Stopped after repeated attempts to navigate to the page already open. "
+                            "The goal could not be advanced safely.",
+                            history=state["history"],
+                            heals=state["heals"],
+                            started=started,
+                        ),
+                        "repeat_replans": repeats,
+                    }
+                return {
+                    "plan": [],
+                    "plan_pos": 0,
+                    "last_error": (
+                        "Skipped a redundant navigation because the browser is already at "
+                        "the requested URL. Continue with the next unfinished objective "
+                        "using the current page."
+                    ),
+                    "repeat_replans": repeats,
+                }
             if (
                 position == 0  # later actions of a plan were not planned from the page now open
                 and action.action == "navigate"
