@@ -17,7 +17,7 @@ Things that cannot be saved (the live browser, the screenshot bytes) live in the
 import time
 from collections.abc import Awaitable, Callable
 from typing import TypedDict
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urlsplit
 
 from langgraph.graph import END, START, StateGraph
 
@@ -198,6 +198,32 @@ class GraphAgent(Agent):
             index = state["step_index"] + 1  # number of the first step planned from this page
             with self._tracer.span("observe", metadata={"step": index}):
                 observation = await browser.observe(settings.max_elements)
+                # Do not offer links that only navigate to the page already open.
+                # Otherwise the model can repeatedly choose a category's own menu link;
+                # duplicate-action replanning alone cannot make progress if that link
+                # remains in every subsequent observation.
+                current = urlsplit(observation.url)
+                current_page = (
+                    current.scheme.lower(),
+                    current.netloc.lower(),
+                    current.path.rstrip("/") or "/",
+                    current.query,
+                )
+                actionable_elements = []
+                for element in observation.elements:
+                    if element.role == "link" and element.href:
+                        destination = urlsplit(urljoin(observation.url, element.href))
+                        destination_page = (
+                            destination.scheme.lower(),
+                            destination.netloc.lower(),
+                            destination.path.rstrip("/") or "/",
+                            destination.query,
+                        )
+                        if destination_page == current_page:
+                            continue
+                    actionable_elements.append(element)
+                if len(actionable_elements) != len(observation.elements):
+                    observation = observation.model_copy(update={"elements": actionable_elements})
                 box["png"] = await browser.screenshot()
             shot_url = await rec.screenshot(index, box["png"])
             await rec.event(
