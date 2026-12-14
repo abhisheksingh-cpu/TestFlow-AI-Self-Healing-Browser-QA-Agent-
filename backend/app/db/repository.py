@@ -12,6 +12,7 @@ from app.db.tables import (
     current_workspace_id,
     current_actor_id,
     RunRow,
+    RunCheckpointRow,
     SavedTestRow,
     StepRow,
     SuiteExecutionRow,
@@ -225,6 +226,39 @@ class RunRepository:
             await session.commit()
             return result.rowcount == 1
 
+    async def save_checkpoint(self, run_id: str, data: dict) -> None:
+        """Atomically replace the latest checkpoint. Call only at explicit execution boundaries."""
+        async with self._sessions() as session:
+            row = await session.get(RunCheckpointRow, run_id)
+            if row is None:
+                session.add(RunCheckpointRow(run_id=run_id, data=data))
+            else:
+                row.data = data
+                row.updated_at = utcnow()
+            await session.commit()
+
+    async def get_checkpoint(self, run_id: str) -> dict | None:
+        async with self._sessions() as session:
+            row = await session.get(RunCheckpointRow, run_id)
+            return dict(row.data) if row else None
+
+    async def list_recoverable_runs(self) -> list[dict]:
+        """Only resume runs paused at a verified observation boundary and without credentials."""
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(RunRow, RunCheckpointRow)
+                .join(RunCheckpointRow, RunCheckpointRow.run_id == RunRow.id)
+                .where(
+                    RunRow.status.in_(("queued", "running", "needs_approval")),
+                    RunCheckpointRow.data["phase"].as_string() == "ready",
+                    RunCheckpointRow.data["has_credentials"].as_boolean() == False,
+                )
+            )
+            return [
+                {"id": run.id, "url": run.url, "goal": run.goal, "checkpoint": dict(checkpoint.data)}
+                for run, checkpoint in result.all()
+            ]
+
     async def get_status(self, run_id: str) -> str | None:
         async with self._sessions() as session:
             row = await session.get(RunRow, run_id)
@@ -333,7 +367,11 @@ class RunRepository:
             rows = list(result.scalars())
             closed = 0
             for row in rows:
-                summary = "Server restarted before the run finished"
+                checkpoint = await session.get(RunCheckpointRow, row.id)
+                # Leave only explicitly safe, credential-free checkpoints active for RunManager recovery.
+                if checkpoint and checkpoint.data.get("phase") == "ready" and not checkpoint.data.get("has_credentials"):
+                    continue
+                summary = "Server restarted before the run finished; this run needs review because no safe checkpoint was available"
                 result = await session.execute(
                     update(RunRow)
                     .where(
