@@ -38,7 +38,7 @@ Rules:
 FORMAT = """Reply with ONE JSON object and nothing else:
 {"action": "click|type|hover|scroll|press_key|navigate|done|report_bug",
  "element_ref": <integer from the element list, or null>,
- "target_label": <exact visible label for click/type, otherwise null>,
+ "target_label": <exact visible label for click/type/hover, otherwise null>,
  "value": <string or null>,
  "reasoning": "<one short sentence>",
  "summary": <string or null>,
@@ -68,8 +68,8 @@ def _batch_format(max_actions: int) -> str:
         '"bug_title": <string or null>, "expected": <string or null>, "actual": <string or null>}\n\n'
         f"You may return up to {max_actions} actions in ONE reply. They run in order on the page shown above.\n"
         "Rules for several actions:\n"
-        '- Put all "type" actions first, then at most ONE page-changing action (click, press_key or navigate) LAST. '
-        "After a page-changing action the elements listed above no longer exist.\n"
+        '- Put all "type" actions first, then at most ONE page-changing action (click, hover, scroll, press_key or navigate) LAST. '
+        "After a page-changing action the elements listed above may no longer exist; re-observe before selecting a newly revealed target.\n"
         '- "done" and "report_bug" must be the only action in the reply.\n'
         "- If you are unsure what a click will do, return just that one action.\n\n" + REQUIRED_FIELDS
     )
