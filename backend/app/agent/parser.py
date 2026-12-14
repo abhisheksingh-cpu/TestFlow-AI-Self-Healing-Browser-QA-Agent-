@@ -6,6 +6,7 @@ page-specific feedback -> cache ONLY replies that passed validation.
 import asyncio
 import hashlib
 import json
+import logging
 from typing import Any
 
 from pydantic import ValidationError
@@ -13,6 +14,8 @@ from pydantic import ValidationError
 from app.cache import Cache
 from app.llm.base import LLMClient, LLMError
 from app.models.agent import AgentAction, AgentPlan, Observation
+
+logger = logging.getLogger(__name__)
 
 MAX_RETRIES = 2
 
@@ -104,22 +107,15 @@ def _describe(exc: Exception) -> str:
 
 
 def _retry_context(observation: Observation) -> str:
-    """Give the model the exact element IDs valid for this observation."""
+    """List valid element refs without repeating labels already present in the base prompt."""
     if not observation.elements:
-        available = "(none)"
-    else:
-        available = "\n".join(
-            f"- {element.ref}: {element.role} — {element.text[:100]}"
-            for element in observation.elements
-        )
+        return "Available element references: none."
+
+    refs = ", ".join(str(element.ref) for element in observation.elements)
     return (
-        "CURRENT PAGE ELEMENT REFERENCES (authoritative for this retry):\n"
-        f"{available}\n"
-        "Use only an exact integer reference from this list for click/type actions. "
-        "Never reuse a reference from an earlier page or guess a number. "
-        "For actions that do not target an element (navigate, press_key, done, report_bug), "
-        "set element_ref to null. If the required target is not listed, re-observe by choosing "
-        "a safe non-element action or explain that no suitable element is available; do not invent a reference."
+        f"Valid element_ref values on the current page: {refs}. "
+        "Use only these numbers; never reuse an ID from another page. "
+        "For navigate, press_key, done, and report_bug, use null element_ref."
     )
 
 
@@ -152,7 +148,14 @@ async def get_next_plan(
 
     attempt_prompt = prompt
     last_problem = ""
-    for _ in range(max_retries + 1):
+    for attempt in range(max_retries + 1):
+        logger.info(
+            "llm_attempt attempt=%d/%d prompt_chars=%d has_image=%s",
+            attempt + 1,
+            max_retries + 1,
+            len(attempt_prompt),
+            image_png is not None,
+        )
         try:
             raw = await asyncio.wait_for(llm.complete(attempt_prompt, image_png), llm_timeout)
         except TimeoutError as exc:
@@ -161,6 +164,9 @@ async def get_next_plan(
             plan = _validate_plan(raw, observation, max_actions)
         except (ValidationError, InvalidActionError) as exc:
             last_problem = _describe(exc)
+            logger.warning(
+                "llm_attempt_invalid attempt=%d reason=%s", attempt + 1, last_problem
+            )
             attempt_prompt = (
                 f"{prompt}\n\nYour previous reply was invalid: {last_problem}\n"
                 f"{_retry_context(observation)}\n"
