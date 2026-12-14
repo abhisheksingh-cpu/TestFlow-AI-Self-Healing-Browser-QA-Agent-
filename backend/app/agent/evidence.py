@@ -151,7 +151,9 @@ def verify_product_report(
             return "The listing evidence does not contain enough displayed prices to verify the comparison."
         expected = max(prices) if highest else min(prices)
         if float(selected_price.group(1).replace(",", "")) != expected:
-            return "The selected book's price does not match the requested ranking in the captured category listing."
+            if highest:
+                return "The selected book's price is not the highest price found in the captured category listing."
+            return "The selected book's price is not the lowest price found in the captured category listing."
         if count and int(count.group(1)) != len(prices):
             return "The reported inspected-book count does not match the captured listing price count."
 
