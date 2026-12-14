@@ -379,7 +379,7 @@ def test_category_link_with_nested_non_category_url_is_discovered(monkeypatch):
                     PageElement(ref=1, role="link", text="Laptops", href="/test-sites/e-commerce/static/computers/laptops")
                 ]
                 return Observation(url=self.url, title="Static", elements=elements)
-            return Observation(url=self.url, title="Computers / Laptops", elements=[])
+            return Observation(url=self.url, title="Computers / Laptops", visible_text="Computers / Laptops", elements=[])
 
     def policy(obs, calls):
         assert obs.url == laptops
