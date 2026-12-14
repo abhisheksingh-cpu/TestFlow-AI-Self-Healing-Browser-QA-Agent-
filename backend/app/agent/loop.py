@@ -372,7 +372,7 @@ class Agent:
             path = parts.path.rstrip("/") or "/"
             return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
 
-        current_url = normalize_url(page_url)
+        current_url = normalize(normalize_url(page_url).rstrip("/"))
         # A navigation link that resolves to the page already open is not a new
         # objective. This catches the common category-menu loop where the first
         # click successfully opened the category and the model clicks that same
