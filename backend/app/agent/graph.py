@@ -59,19 +59,6 @@ def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
     )
 
 
-def _is_requested_category_url(url: str, category_name: str) -> bool:
-    """Recognize when a run already starts on the requested category listing."""
-    path = urlparse(url).path.lower()
-    if "/category/" not in path:
-        return False
-    wanted = re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-")
-    segments = [
-        re.sub(r"_\d+$", "", segment).replace("_", "-")
-        for segment in path.split("/")
-    ]
-    return wanted in segments
-
-
 def _is_product_detail_url(url: str) -> bool:
     """True for a product detail page (.../catalogue/<slug>/index.html), never for a category listing."""
     path = urlparse(url).path.lower()
@@ -252,13 +239,7 @@ class GraphAgent(Agent):
             await self._check_page_url(browser.url, allowed, checked)
             index = state["step_index"] + 1  # number of the first step planned from this page
             with self._tracer.span("observe", metadata={"step": index}):
-                # Expand only while an explicit category objective is unresolved. This keeps
-                # navigation links from being crowded out by product-card links.
-                category_unresolved = bool(
-                    _CATEGORY_GOAL.search(state["goal"]) and not state.get("requested_category_url")
-                )
-                element_limit = max(settings.max_elements, 160) if category_unresolved else settings.max_elements
-                observation = await browser.observe(element_limit)
+                observation = await browser.observe(settings.max_elements)
                 log_memory(
                     "observe.dom",
                     step=index,
@@ -329,9 +310,6 @@ class GraphAgent(Agent):
             if category_match and not category_product_selected:
                 category_name = " ".join(category_match.group(1).split()).casefold()
 
-                if not requested_category_url and _is_requested_category_url(observation.url, category_name):
-                    requested_category_url = observation.url
-
                 if not requested_category_url:
                     category_link = next(
                         (
@@ -375,23 +353,9 @@ class GraphAgent(Agent):
                             reasoning="Open the first product link visible in the requested category listing.",
                         )
                         category_product_selected = True
-                elif requested_category_url:
-                    # The requested category is open; category navigation is complete.
-                    category_product_selected = True
                 else:
-                    # Never hand control to the model with an unresolved category target:
-                    # it could select an unrelated product from the current page.
-                    return {
-                        "outcome": self._outcome(
-                            "failed",
-                            f"Could not find a link for the requested {category_match.group(1)} category. "
-                            "No unrelated page or product was opened.",
-                            history=state["history"],
-                            heals=state["heals"],
-                            started=started,
-                        ),
-                        "category_product_selected": False,
-                    }
+                    # The category objective is complete; let the model handle the rest.
+                    category_product_selected = True
 
                 if forced_action:
                     return {
@@ -404,13 +368,9 @@ class GraphAgent(Agent):
                     }
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
-            verified_facts: dict[str, str] = {}
-            if _is_product_detail_url(observation.url) and "star rating" in state["goal"].casefold():
-                verified_facts["Star rating"] = await safe_page_star_rating(browser) or "unavailable"
             prompt = build_prompt(
                 goal=state["goal"],
                 observation=observation,
-                verified_facts=verified_facts,
                 history=history,
                 last_error=state.get("last_error"),
                 placeholders=sorted(credentials),
@@ -493,25 +453,6 @@ class GraphAgent(Agent):
             # category objective must not `navigate` away; open the first product instead.
             goal = state["goal"]
             current_url = state["observation"]["url"]
-            # A deterministic action or the previous step may already have reached the
-            # requested destination. Treat a model-generated navigate to that exact page
-            # as a stale/redundant action: re-observe and ask for the next unfinished goal
-            # instead of reloading the page (which can reset forms, scroll, or app state).
-            if (
-                action.action == "navigate"
-                and action.value
-                and _normalized_url(urljoin(current_url, action.value)) == _normalized_url(current_url)
-            ):
-                return {
-                    "plan": [],
-                    "plan_pos": 0,
-                    "last_error": (
-                        "Skipped a redundant navigation because the browser is already at "
-                        "the requested URL. Continue with the next unfinished objective "
-                        "using the current page."
-                    ),
-                    "repeat_replans": state.get("repeat_replans", 0) + 1,
-                }
             if (
                 position == 0  # later actions of a plan were not planned from the page now open
                 and action.action == "navigate"
