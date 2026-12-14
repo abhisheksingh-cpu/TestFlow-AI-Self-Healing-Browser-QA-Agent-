@@ -97,10 +97,19 @@ async def test_bug_report_is_returned(tmp_path):
     assert outcome.status == "failed" and outcome.bug.title == "Cart broken"
 
 
-async def test_repeating_action_is_stopped(tmp_path):
-    agent, browser, _, _ = build(tmp_path, [CLICK_1] * 5)
+async def test_repeated_successful_action_triggers_replan_and_next_objective(tmp_path):
+    agent, browser, _, _ = build(tmp_path, [CLICK_1, CLICK_1, CLICK_2, DONE])
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "repeating" in outcome.summary
+    assert outcome.status == "passed"
+    assert browser.performed == [("click", 1, None), ("click", 2, None)]
+    assert "Skipped repeated action" in agent._llm.prompts[2]
+
+
+async def test_repeated_action_replans_are_bounded(tmp_path):
+    agent, browser, _, _ = build(tmp_path, [CLICK_1] * 6)
+    outcome = await run(agent, browser)
+    assert outcome.status == "failed" and "duplicate actions" in outcome.summary
+    assert browser.performed == [("click", 1, None)]
 
 
 async def test_step_limit(tmp_path):
