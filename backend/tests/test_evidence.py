@@ -1,6 +1,9 @@
 import asyncio
 
-from app.agent.evidence import product_report_evidence, safe_page_text, safe_page_title, verified_evidence, verify_product_report
+from app.agent.evidence import (
+    normalize_star_rating_class, product_report_evidence, safe_page_star_rating,
+    safe_page_text, safe_page_title, verified_evidence, verify_product_report,
+)
 
 START = "Demo Shop Cart (0) Create your account Email Password Sign up"
 END = "Demo Shop Cart (0)\nOrder confirmed\nThank you for your purchase."
@@ -102,7 +105,7 @@ def test_product_report_evidence_rejects_title_not_on_final_page():
 
 
 def test_extended_product_report_requires_requested_rating_description_and_comparison():
-    page = "Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine £57.36 In stock (16 available) Three stars A clear account of the history of immunology."
+    page = "Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine £57.36 In stock (16 available) A clear account of the history of immunology."
     url = "https://books.toscrape.com/catalogue/immunity_900/index.html"
     summary = """Title: Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine
 Price: £57.36
@@ -116,6 +119,7 @@ Comparison: £57.36 is the highest price among the books on the first results pa
         summary, page, url,
         goal="Find the highest price and report title, price, availability, URL, star rating and product description.",
         listing_texts=[listing],
+        page_star_rating="Three stars",
     ) is None
 
 
@@ -158,3 +162,67 @@ Product URL: https://shop.test/catalogue/example_1/index.html"""
         listing_texts=["Example Book £10.00 Other Book £8.00"],
     )
     assert error and "comparison" in error.lower()
+
+
+
+def test_css_star_rating_class_is_normalized():
+    assert normalize_star_rating_class("star-rating Three") == "Three stars"
+    assert normalize_star_rating_class("star-rating Five") == "Five stars"
+    assert normalize_star_rating_class("star-rating Unknown") is None
+    assert normalize_star_rating_class(None) is None
+
+
+def test_product_report_accepts_rating_verified_from_dom_not_visible_text():
+    page = "Example Book £10.00 In stock Example description."
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html
+Star rating: Three stars
+Product description: Example description."""
+    assert verify_product_report(
+        summary, page, url, goal="Report the star rating and product description.",
+        page_star_rating="Three stars",
+    ) is None
+
+
+def test_product_report_rejects_rating_that_disagrees_with_dom_class():
+    page = "Example Book £10.00 In stock Example description."
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html
+Star rating: Five stars
+Product description: Example description."""
+    error = verify_product_report(
+        summary, page, url, goal="Report the star rating and product description.",
+        page_star_rating="Three stars",
+    )
+    assert error and "does not match" in error.lower()
+
+
+def test_product_report_requires_unavailable_when_dom_rating_cannot_be_read():
+    page = "Example Book £10.00 In stock Example description."
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html
+Star rating: Three stars
+Product description: Example description."""
+    error = verify_product_report(
+        summary, page, url, goal="Report the star rating and product description.",
+        page_star_rating=None,
+    )
+    assert error and "could not be verified" in error.lower()
+
+
+class RatingBrowser:
+    async def page_rating_class(self):
+        return "star-rating Four"
+
+
+def test_safe_page_star_rating_reads_and_normalizes_dom_class():
+    assert asyncio.run(safe_page_star_rating(RatingBrowser())) == "Four stars"
