@@ -406,6 +406,17 @@ async def stats(repo: RunRepository = Depends(get_repo)) -> dict:
     return await repo.stats()
 
 
+@router.delete("/runs/failed")
+async def delete_failed_runs(request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
+    """Clear terminal failed/error runs for the active workspace; active and passed runs are preserved."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Run history cannot be modified in demo mode")
+    deleted = await repo.delete_failed_runs()
+    if deleted:
+        await record_activity(request.app.state.sessions, "failed_runs_cleared", details={"count": deleted})
+    return {"deleted": deleted}
+
+
 @router.get("/runs/{run_id}", response_model=RunDetail)
 async def get_run(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> RunDetail:
     run = await repo.get_run(run_id)
