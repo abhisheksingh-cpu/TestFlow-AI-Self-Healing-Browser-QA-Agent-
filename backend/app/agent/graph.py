@@ -14,6 +14,7 @@ State holds only plain data (dicts, lists, strings) so a checkpointer can save i
 Things that cannot be saved (the live browser, the screenshot bytes) live in the closure below.
 """
 
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import TypedDict
@@ -317,7 +318,7 @@ class GraphAgent(Agent):
             current_path = urlparse(current_url).path.lower()
             if (
                 action.action == "navigate"
-                and re.search(r"\\bfirst\\s+(?:book|product)\\b", goal, re.IGNORECASE)
+                and re.search(r"\bfirst\s+(?:book|product)\b", goal, re.IGNORECASE)
                 and "/category/" in current_path
             ):
                 current_observation = Observation.model_validate(state["observation"])
@@ -486,8 +487,8 @@ class GraphAgent(Agent):
                 )
             report_error = None
             product_retrieval = bool(
-                re.search(r"\\b(?:book|product)\\b", state["goal"], re.IGNORECASE)
-                and re.search(r"\\b(?:title|price|availability|stock)\\b", state["goal"], re.IGNORECASE)
+                re.search(r"\b(?:book|product)\b", state["goal"], re.IGNORECASE)
+                and re.search(r"\b(?:title|price|availability|stock)\b", state["goal"], re.IGNORECASE)
             )
             if action.action == "done" and product_retrieval:
                 report_error = verify_product_report(action.summary, page_text, page_url)
