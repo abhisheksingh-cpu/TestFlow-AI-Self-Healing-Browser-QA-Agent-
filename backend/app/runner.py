@@ -13,6 +13,7 @@ from app.cache import Cache
 from app.config import Settings
 from app.db.repository import RunRepository
 from app.llm.base import LLMClient, LLMError
+from app.memory_probe import log_memory
 from app.models.agent import Outcome, StepRecord
 from app.models.api import CreateRunRequest
 from app.observability import Tracer, metrics_fields, start_metrics
@@ -232,6 +233,7 @@ class RunManager:
                         if resume_checkpoint is not None and settings.agent_engine == "loop":
                             run_args["resume_checkpoint"] = resume_checkpoint
                         outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
+                    log_memory("run.after_session_close", run_id=run_id)
                 root.update(output={"status": outcome.status, "summary": outcome.summary})
         except asyncio.CancelledError:
             outcome = Outcome(status="cancelled", summary="Run cancelled", **metrics_fields(settings))
