@@ -59,6 +59,24 @@ async def safe_page_text(browser: Any) -> str:
         return ""
 
 
+def normalize_star_rating_class(class_name: str | None) -> str | None:
+    """Convert Books to Scrape's CSS rating class into a human-readable rating."""
+    if not class_name:
+        return None
+    match = re.search(r"\bstar-rating\s+(One|Two|Three|Four|Five)\b", class_name, re.IGNORECASE)
+    return f"{match.group(1).title()} stars" if match else None
+
+
+async def safe_page_star_rating(browser: Any) -> str | None:
+    """Read the rating from its DOM class; it is not exposed by inner_text()."""
+    try:
+        reader = getattr(browser, "page_rating_class", None)
+        return normalize_star_rating_class(await reader()) if reader else None
+    except Exception:
+        log.debug("Could not read the page star rating", exc_info=True)
+        return None
+
+
 
 def verify_product_report(
     summary: str | None,
@@ -67,6 +85,7 @@ def verify_product_report(
     *,
     goal: str = "",
     listing_texts: list[str] | None = None,
+    page_star_rating: str | None = None,
 ) -> str | None:
     """Require requested product fields to be explicitly reported and page-grounded."""
     if not summary:
@@ -100,9 +119,13 @@ def verify_product_report(
     if values["product URL"].rstrip("/") != page_url.rstrip("/"):
         return "The reported product URL does not match the browser's final URL."
 
-    if "star rating" in values and values["star rating"].casefold() != "unavailable":
-        if values["star rating"].casefold() not in page_text.casefold():
-            return "The reported star rating is not present in the final visible page text."
+    if "star rating" in values:
+        reported_rating = values["star rating"].casefold()
+        if page_star_rating:
+            if reported_rating != page_star_rating.casefold():
+                return "The reported star rating does not match the rating encoded in the product page's DOM."
+        elif reported_rating != "unavailable":
+            return "The product page's DOM rating could not be verified; report the star rating as unavailable."
     if "product description" in values and values["product description"].casefold() != "unavailable":
         if values["product description"].casefold() not in page_text.casefold():
             return "The reported product description is not present in the final visible page text."
