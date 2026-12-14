@@ -114,10 +114,10 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
         )],
     })
     travel = make_obs("Travel", "It's Only the Himalayas").model_copy(update={
-        "url": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        "url": "http://demo.test/catalogue/category/books/travel_2/index.html",
         "elements": [
             make_obs("Travel", "It's Only the Himalayas").elements[0].model_copy(
-                update={"role": "link", "href": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html"}
+                update={"role": "link", "href": "http://demo.test/catalogue/category/books/travel_2/index.html"}
             ),
             make_obs("Travel", "It's Only the Himalayas").elements[1].model_copy(
                 update={"href": "/catalogue/its-only-the-himalayas_981/index.html"}
@@ -276,7 +276,7 @@ async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
 async def test_first_book_navigation_is_replaced_by_clicking_first_observed_product_link(tmp_path):
     listing = make_obs("Travel", "It's Only the Himalayas", "The First Book")
     listing = listing.model_copy(update={
-        "url": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        "url": "http://demo.test/catalogue/category/books/travel_2/index.html",
         "elements": [
             listing.elements[0].model_copy(update={"role": "link", "href": "/catalogue/its-only-the-himalayas_981/index.html"}),
             listing.elements[1].model_copy(update={"role": "link", "href": "/catalogue/another-book_982/index.html"}),
@@ -284,7 +284,7 @@ async def test_first_book_navigation_is_replaced_by_clicking_first_observed_prod
     })
     navigate_direct = reply(
         action="navigate",
-        value="https://books.toscrape.com/catalogue/its-only-the-himalayas_981/index.html",
+        value="http://demo.test/catalogue/its-only-the-himalayas_981/index.html",
         reasoning="Open the first book",
     )
     agent, browser, _, _ = build(
@@ -294,7 +294,7 @@ async def test_first_book_navigation_is_replaced_by_clicking_first_observed_prod
     )
     outcome = await agent.run(
         browser=browser,
-        start_url="https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        start_url="http://demo.test/catalogue/category/books/travel_2/index.html",
         goal="Open the Travel category, select the first book, and report its title, price, availability, stock status, and product URL.",
         credentials={},
         max_steps=10,
