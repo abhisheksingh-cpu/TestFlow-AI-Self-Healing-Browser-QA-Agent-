@@ -432,11 +432,11 @@ async def test_requested_category_is_enforced_before_first_product_selection(tmp
     product = make_obs("Product details").model_copy(update={
         "url": "http://demo.test/catalogue/first-book_1/index.html"
     })
-    # The model incorrectly chooses Thriller on both observations. Dispatch must
-    # follow the explicit Travel objective, then select the first observed product.
+    # Category navigation and first-product selection are deterministic; Gemini is
+    # called only after the product page is open.
     agent, browser, _, _ = build(
         tmp_path,
-        [CLICK_2, CLICK_2, DONE],
+        [DONE],
         FakeBrowser([home, travel, product]),
     )
     outcome = await agent.run(
@@ -447,4 +447,5 @@ async def test_requested_category_is_enforced_before_first_product_selection(tmp
         max_steps=10,
     )
     assert browser.performed == [("click", 1, None), ("click", 3, None)]
+    assert len(agent._llm.prompts) == 1
     assert outcome.status == "passed"
