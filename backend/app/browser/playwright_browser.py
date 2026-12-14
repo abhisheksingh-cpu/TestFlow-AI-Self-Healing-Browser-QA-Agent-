@@ -9,7 +9,7 @@ from playwright.async_api import Browser, Page, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
 from app.browser.base import ActionError, ActionResult
-from app.browser.dom import COVER_JS, EXTRACT_JS, parse_elements
+from app.browser.dom import COVER_JS, EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.config import Settings
 from app.models.agent import AgentAction, Observation, PageElement
 
@@ -103,6 +103,7 @@ class PlaywrightSession:
 
     async def observe(self, max_elements: int) -> Observation:
         raw = await self._evaluate_after_navigation(EXTRACT_JS, max_elements)
+        structures = await self._evaluate_after_navigation(STRUCTURE_JS)
         issues = list(self._issues)
         self._issues.clear()  # each issue is reported once
         return Observation(
@@ -111,6 +112,7 @@ class PlaywrightSession:
             elements=parse_elements(raw),
             visible_text=(await self.page_text(limit=6500)),
             recent_issues=issues,
+            structures=structures,
         )
 
     async def screenshot(self) -> bytes:
@@ -150,9 +152,35 @@ class PlaywrightSession:
         return result
 
     async def _type(self, locator, element: PageElement, value: str) -> None:
+        """Apply type-like intent to native controls without assuming a site's markup."""
         timeout = self._settings.action_timeout_ms
-        if element.role == "select":
+        component = element.component_type
+        normalized = value.strip().casefold()
+        if component in {"checkbox", "switch", "radio"} or element.semantic_role in {"checkbox", "switch", "radio"}:
+            desired = normalized in {"true", "yes", "checked", "on", "1", "select"}
+            if normalized not in {"true", "yes", "checked", "on", "1", "select", "false", "no", "unchecked", "off", "0"}:
+                raise ActionError("For checkable controls, value must express true or false.")
+            if (component == "radio" or element.semantic_role == "radio") and not desired:
+                raise ActionError("Radio controls can only be selected, not cleared.")
+            current = element.state.get("checked")
+            native_checkable = element.tag_name == "input" and element.input_type in {"checkbox", "radio"}
+            if native_checkable:
+                if desired:
+                    await locator.check(timeout=timeout)
+                else:
+                    await locator.uncheck(timeout=timeout)
+            elif current is not desired:
+                # ARIA widgets and custom components are not native inputs; click only
+                # when their observed state differs from the requested state.
+                await locator.click(timeout=timeout)
+        elif element.role == "select" and element.tag_name == "select":
             await locator.select_option(label=value, timeout=timeout)
+        elif element.role == "select":
+            raise ActionError(
+                "This is a custom listbox/combobox. Open it with click, inspect its options, then select the matching option."
+            )
+        elif element.component_type == "slider":
+            await locator.fill(value, timeout=timeout)
         else:
             await locator.fill(value, timeout=timeout)
 

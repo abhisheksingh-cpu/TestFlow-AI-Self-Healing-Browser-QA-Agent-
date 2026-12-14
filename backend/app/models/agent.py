@@ -1,6 +1,6 @@
 """Models that describe what the agent sees, decides and records."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -17,6 +17,15 @@ class PageElement(BaseModel):
     placeholder: str = ""
     href: str = ""  # direct destination for visible links, when available
     locators: list[str] = Field(default_factory=list)  # best first, used for Tier 1 healing
+    # Cross-framework semantics: these describe the control without assuming its CSS or site.
+    semantic_role: str = ""
+    tag_name: str = ""
+    component_type: str = ""
+    accessible_name: str = ""
+    description: str = ""
+    state: dict[str, bool | str | None] = Field(default_factory=dict)
+    context: str = ""
+    options: list[str] = Field(default_factory=list)
 
 
 class Observation(BaseModel):
@@ -27,6 +36,7 @@ class Observation(BaseModel):
     elements: list[PageElement]
     visible_text: str = ""  # bounded visible page content for information-retrieval tasks
     recent_issues: list[str] = Field(default_factory=list)  # console errors, failed requests
+    structures: list[dict[str, Any]] = Field(default_factory=list)  # headings, tables, lists, landmarks and dialogs
 
     def element(self, ref: int) -> PageElement | None:
         return next((e for e in self.elements if e.ref == ref), None)
