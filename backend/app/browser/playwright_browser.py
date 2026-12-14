@@ -156,17 +156,23 @@ class PlaywrightSession:
         timeout = self._settings.action_timeout_ms
         component = element.component_type
         normalized = value.strip().casefold()
-        if component in {"checkbox", "switch"}:
-            if normalized in {"true", "yes", "checked", "on", "1"}:
-                await locator.check(timeout=timeout)
-            elif normalized in {"false", "no", "unchecked", "off", "0"}:
-                await locator.uncheck(timeout=timeout)
-            else:
-                raise ActionError("For checkbox or switch controls, value must express true or false.")
-        elif component == "radio" or element.semantic_role == "radio":
-            if normalized not in {"true", "yes", "checked", "on", "1", "select"}:
+        if component in {"checkbox", "switch", "radio"} or element.semantic_role in {"checkbox", "switch", "radio"}:
+            desired = normalized in {"true", "yes", "checked", "on", "1", "select"}
+            if normalized not in {"true", "yes", "checked", "on", "1", "select", "false", "no", "unchecked", "off", "0"}:
+                raise ActionError("For checkable controls, value must express true or false.")
+            if (component == "radio" or element.semantic_role == "radio") and not desired:
                 raise ActionError("Radio controls can only be selected, not cleared.")
-            await locator.check(timeout=timeout)
+            current = element.state.get("checked")
+            native_checkable = element.tag_name == "input" and element.input_type in {"checkbox", "radio"}
+            if native_checkable:
+                if desired:
+                    await locator.check(timeout=timeout)
+                else:
+                    await locator.uncheck(timeout=timeout)
+            elif current is not desired:
+                # ARIA widgets and custom components are not native inputs; click only
+                # when their observed state differs from the requested state.
+                await locator.click(timeout=timeout)
         elif element.role == "select" and element.tag_name == "select":
             await locator.select_option(label=value, timeout=timeout)
         elif element.role == "select":
