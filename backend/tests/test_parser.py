@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.parser import ActionParseError, get_next_action, get_next_plan
+from app.agent.parser import ActionParseError, _retry_context, get_next_action, get_next_plan
 from app.cache import MemoryCache
 from app.llm.base import LLMError
 from app.llm.fake import FakeLLM
@@ -20,7 +20,8 @@ async def test_retries_with_error_feedback():
     assert action.element_ref == 1
     assert "needs element_ref" in llm.prompts[1]
     assert "CURRENT PAGE ELEMENT REFERENCES" in llm.prompts[1]
-    assert "- 1: button — Sign up" in llm.prompts[1]
+    assert "Valid element_ref values on the current page: 1" in llm.prompts[1]
+    assert "Sign up" not in llm.prompts[1]
 
 
 async def test_unknown_element_ref_is_rejected_then_retried_with_valid_refs():
@@ -29,9 +30,10 @@ async def test_unknown_element_ref_is_rejected_then_retried_with_valid_refs():
     assert action.element_ref == 1
     retry = llm.prompts[1]
     assert "element_ref 99 does not exist" in retry
-    assert "- 1: button — Sign up" in retry
-    assert "Never reuse a reference from an earlier page or guess a number" in retry
-    assert "set element_ref to null" in retry
+    assert "Valid element_ref values on the current page: 1" in retry
+    assert "Sign up" not in retry
+    assert "Never reuse an ID from another page" in retry
+    assert "use null element_ref" in retry
 
 
 async def test_invalid_ref_recovers_when_reasoning_uniquely_names_visible_element():
@@ -81,8 +83,8 @@ async def test_empty_observation_retry_explains_no_valid_element_refs():
     llm = FakeLLM([reply(action="click", element_ref=41), reply(action="press_key", value="Enter", element_ref=None)])
     action = await get_next_action("p", make_obs(), llm)
     assert action.action == "press_key"
-    assert "CURRENT PAGE ELEMENT REFERENCES (authoritative for this retry):\n(none)" in llm.prompts[1]
-    assert "set element_ref to null" in llm.prompts[1]
+    assert "Available element references: none." in llm.prompts[1]
+    assert "use null element_ref" in llm.prompts[1]
 
 
 async def test_gives_up_after_max_retries():
@@ -147,6 +149,41 @@ async def test_an_unknown_element_inside_a_plan_is_rejected_with_valid_refs():
     plan = await get_next_plan("p", OBS3, llm, max_actions=4)
     assert len(plan.actions) == 1
     assert "does not exist" in llm.prompts[1]
-    assert "- 1: button — Email" in llm.prompts[1]
-    assert "- 2: button — Password" in llm.prompts[1]
-    assert "- 3: button — Sign up" in llm.prompts[1]
+    assert "Valid element_ref values on the current page: 1, 2, 3" in llm.prompts[1]
+    assert "Email" not in llm.prompts[1]
+
+
+
+def test_retry_context_only_contains_valid_refs_not_element_details():
+    observation = make_obs("Travel", "History", "Books")
+    context = _retry_context(observation)
+    assert "1, 2, 3" in context
+    assert "Travel" not in context
+    assert "History" not in context
+    assert "Books" not in context
+    assert "button" not in context
+
+
+def test_retry_context_handles_empty_observation():
+    assert _retry_context(make_obs()) == "Available element references: none."
+
+
+async def test_llm_attempt_logs_include_attempt_number_and_prompt_metadata(caplog):
+    llm = FakeLLM([reply(action="click"), CLICK_1])
+    with caplog.at_level("INFO", logger="app.agent.parser"):
+        await get_next_action("p", OBS, llm, image_png=b"image")
+    attempts = [record.message for record in caplog.records if record.message.startswith("llm_attempt ")]
+    assert len(attempts) == 2
+    assert "attempt=1/3" in attempts[0]
+    assert "attempt=2/3" in attempts[1]
+    assert "has_image=True" in attempts[0]
+
+
+async def test_invalid_attempt_log_records_validation_reason(caplog):
+    llm = FakeLLM([reply(action="click"), CLICK_1])
+    with caplog.at_level("WARNING", logger="app.agent.parser"):
+        await get_next_action("p", OBS, llm)
+    warnings = [record.message for record in caplog.records if record.message.startswith("llm_attempt_invalid ")]
+    assert len(warnings) == 1
+    assert "attempt=1" in warnings[0]
+    assert "needs element_ref" in warnings[0]
