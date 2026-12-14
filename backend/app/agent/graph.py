@@ -59,6 +59,19 @@ def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
     )
 
 
+def _is_requested_category_url(url: str, category_name: str) -> bool:
+    """Recognize when a run already starts on the requested category listing."""
+    path = urlparse(url).path.lower()
+    if "/category/" not in path:
+        return False
+    wanted = re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-")
+    segments = [
+        re.sub(r"_\d+$", "", segment).replace("_", "-")
+        for segment in path.split("/")
+    ]
+    return wanted in segments
+
+
 def _is_product_detail_url(url: str) -> bool:
     """True for a product detail page (.../catalogue/<slug>/index.html), never for a category listing."""
     path = urlparse(url).path.lower()
@@ -315,6 +328,9 @@ class GraphAgent(Agent):
                 category_product_selected = True
             if category_match and not category_product_selected:
                 category_name = " ".join(category_match.group(1).split()).casefold()
+
+                if not requested_category_url and _is_requested_category_url(observation.url, category_name):
+                    requested_category_url = observation.url
 
                 if not requested_category_url:
                     category_link = next(

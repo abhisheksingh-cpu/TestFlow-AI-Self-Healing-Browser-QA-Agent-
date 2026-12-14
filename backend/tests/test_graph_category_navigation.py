@@ -338,3 +338,18 @@ def test_late_category_link_is_found_before_any_product_is_clicked(monkeypatch):
     assert browser.visited == [SCIENCE]
     assert calls == [SCIENCE]
     assert outcome.status == "passed", outcome.summary
+
+
+
+@pytest.mark.parametrize(
+    "url,category,expected",
+    [
+        (TRAVEL, "Travel", True),
+        (SCIENCE, "Science", True),
+        (TRAVEL, "Science", False),
+        (PRODUCT, "Travel", False),
+        (HOME, "Travel", False),
+    ],
+)
+def test_requested_category_url_recognizes_current_category_without_self_link(url, category, expected):
+    assert graph_mod._is_requested_category_url(url, category) is expected
