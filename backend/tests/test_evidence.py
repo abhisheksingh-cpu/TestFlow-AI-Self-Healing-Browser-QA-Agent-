@@ -297,6 +297,8 @@ def test_read_only_classifier_preserves_objectives_before_inline_prohibition():
         "or submit the form."
     )
     assert is_read_only_goal(goal)
+    assert is_read_only_goal("Inspect the login form and report its visible controls.")
+    assert not is_read_only_goal("Log in to the account and inspect the dashboard.")
 
 
 def test_read_only_classifier_does_not_hide_affirmative_mutations():
