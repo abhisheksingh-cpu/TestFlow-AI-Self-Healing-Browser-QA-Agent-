@@ -91,3 +91,14 @@ def verify_product_report(summary: str | None, page_text: str, page_url: str) ->
     if "/category/" in path or not path.endswith("/index.html"):
         return "The final URL is not a product detail page."
     return None
+
+
+def product_report_evidence(summary: str | None, page_text: str) -> str | None:
+    """Return the verified product title as evidence after the full report is page-grounded."""
+    if not summary:
+        return None
+    match = re.search(r"(?im)^\s*(?:\d+[.)]\s*)?(?:exact\s+book\s+)?title\s*:\s*(.+?)\s*$", summary)
+    if not match:
+        return None
+    title = match.group(1).strip()
+    return title if title and title.casefold() in page_text.casefold() else None
