@@ -69,19 +69,28 @@ _READ_ONLY_VERBS = re.compile(
 )
 _MUTATING_VERBS = re.compile(
     r"\b(?:click|press|enter|submit|send|purchase|buy|checkout|book|reserve|"
-    r"delete|remove|create|update|edit|change|toggle|select|choose|login|log\s+in|"
+    r"delete|remove|create|update|edit|change|toggle|select|choose|log\s+in|"
     r"sign\s+in|sign\s+up|add\s+to|navigate|open|visit|go\s+to)\b",
     re.IGNORECASE,
 )
 
 
 def is_read_only_goal(goal: str) -> bool:
-    """Classify the requested outcome, ignoring explicitly prohibited actions."""
+    """Classify the requested outcome without discarding affirmative work in mixed clauses."""
     clauses = re.split(r"(?<=[.!?;])\s+", goal.strip())
-    positive_clauses = [
-        clause for clause in clauses
-        if not re.search(r"\b(?:do\s+not|don't|never|without)\b", clause, re.IGNORECASE)
-    ]
+    positive_clauses = []
+    for clause in clauses:
+        # A trailing prohibition constrains the task; it does not erase the
+        # inspection/reporting objective that precedes it in the same sentence.
+        positive = re.sub(
+            r"\b(?:and\s+)?(?:do\s+not|don't|never)\b.*$",
+            "",
+            clause,
+            flags=re.IGNORECASE,
+        )
+        positive = re.sub(r"\bwithout\b.*$", "", positive, flags=re.IGNORECASE)
+        if positive.strip():
+            positive_clauses.append(positive)
     positive_goal = " ".join(positive_clauses)
     return bool(
         _READ_ONLY_VERBS.search(positive_goal)

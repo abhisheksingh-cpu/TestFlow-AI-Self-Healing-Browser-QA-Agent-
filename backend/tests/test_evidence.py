@@ -290,6 +290,26 @@ def test_read_only_classifier_ignores_negative_constraints_and_type_noun():
         "Do not enter credentials or submit the form."
     )
 
+def test_read_only_classifier_preserves_objectives_before_inline_prohibition():
+    goal = (
+        "nspect the login form. Identify every visible input and button, "
+        "report each element's label and type, and do not enter credentials "
+        "or submit the form."
+    )
+    assert is_read_only_goal(goal)
+    assert is_read_only_goal("Inspect the login form and report its visible controls.")
+    assert not is_read_only_goal("Log in to the account and inspect the dashboard.")
+
+
+def test_read_only_classifier_does_not_hide_affirmative_mutations():
+    assert not is_read_only_goal(
+        "Inspect the form and click Login. Do not submit the form."
+    )
+
+
+def test_read_only_classifier_handles_without_constraints():
+    assert is_read_only_goal("Identify the visible fields without entering any values.")
+
 
 def test_control_type_must_be_in_the_same_report_entry_as_its_label():
     from app.models.agent import Observation, PageElement
