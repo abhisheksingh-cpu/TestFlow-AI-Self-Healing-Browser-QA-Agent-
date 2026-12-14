@@ -174,7 +174,7 @@ def navigate(url):
     return AgentAction(action="navigate", value=url, reasoning="model navigate")
 
 
-def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL, science_late=False):
+def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12, goal=GOAL, science_late=False, browser=None):
     """Run the real graph. `policy(observation, calls)` is the scripted model; returns (outcome, browser, model_calls)."""
     calls: list[str] = []
 
@@ -198,7 +198,7 @@ def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_ste
         llm=None, cache=None, settings=_settings(), recorder=FakeRecorder(), run_id="t",
         gate=None, on_status=lambda s: asyncio.sleep(0), tracer=FakeTracer(),
     )
-    browser = FakeBrowser(start, products_visible=products_visible, science_late=science_late)
+    browser = browser or FakeBrowser(start, products_visible=products_visible, science_late=science_late)
     outcome = asyncio.run(
         agent.run(browser=browser, start_url=start, goal=goal, credentials={}, max_steps=max_steps)
     )
@@ -352,3 +352,113 @@ def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(mon
     assert browser.visited == [SCIENCE]
     assert calls == [SCIENCE]
     assert outcome.status == "passed", outcome.summary
+
+
+def test_price_comparison_selects_highest_price_and_preserves_first_tie():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+            PageElement(ref=3, role="link", text="Book C", href="/catalogue/c_3/index.html"),
+        ],
+        visible_text="Book A\n£40.00\nBook B\n£55.00\nBook C\n£55.00",
+    )
+    selected, facts = graph_mod._comparison_selection(
+        observation, "Select the book with the highest displayed price."
+    )
+    assert selected.text == "Book B"
+    assert facts["count"] == 3
+    assert facts["winner_price"] == "£55.00"
+    assert facts["records"][1]["position"] == 2
+
+
+def test_price_comparison_fails_closed_when_listing_is_incomplete():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+        ],
+        visible_text="Book A\n£40.00",
+    )
+    assert graph_mod._comparison_selection(
+        observation, "Select the most expensive book."
+    ) is None
+
+
+def test_price_comparison_selects_lowest_price():
+    observation = Observation(
+        url=SCIENCE,
+        title="Science",
+        elements=[
+            PageElement(ref=1, role="link", text="Book A", href="/catalogue/a_1/index.html"),
+            PageElement(ref=2, role="link", text="Book B", href="/catalogue/b_2/index.html"),
+        ],
+        visible_text="Book A\n£40.00\nBook B\n£25.00",
+    )
+    selected, facts = graph_mod._comparison_selection(
+        observation, "Choose the cheapest product."
+    )
+    assert selected.text == "Book B"
+    assert facts["winner_price"] == "£25.00"
+
+
+def test_graph_compares_full_listing_before_opening_price_winner(monkeypatch):
+    selected_url = SECOND
+    listing_url = SCIENCE
+    listing_text = "Book A\n£40.00\nBook B\n£55.00\nBook C\n£55.00"
+    report = (
+        "Books inspected: 3\n"
+        "Title: Book B\n"
+        "Price: £55.00\n"
+        "Availability and stock status: In stock (7 available)\n"
+        f"Product URL: {selected_url}\n"
+        "Comparison: Book B has the highest displayed price (£55.00). "
+        "The tie was resolved by selecting the first book in page order."
+    )
+
+    class ComparisonBrowser(FakeBrowser):
+        @property
+        def text(self):
+            return "Book B £55.00 In stock (7 available)" if self.url == selected_url else ""
+
+        async def observe(self, max_elements):
+            self.observe_limits.append(max_elements)
+            if self.url == listing_url:
+                elements = [
+                    PageElement(ref=1, role="link", text="Book A", href=PRODUCT),
+                    PageElement(ref=2, role="link", text="Book B", href=SECOND),
+                    PageElement(ref=3, role="link", text="Book C", href="/catalogue/book-c_810/index.html"),
+                ]
+                return Observation(
+                    url=self.url, title="Science", elements=elements, visible_text=listing_text
+                )
+            return Observation(url=self.url, title="Book B", elements=[], visible_text=self.text)
+
+    def policy(obs, calls):
+        assert obs.url == selected_url, "The model must not choose a product before deterministic comparison."
+        return AgentAction(
+            action="done", summary=report, evidence="Book B", reasoning="Report verified comparison."
+        )
+
+    outcome, browser, calls = run_agent(
+        monkeypatch,
+        policy,
+        start=SCIENCE,
+        goal=(
+            "Navigate to the Science category. Inspect every book on the first page and identify "
+            "the highest displayed price. Open the winner and report its title, price, availability "
+            "and stock status, product URL, the number of books inspected, and the comparison."
+        ),
+        max_steps=8,
+        browser=ComparisonBrowser(SCIENCE),
+    )
+
+    assert browser.visited == [selected_url]
+    assert calls == [selected_url]
+    assert outcome.status == "passed", outcome.summary
+    assert "Books inspected: 3" in outcome.summary
+    assert "Book B" in outcome.summary

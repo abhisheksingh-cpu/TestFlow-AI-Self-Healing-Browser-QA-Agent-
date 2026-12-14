@@ -47,6 +47,56 @@ from app.security import PlaceholderError, redact, site_domain_for_start, substi
 _CATEGORY_GOAL = re.compile(r"\b(?:open|visit|browse|select|choose|go\s+to|navigate\s+to)\s+(?:the\s+)?(.+?)\s+category\b", re.IGNORECASE)
 _FIRST_PRODUCT_GOAL = re.compile(r"\bfirst\s+(?:book|product)\b", re.IGNORECASE)
 
+_COMPARISON_GOAL = re.compile(r"\b(?:highest|most\s+expensive|lowest|cheapest)\b", re.IGNORECASE)
+_PRICE_PATTERN = re.compile(r"(?<![\w])(?:£|\$|€|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)")
+
+
+def _comparison_selection(observation: Observation, goal: str):
+    """Select a price winner only when every product link has a matching visible price."""
+    if not _COMPARISON_GOAL.search(goal):
+        return None
+    links = []
+    seen = set()
+    for element in observation.elements:
+        if element.role != "link" or not element.href or not element.text.strip():
+            continue
+        url = urljoin(observation.url, element.href)
+        if not _is_product_detail_url(url) or url in seen:
+            continue
+        seen.add(url)
+        links.append((element, url))
+    prices = [float(value.replace(",", "")) for value in _PRICE_PATTERN.findall(observation.visible_text)]
+    if not links or len(prices) != len(links):
+        return None
+    records = [
+        {"title": el.text.strip(), "price": prices[i], "href": url, "position": i + 1}
+        for i, (el, url) in enumerate(links)
+    ]
+    highest = bool(re.search(r"\b(?:highest|most\s+expensive)\b", goal, re.I))
+    winner = (max if highest else min)(records, key=lambda item: item["price"])
+    currency_match = re.search(r"[£$€₹]", observation.visible_text)
+    currency = currency_match.group(0) if currency_match else ""
+    facts = {
+        "records": records,
+        "count": len(records),
+        "winner_title": winner["title"],
+        "winner_price": f"{currency}{winner['price']:.2f}",
+        "winner_url": winner["href"],
+        "comparison_text": (
+            f"Books inspected: {len(records)}. "
+            f"{'Highest' if highest else 'Lowest'} displayed price: "
+            f"{currency}{winner['price']:.2f}. Selected: {winner['title']} "
+            f"(position {winner['position']}); ties use first page order."
+        ),
+        "listing_evidence": "\n".join(
+            f"{item['position']}. {item['title']} - {currency}{item['price']:.2f} - URL: {item['href']}"
+            for item in records
+        ),
+    }
+    selected = next(el for el, url in links if url == winner["href"])
+    return selected, facts
+
+
 
 def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
     parsed = urlsplit(value)
@@ -110,6 +160,7 @@ class AgentState(TypedDict, total=False):
     repeat_replans: int  # bounded replans after duplicate successful actions
     requested_category_url: str | None  # resolved destination for an explicitly requested category
     category_product_selected: bool  # whether deterministic category-to-product navigation is complete
+    listing_comparison: dict | None
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -169,6 +220,7 @@ class GraphAgent(Agent):
                 "repeat_replans": 0,
                 "requested_category_url": None,
                 "category_product_selected": False,
+                "listing_comparison": None,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -320,6 +372,7 @@ class GraphAgent(Agent):
             category_match = _CATEGORY_GOAL.search(state["goal"])
             requested_category_url = state.get("requested_category_url")
             category_product_selected = state.get("category_product_selected", False)
+            listing_comparison = state.get("listing_comparison")
             # Category enforcement is over for good once a product detail page is open, however
             # the agent got there (forced click, model click or model navigate). Product pages
             # keep sidebar/breadcrumb links back to their category; those must never be treated as
@@ -367,6 +420,24 @@ class GraphAgent(Agent):
                             target_label=target.text or None,
                             reasoning=f"Open the requested {category_match.group(1)} category.",
                         )
+                elif requested_category_url and _COMPARISON_GOAL.search(state["goal"]):
+                    selection = _comparison_selection(observation, state["goal"])
+                    if selection is None:
+                        return {
+                            "outcome": self._outcome(
+                                "failed",
+                                "Could not safely compare the complete first-page listing: product links and displayed prices did not match one-to-one. No product was opened.",
+                                history=state["history"], heals=state["heals"], started=started,
+                            ),
+                            "listing_comparison": None,
+                        }
+                    product_link, listing_comparison = selection
+                    forced_action = AgentAction(
+                        action="click", element_ref=product_link.ref,
+                        target_label=product_link.text or None,
+                        reasoning="Open the deterministically selected price winner after comparing every captured first-page product.",
+                    )
+                    category_product_selected = True
                 elif requested_category_url and _FIRST_PRODUCT_GOAL.search(state["goal"]):
                     product_link = _first_product_link(observation)
                     if product_link:
@@ -401,12 +472,17 @@ class GraphAgent(Agent):
                         "plan_pos": 0,
                         "requested_category_url": requested_category_url,
                         "category_product_selected": category_product_selected,
+                        "listing_comparison": listing_comparison,
                         "planning_failures": 0,
                         "llm_ms": 0,
                     }
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
             verified_facts: dict[str, str] = {}
+            if listing_comparison:
+                verified_facts["Verified first-page comparison"] = listing_comparison["comparison_text"]
+                verified_facts["Complete first-page price table"] = listing_comparison["listing_evidence"]
+                verified_facts["Selected product URL"] = listing_comparison["winner_url"]
             if _is_product_detail_url(observation.url) and "star rating" in state["goal"].casefold():
                 verified_facts["Star rating"] = await safe_page_star_rating(browser) or "unavailable"
             prompt = build_prompt(
@@ -478,6 +554,7 @@ class GraphAgent(Agent):
                 "planning_failures": 0,
                 "requested_category_url": requested_category_url,
                 "category_product_selected": category_product_selected,
+                "listing_comparison": listing_comparison,
                 "llm_ms": int((time.monotonic() - began) * 1000),
             }
 
@@ -697,6 +774,8 @@ class GraphAgent(Agent):
                     item.get("text", "") for item in state.get("page_evidence", [])
                     if "/category/" in urlparse(item.get("url", "")).path.lower()
                 ]
+                if state.get("listing_comparison"):
+                    listing_texts = [state["listing_comparison"]["listing_evidence"]]
                 page_star_rating = (
                     await safe_page_star_rating(browser)
                     if "star rating" in state["goal"].casefold()
