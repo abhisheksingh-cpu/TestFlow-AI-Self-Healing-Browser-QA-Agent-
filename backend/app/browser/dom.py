@@ -142,6 +142,53 @@ EXTRACT_JS = r"""
 }
 """
 
+# Extract bounded, typed content regions as well as controls. This lets the planner reason
+# over tables, lists, cards and page landmarks without relying on site-specific selectors.
+STRUCTURE_JS = r"""
+() => {
+  const clean = (v, n = 180) => (v || "").replace(/\\s+/g, " ").trim().slice(0, n);
+  const visible = (el) => {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+  };
+  const take = (selector, kind, limit = 12) => [...document.querySelectorAll(selector)]
+    .filter(visible).slice(0, limit).map(el => ({
+      kind,
+      text: clean(el.innerText, kind === "table" ? 1200 : 500),
+      label: clean(el.getAttribute("aria-label") || el.getAttribute("title")),
+      role: clean(el.getAttribute("role"), 40)
+    })).filter(x => x.text || x.label);
+  const tables = [...document.querySelectorAll("table,[role='table'],[role='grid']")]
+    .filter(visible).slice(0, 8).map(table => {
+      const rows = [...table.querySelectorAll("tr,[role='row']")].slice(0, 30).map(row =>
+        [...row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']")]
+          .slice(0, 16).map(cell => clean(cell.innerText, 120))
+      ).filter(row => row.length);
+      return {kind:"table", label:clean(table.getAttribute("aria-label") || table.querySelector("caption")?.innerText), rows};
+    });
+  const lists = [...document.querySelectorAll("ul,ol,[role='list']")]
+    .filter(visible).slice(0, 10).map(list => ({
+      kind:"list",
+      label:clean(list.getAttribute("aria-label")),
+      items:[...list.querySelectorAll(":scope > li,:scope > [role='listitem']")]
+        .slice(0, 30).map(item => clean(item.innerText, 220)).filter(Boolean)
+    })).filter(x => x.items.length);
+  const cards = [...document.querySelectorAll("article,[itemtype*='Product'],[role='article']")]
+    .filter(visible).slice(0, 16).map(card => ({
+      kind:"card",
+      label:clean(card.getAttribute("aria-label") || card.querySelector("h1,h2,h3,h4")?.innerText),
+      text:clean(card.innerText, 500),
+      links:[...card.querySelectorAll("a[href]")].slice(0, 5).map(a => ({
+        text:clean(a.innerText, 100), href:a.href
+      }))
+    })).filter(x => x.text);
+  const headings = take("h1,h2,h3,h4,h5,h6,[role='heading']", "heading", 24);
+  const landmarks = take("main,nav,header,footer,aside,[role='main'],[role='navigation'],[role='complementary'],[role='contentinfo']", "landmark", 10);
+  const dialogs = take("dialog,[role='dialog'],[role='alertdialog']", "dialog", 5);
+  return [...headings, ...landmarks, ...dialogs, ...tables, ...lists, ...cards].slice(0, 60);
+}
+"""
+
 COVER_JS = r"""
 (el) => {
   const r = el.getBoundingClientRect();
