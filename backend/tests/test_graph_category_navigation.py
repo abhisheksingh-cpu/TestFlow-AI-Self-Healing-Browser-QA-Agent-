@@ -372,6 +372,12 @@ def test_category_link_with_nested_non_category_url_is_discovered(monkeypatch):
     laptops = "https://webscraper.io/test-sites/e-commerce/static/computers/laptops"
 
     class LaptopCategoryBrowser(FakeBrowser):
+        @property
+        def text(self):
+            # Completion verification reads the browser's final visible page text,
+            # not Observation.visible_text. Keep the fake browser contract realistic.
+            return "Computers / Laptops" if self.url == laptops else ""
+
         async def observe(self, max_elements):
             self.observe_limits.append(max_elements)
             if self.url == home:
