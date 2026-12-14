@@ -3,7 +3,7 @@
 import uuid
 from typing import NamedTuple
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
@@ -13,6 +13,7 @@ from app.db.tables import (
     current_actor_id,
     RunRow,
     RunCheckpointRow,
+    RunCommentRow,
     SavedTestRow,
     StepRow,
     SuiteExecutionRow,
@@ -357,6 +358,27 @@ class RunRepository:
                 )
                 for r in result.scalars()
             ]
+
+    async def delete_failed_runs(self) -> int:
+        """Delete terminal failed/error runs and their dependent records in this workspace."""
+        workspace_id = current_workspace_id.get()
+        async with self._sessions() as session:
+            conditions = [RunRow.status.in_(("failed", "error"))]
+            if workspace_id is None or workspace_id == "legacy":
+                conditions.append(RunRow.workspace_id.is_(None))
+            else:
+                conditions.append(RunRow.workspace_id == workspace_id)
+            ids = list((await session.execute(select(RunRow.id).where(*conditions))).scalars())
+            if not ids:
+                return 0
+            # Remove dependent rows explicitly; FK cascades are not assumed across DB engines.
+            await session.execute(delete(RunCommentRow).where(RunCommentRow.run_id.in_(ids)))
+            await session.execute(delete(StepRow).where(StepRow.run_id.in_(ids)))
+            await session.execute(delete(EventRow).where(EventRow.run_id.in_(ids)))
+            await session.execute(delete(RunCheckpointRow).where(RunCheckpointRow.run_id.in_(ids)))
+            await session.execute(delete(RunRow).where(RunRow.id.in_(ids)))
+            await session.commit()
+            return len(ids)
 
     async def fail_orphaned_runs(self) -> int:
         """After a crash/restart, runs still marked queued/running will never finish. Close them."""
