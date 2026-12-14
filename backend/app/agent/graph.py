@@ -89,7 +89,7 @@ def _comparison_selection(observation: Observation, goal: str):
             f"(position {winner['position']}); ties use first page order."
         ),
         "listing_evidence": "\n".join(
-            f"{item['position']}. {item['title']} - {currency}{item['price']:.2f}"
+            f"{item['position']}. {item['title']} - {currency}{item['price']:.2f} - URL: {item['href']}"
             for item in records
         ),
     }

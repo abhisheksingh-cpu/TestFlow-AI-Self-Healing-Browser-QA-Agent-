@@ -143,8 +143,8 @@ def verify_product_report(
         listing = "\n".join(listing_texts or [])
         if not listing.strip():
             return "No captured category-listing evidence is available to verify the price comparison."
-        if values["title"].casefold() not in listing.casefold():
-            return "The selected title was not found in the captured category-listing evidence."
+        if page_url.rstrip("/").casefold() not in listing.casefold():
+            return "The final product URL was not found in the captured category-listing evidence."
         prices = [float(value.replace(",", "")) for value in re.findall(r"[£$€₹]\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", listing)]
         selected_price = re.search(r"[£$€₹]\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", values["price"])
         if not prices or not selected_price:
