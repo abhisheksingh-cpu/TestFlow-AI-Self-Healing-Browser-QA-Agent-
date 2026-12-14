@@ -14,6 +14,29 @@ from app.config import Settings
 from app.models.agent import AgentAction, Observation, PageElement
 
 
+def normalize_playwright_key(value: str) -> str:
+    """Normalize common model-generated key aliases to Playwright key names."""
+    compact = value.strip().replace("_", "").replace("-", "").replace(" ", "").casefold()
+    aliases = {
+        "pagedown": "PageDown",
+        "pageup": "PageUp",
+        "arrowdown": "ArrowDown",
+        "arrowup": "ArrowUp",
+        "arrowleft": "ArrowLeft",
+        "arrowright": "ArrowRight",
+        "numpadenter": "NumpadEnter",
+        "esc": "Escape",
+        "del": "Delete",
+        "backspace": "Backspace",
+        "enter": "Enter",
+        "tab": "Tab",
+        "home": "Home",
+        "end": "End",
+        "space": " ",
+    }
+    return aliases.get(compact, value.strip())
+
+
 def _first_line(exc: Exception) -> str:
     return str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
 
@@ -110,7 +133,7 @@ class PlaywrightSession:
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
             elif action.action == "press_key" and value:
-                await self._page.keyboard.press(value)
+                await self._page.keyboard.press(normalize_playwright_key(value))
                 result = ActionResult(locator_used=None, fallback_used=False)
             elif action.action == "navigate" and value:
                 await self._page.goto(value, timeout=self._settings.page_timeout_ms, wait_until="domcontentloaded")
