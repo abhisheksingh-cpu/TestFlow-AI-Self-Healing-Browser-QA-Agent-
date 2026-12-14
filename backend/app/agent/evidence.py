@@ -66,10 +66,10 @@ def verify_product_report(summary: str | None, page_text: str, page_url: str) ->
         return "The product report is empty."
 
     fields = {
-        "title": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:exact\\s+book\\s+)?title\\s*:\\s*(.+?)\\s*$",
-        "price": r"(?im)^\\s*(?:\\d+[.)]\\s*)?price\\s*:\\s*(.+?)\\s*$",
-        "availability": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:availability(?:\\s+and\\s+stock\\s+status)?|stock(?:\\s+status)?)\\s*:\\s*(.+?)\\s*$",
-        "product URL": r"(?im)^\\s*(?:\\d+[.)]\\s*)?(?:product\\s+)?url\\s*:\\s*(https?://\\S+)\\s*$",
+        "title": r"(?im)^\s*(?:\d+[.)]\s*)?(?:exact\s+book\s+)?title\s*:\s*(.+?)\s*$",
+        "price": r"(?im)^\s*(?:\d+[.)]\s*)?price\s*:\s*(.+?)\s*$",
+        "availability": r"(?im)^\s*(?:\d+[.)]\s*)?(?:availability(?:\s+and\s+stock\s+status)?|stock(?:\s+status)?)\s*:\s*(.+?)\s*$",
+        "product URL": r"(?im)^\s*(?:\d+[.)]\s*)?(?:product\s+)?url\s*:\s*(https?://\S+)\s*$",
     }
     values: dict[str, str] = {}
     for name, pattern in fields.items():
