@@ -17,6 +17,15 @@ class PageElement(BaseModel):
     placeholder: str = ""
     href: str = ""  # direct destination for visible links, when available
     locators: list[str] = Field(default_factory=list)  # best first, used for Tier 1 healing
+    # Cross-framework semantics: these describe the control without assuming its CSS or site.
+    semantic_role: str = ""
+    tag_name: str = ""
+    component_type: str = ""
+    accessible_name: str = ""
+    description: str = ""
+    state: dict[str, bool | str | None] = Field(default_factory=dict)
+    context: str = ""
+    options: list[str] = Field(default_factory=list)
 
 
 class Observation(BaseModel):
