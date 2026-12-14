@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_product_report
+from app.agent.evidence import is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_product_report, verify_read_only_report
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -759,12 +759,11 @@ class GraphAgent(Agent):
             if action.action == "done":
                 page_text = await safe_page_text(browser)
                 page_title = await safe_page_title(browser)
+                read_only = is_read_only_goal(state["goal"])
                 evidence = verified_evidence(
-                    action.evidence,
-                    page_text,
-                    self._start_text,
-                    page_title=page_title,
-                    start_title=self._start_title,
+                    action.evidence, page_text, self._start_text,
+                    page_title=page_title, start_title=self._start_title,
+                    allow_existing=read_only,
                 )
             report_error = None
             product_retrieval = bool(
@@ -793,6 +792,10 @@ class GraphAgent(Agent):
                 # already present on the start page or was omitted by the model.
                 if report_error is None:
                     evidence = product_report_evidence(action.summary, page_text)
+            elif action.action == "done" and is_read_only_goal(state["goal"]):
+                report_error = verify_read_only_report(
+                    action.summary, Observation.model_validate(state["observation"]), state["goal"]
+                )
             verified = action.action != "done" or (evidence is not None and report_error is None)
             error = None if verified else (
                 report_error

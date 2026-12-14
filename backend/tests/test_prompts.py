@@ -128,3 +128,10 @@ def test_structured_page_regions_are_available_to_planner():
     assert "Structured page regions" in text
     assert "Book A" in text
     assert "Second result" in text
+
+
+def test_prompt_explains_read_only_evidence_and_complete_inventories():
+    from app.agent.prompts import RULES
+    assert "existing page content IS valid evidence" in RULES
+    assert "every requested visible item" in RULES
+    assert "state-changing goals" in RULES

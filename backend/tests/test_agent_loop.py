@@ -244,3 +244,56 @@ async def test_invalid_element_reference_reobserves_before_retrying_plan(tmp_pat
     assert len(agent._llm.prompts) == 4
     assert "Invalid plan (1/3)" in agent._llm.prompts[3]
     assert browser.performed == []
+
+
+async def test_read_only_inventory_can_pass_without_changing_the_page(tmp_path):
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="http://demo.test/login", title="Sign in",
+        visible_text="Demo Login Username Password",
+        elements=[
+            PageElement(ref=1, role="input", text="Username", input_type="text", accessible_name="Username"),
+            PageElement(ref=2, role="input", text="Password", input_type="password", accessible_name="Password"),
+            PageElement(ref=3, role="button", text="Login", input_type="submit", accessible_name="Login"),
+        ],
+    )
+    report = "Username — input (text); Password — input (password); Login — button (submit)."
+    done = reply(action="done", summary=report, evidence="Demo Login")
+    agent, browser, recorder = build(
+        tmp_path, [done],
+        FakeBrowser([observation], page_texts=["Demo Login Username Password", "Demo Login Username Password"]),
+    )
+    outcome = await agent.run(
+        browser=browser, start_url="http://demo.test/login",
+        goal="Inspect every visible input and button. Report each label and type. Do not enter credentials or submit the form.",
+        credentials={}, max_steps=5,
+    )
+    assert outcome.status == "passed"
+    assert browser.performed == []
+    assert recorder.steps[-1].evidence == "Demo Login"
+
+
+async def test_read_only_inventory_fails_when_a_visible_control_is_omitted(tmp_path):
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="http://demo.test/login", title="Sign in",
+        visible_text="Username Password Login",
+        elements=[
+            PageElement(ref=1, role="input", text="Username", input_type="text"),
+            PageElement(ref=2, role="input", text="Password", input_type="password"),
+            PageElement(ref=3, role="button", text="Login", input_type="submit"),
+        ],
+    )
+    done = reply(action="done", summary="Username — input (text); Login — button (submit).", evidence="Username")
+    agent, browser, recorder = build(
+        tmp_path, [done],
+        FakeBrowser([observation], page_texts=["Username Password Login", "Username Password Login"]),
+    )
+    outcome = await agent.run(
+        browser=browser, start_url="http://demo.test/login",
+        goal="Inspect every visible input and button. Report each label and type. Do not submit.",
+        credentials={}, max_steps=5,
+    )
+    assert outcome.status == "failed"
+    assert "Password" in outcome.summary
+    assert recorder.steps[-1].status == "failed"

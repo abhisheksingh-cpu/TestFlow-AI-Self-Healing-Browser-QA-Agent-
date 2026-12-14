@@ -26,16 +26,18 @@ def verified_evidence(
     start_text: str,
     page_title: str = "",
     start_title: str = "",
+    *,
+    allow_existing: bool = False,
 ) -> str | None:
-    """Verify evidence against final visible text or title, excluding content present at start."""
+    """Verify page-grounded evidence; read-only inspection may cite content present at start."""
     if not evidence:
         return None
     wanted = _clean(evidence)
     if not MIN_LENGTH <= len(wanted) <= MAX_LENGTH:
         return None
     pattern = re.compile(re.escape(wanted), re.IGNORECASE)
-    if pattern.search(_clean(start_text)) or pattern.search(_clean(start_title)):
-        return None  # it was already present before the agent did anything
+    if not allow_existing and (pattern.search(_clean(start_text)) or pattern.search(_clean(start_title))):
+        return None  # state-changing tasks need a new signal; inspection tasks do not
     final_content = _clean(f"{page_title}\n{page_text}")
     found = pattern.search(final_content)
     return found.group(0) if found else None  # the page's own spelling and capitals
@@ -57,6 +59,116 @@ async def safe_page_text(browser: Any) -> str:
     except Exception:
         log.debug("Could not read the page text", exc_info=True)
         return ""
+
+
+
+_READ_ONLY_VERBS = re.compile(
+    r"\b(?:inspect|examine|identify|list|enumerate|extract|report|describe|summarize|"
+    r"compare|count|find|search|look\s+up|check|verify|confirm|read|review)\b",
+    re.IGNORECASE,
+)
+_MUTATING_VERBS = re.compile(
+    r"\b(?:click|press|enter|submit|send|purchase|buy|checkout|book|reserve|"
+    r"delete|remove|create|update|edit|change|toggle|select|choose|login|log\s+in|"
+    r"sign\s+in|sign\s+up|add\s+to|navigate|open|visit|go\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def is_read_only_goal(goal: str) -> bool:
+    """Classify the requested outcome, ignoring explicitly prohibited actions."""
+    clauses = re.split(r"(?<=[.!?;])\s+", goal.strip())
+    positive_clauses = [
+        clause for clause in clauses
+        if not re.search(r"\b(?:do\s+not|don't|never|without)\b", clause, re.IGNORECASE)
+    ]
+    positive_goal = " ".join(positive_clauses)
+    return bool(
+        _READ_ONLY_VERBS.search(positive_goal)
+        and not _MUTATING_VERBS.search(positive_goal)
+    )
+
+
+def verify_read_only_report(summary: str | None, observation: Any, goal: str) -> str | None:
+    """Validate requested control inventories against the semantic browser snapshot."""
+    if not summary or not summary.strip():
+        return "The read-only report is empty."
+    requested = goal.casefold()
+    wants_inputs = bool(re.search(r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?)\b", requested))
+    wants_buttons = bool(re.search(r"\bbuttons?\b", requested))
+    if not (wants_inputs or wants_buttons):
+        return None
+
+    def inventory_kind(element: Any) -> str | None:
+        role = getattr(element, "role", "")
+        component = (getattr(element, "component_type", "") or "").casefold()
+        semantic = (getattr(element, "semantic_role", "") or "").casefold()
+        if role == "link" or component == "link" or semantic == "link":
+            return None
+        if role == "select" or component in {"select", "checkbox", "radio", "switch", "slider", "text-input", "search"}:
+            return "input"
+        if role == "input" or semantic in {"textbox", "searchbox", "spinbutton", "checkbox", "radio", "switch", "slider", "combobox"}:
+            return "input"
+        if role == "button" or semantic == "button" or component == "button":
+            return "button"
+        return None
+    # Split the report into independently attributable entries; don't let one
+    # control's label or type satisfy another control's requirements.
+    entries = [
+        item.strip().casefold()
+        for item in re.split(r"[;\n]+", summary)
+        if item.strip()
+    ]
+    missing: list[str] = []
+    for element in observation.elements:
+        category = inventory_kind(element)
+        if category == "input" and not wants_inputs:
+            continue
+        if category == "button" and not wants_buttons:
+            continue
+        if category is None:
+            continue
+        label = (element.accessible_name or element.text or element.placeholder or "").strip()
+        if not label:
+            label = f"unlabeled {element.role} ref {element.ref}"
+        matching = [entry for entry in entries if label.casefold() in entry]
+        if not matching:
+            missing.append(f"{element.role} '{label}' (label missing)")
+            continue
+        kind = (element.input_type or element.component_type or element.role).casefold()
+        # A label must not satisfy the type requirement (e.g. "Password" is
+        # the label, not proof that the input type was reported as password).
+        typed_entries = [
+            re.sub(re.escape(label.casefold()), " ", entry, count=1)
+            for entry in matching
+        ]
+        if category == "input":
+            aliases = {
+                "text-input": ("text", "text input"),
+                "search": ("search", "search input", "search field"),
+                "checkbox": ("checkbox",),
+                "radio": ("radio",),
+                "select": ("select", "dropdown", "combobox"),
+                "switch": ("switch", "toggle"),
+                "slider": ("slider", "range"),
+            }
+            accepted = aliases.get(kind, (kind,))
+            if not any(
+                any(re.search(r"\b" + re.escape(token) + r"\b", entry) for token in accepted)
+                for entry in typed_entries
+            ):
+                missing.append(f"input '{label}' (type {kind} missing)")
+        else:
+            if not any(re.search(r"\bbutton\b", entry) for entry in typed_entries):
+                missing.append(f"button '{label}' (type missing)")
+            if element.input_type and not any(
+                re.search(r"\b" + re.escape(element.input_type.casefold()) + r"\b", entry)
+                for entry in typed_entries
+            ):
+                missing.append(f"button '{label}' (type {element.input_type} missing)")
+    if missing:
+        return "The control inventory is incomplete: " + "; ".join(missing[:12]) + "."
+    return None
 
 
 def normalize_star_rating_class(class_name: str | None) -> str | None:

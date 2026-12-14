@@ -2,7 +2,7 @@ import asyncio
 
 from app.agent.evidence import (
     normalize_star_rating_class, product_report_evidence, safe_page_star_rating,
-    safe_page_text, safe_page_title, verified_evidence, verify_product_report,
+    is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_product_report, verify_read_only_report,
 )
 
 START = "Demo Shop Cart (0) Create your account Email Password Sign up"
@@ -226,3 +226,106 @@ class RatingBrowser:
 
 def test_safe_page_star_rating_reads_and_normalizes_dom_class():
     assert asyncio.run(safe_page_star_rating(RatingBrowser())) == "Four stars"
+
+
+def test_read_only_evidence_can_reference_content_already_visible_at_start():
+    assert verified_evidence(
+        "Swag Labs", "Swag Labs Username Password Login", "Swag Labs Username Password Login",
+        allow_existing=True,
+    ) == "Swag Labs"
+
+
+def test_state_changing_evidence_still_requires_a_new_page_signal():
+    assert verified_evidence(
+        "Swag Labs", "Swag Labs Username Password Login", "Swag Labs Username Password Login"
+    ) is None
+
+
+def test_read_only_goal_classifier_distinguishes_observation_from_mutation():
+    assert is_read_only_goal("Inspect every visible input and button and report each label and type. Do not enter credentials or submit the form.")
+    assert is_read_only_goal("Compare the prices and identify the most expensive product.")
+    assert not is_read_only_goal("Open the category and select the first product.")
+    assert not is_read_only_goal("Enter credentials and submit the login form.")
+
+
+def test_control_inventory_verifier_requires_every_visible_requested_control():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test/login", title="Login",
+        elements=[
+            PageElement(ref=1, role="input", text="Username", input_type="text", accessible_name="Username"),
+            PageElement(ref=2, role="input", text="Password", input_type="password", accessible_name="Password"),
+            PageElement(ref=3, role="button", text="Login", input_type="submit", accessible_name="Login"),
+        ],
+    )
+    complete = "Username — input (text); Password — input (password); Login — button (submit)."
+    assert verify_read_only_report(complete, observation, "Inspect every input and button.") is None
+    error = verify_read_only_report("Username — input (text); Login — button (submit).", observation, "Inspect every input and button.")
+    assert error and "Password" in error
+
+
+def test_control_inventory_verifier_rejects_missing_input_type():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Search",
+        elements=[PageElement(ref=1, role="input", text="Search", input_type="search")],
+    )
+    error = verify_read_only_report("Search field is visible.", observation, "Inspect every input.")
+    assert error and "type" in error
+
+
+def test_control_label_cannot_substitute_for_its_reported_type():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test/login", title="Login",
+        elements=[PageElement(ref=1, role="input", text="Password", input_type="password")],
+    )
+    error = verify_read_only_report("Password — input (text).", observation, "Inspect every input.")
+    assert error and "type password missing" in error
+
+
+def test_read_only_classifier_ignores_negative_constraints_and_type_noun():
+    assert is_read_only_goal(
+        "Inspect every visible input and button, report each label and type. "
+        "Do not enter credentials or submit the form."
+    )
+
+
+def test_control_type_must_be_in_the_same_report_entry_as_its_label():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Login",
+        elements=[
+            PageElement(ref=1, role="input", text="Password", input_type="password"),
+            PageElement(ref=2, role="input", text="Username", input_type="text"),
+        ],
+    )
+    error = verify_read_only_report(
+        "Password — input (text); Username — input (password).",
+        observation, "Inspect every input and report its type."
+    )
+    assert error is not None
+    assert "Password" in error and "Username" in error
+
+
+def test_control_inventory_includes_custom_semantic_checkbox_and_select_controls():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Preferences",
+        elements=[
+            PageElement(ref=1, role="button", text="Remember me", component_type="checkbox", semantic_role="checkbox", accessible_name="Remember me"),
+            PageElement(ref=2, role="select", text="Country", component_type="select", accessible_name="Country"),
+        ],
+    )
+    report = "Remember me — input (checkbox); Country — input (select)."
+    assert verify_read_only_report(report, observation, "Inspect every visible input.") is None
+
+
+def test_search_label_does_not_count_as_search_input_type():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Search",
+        elements=[PageElement(ref=1, role="input", text="Search", input_type="search")],
+    )
+    error = verify_read_only_report("Search field is visible.", observation, "Inspect every input.")
+    assert error and "type search missing" in error
