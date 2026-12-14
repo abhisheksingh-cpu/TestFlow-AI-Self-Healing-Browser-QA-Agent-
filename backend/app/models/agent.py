@@ -37,6 +37,7 @@ class AgentAction(BaseModel):
 
     action: ActionName
     element_ref: int | None = None
+    target_label: str | None = None  # exact visible label used to ground click/type targets
     value: str | None = None
     reasoning: str = Field(min_length=1, max_length=300)
     summary: str | None = None  # done
