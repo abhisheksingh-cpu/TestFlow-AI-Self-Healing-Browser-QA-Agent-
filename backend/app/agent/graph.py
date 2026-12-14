@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence, verify_product_report
+from app.agent.evidence import product_report_evidence, safe_page_text, safe_page_title, verified_evidence, verify_product_report
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -492,6 +492,11 @@ class GraphAgent(Agent):
             )
             if action.action == "done" and product_retrieval:
                 report_error = verify_product_report(action.summary, page_text, page_url)
+                # A fully page-grounded four-field product report is itself the completion
+                # proof. Do not reject it because a separate generic evidence phrase was
+                # already present on the start page or was omitted by the model.
+                if report_error is None:
+                    evidence = product_report_evidence(action.summary, page_text)
             verified = action.action != "done" or (evidence is not None and report_error is None)
             error = None if verified else (
                 report_error
