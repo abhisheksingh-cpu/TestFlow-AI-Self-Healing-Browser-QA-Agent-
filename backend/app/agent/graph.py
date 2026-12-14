@@ -57,6 +57,7 @@ class AgentState(TypedDict, total=False):
     heals: int
     failures_in_row: int  # the heal budget counter
     planning_failures: int  # bounded retries for invalid model plans
+    repeat_replans: int  # bounded replans after duplicate successful actions
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -112,6 +113,7 @@ class GraphAgent(Agent):
                 "heals": 0,
                 "failures_in_row": 0,
                 "planning_failures": 0,
+                "repeat_replans": 0,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -297,6 +299,7 @@ class GraphAgent(Agent):
                 "step_index": number,
                 "plan_pos": position + 1,
                 "needs_approval": False,
+                "repeat_replans": 0,
             }
             if position > 0:
                 update["llm_ms"] = 0  # the AI wait belongs to the first action of the plan
@@ -304,16 +307,27 @@ class GraphAgent(Agent):
             if action.action not in ("done", "report_bug") and self._is_repeating(
                 history, action, element, state["observation"]["url"]
             ):
-                label = element.text if element else (action.value or action.action)
-                update.update({
-                    "plan": [],
-                    "plan_pos": 0,
-                    "last_error": (
-                        f"Skipped repeated action on the current page: {label!r}. "
-                        "The earlier action already succeeded. Do not click or navigate to that target again. "
-                        "Use the current page and choose the next unfinished objective."
-                    ),
-                })
+                repeats = state.get("repeat_replans", 0) + 1
+                if repeats > 2:
+                    update["outcome"] = self._outcome(
+                        "failed",
+                        "Stopped after repeated duplicate actions despite fresh observations",
+                        history=state["history"],
+                        heals=state["heals"],
+                        started=started,
+                    )
+                else:
+                    label = element.text if element else (action.value or action.action)
+                    update.update({
+                        "plan": [],
+                        "plan_pos": 0,
+                        "repeat_replans": repeats,
+                        "last_error": (
+                            f"Skipped repeated action on the current page: {label!r}. "
+                            "The earlier action already succeeded. Do not click or navigate to that target again. "
+                            "Use the current page and choose the next unfinished objective."
+                        ),
+                    })
             elif settings.require_approval and (
                 (action.action == "click" and element is not None and is_risky(element.text, settings.risky_word_list))
                 or (
