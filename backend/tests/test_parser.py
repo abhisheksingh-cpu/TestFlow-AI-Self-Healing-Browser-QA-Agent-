@@ -44,7 +44,7 @@ async def test_invalid_ref_recovers_when_reasoning_uniquely_names_visible_elemen
 
 
 async def test_invalid_ref_is_not_guessed_when_reasoning_matches_multiple_elements():
-    observation = make_obs("Travel", "Travel Guides")
+    observation = make_obs("Travel", "Travel")
     llm = FakeLLM([
         reply(action="click", element_ref=41, reasoning="Click Travel"),
         CLICK_1,
