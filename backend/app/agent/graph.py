@@ -57,6 +57,7 @@ class AgentState(TypedDict, total=False):
     heals: int
     failures_in_row: int  # the heal budget counter
     planning_failures: int  # bounded retries for invalid model plans
+    repeat_replans: int  # bounded replans after duplicate successful actions
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -112,6 +113,7 @@ class GraphAgent(Agent):
                 "heals": 0,
                 "failures_in_row": 0,
                 "planning_failures": 0,
+                "repeat_replans": 0,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -297,6 +299,7 @@ class GraphAgent(Agent):
                 "step_index": number,
                 "plan_pos": position + 1,
                 "needs_approval": False,
+                "repeat_replans": 0,
             }
             if position > 0:
                 update["llm_ms"] = 0  # the AI wait belongs to the first action of the plan
@@ -304,13 +307,27 @@ class GraphAgent(Agent):
             if action.action not in ("done", "report_bug") and self._is_repeating(
                 history, action, element, state["observation"]["url"]
             ):
-                update["outcome"] = self._outcome(
-                    "failed",
-                    "Stopped: the agent kept repeating the same action",
-                    history=state["history"],
-                    heals=state["heals"],
-                    started=started,
-                )
+                repeats = state.get("repeat_replans", 0) + 1
+                if repeats > 2:
+                    update["outcome"] = self._outcome(
+                        "failed",
+                        "Stopped after repeated duplicate actions despite fresh observations",
+                        history=state["history"],
+                        heals=state["heals"],
+                        started=started,
+                    )
+                else:
+                    label = element.text if element else (action.value or action.action)
+                    update.update({
+                        "plan": [],
+                        "plan_pos": 0,
+                        "repeat_replans": repeats,
+                        "last_error": (
+                            f"Skipped repeated action on the current page: {label!r}. "
+                            "The earlier action already succeeded. Do not click or navigate to that target again. "
+                            "Use the current page and choose the next unfinished objective."
+                        ),
+                    })
             elif settings.require_approval and (
                 (action.action == "click" and element is not None and is_risky(element.text, settings.risky_word_list))
                 or (
@@ -439,6 +456,8 @@ class GraphAgent(Agent):
         def after_dispatch(state: AgentState) -> str:
             if state.get("outcome"):
                 return "end"
+            if not state.get("plan"):
+                return "observe"
             if state["action"]["action"] in ("done", "report_bug"):
                 return "finish"
             return "approve" if state.get("needs_approval") else "act"
@@ -475,7 +494,7 @@ class GraphAgent(Agent):
 
         graph.add_conditional_edges("decide", after_decide, {"end": END, "observe": "observe", "dispatch": "dispatch"})
         graph.add_conditional_edges(
-            "dispatch", after_dispatch, {"end": END, "finish": "finish", "approve": "approve", "act": "act"}
+            "dispatch", after_dispatch, {"end": END, "finish": "finish", "approve": "approve", "act": "act", "observe": "observe"}
         )
         graph.add_conditional_edges("approve", after_approve, {"end": END, "act": "act"})
         graph.add_conditional_edges("act", after_act, {"heal": "heal", "dispatch": "dispatch", "observe": "observe"})
