@@ -133,7 +133,7 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
     assert browser.performed == [("click", 1, None), ("click", 2, None)]
     # Assert against the actionable element list, not prior-action history.
     prompt = agent._llm.prompts[1]
-    interactive = prompt.split("Interactive elements:\\n", 1)[1].split("Visible page text", 1)[0]
+    interactive = prompt.split("Interactive elements:\n", 1)[1].split("Visible page text", 1)[0]
     assert '"Travel"' not in interactive
     assert '"It\'s Only the Himalayas"' in interactive
 
