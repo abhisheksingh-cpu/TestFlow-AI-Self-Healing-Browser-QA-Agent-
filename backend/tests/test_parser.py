@@ -187,7 +187,9 @@ async def test_invalid_attempt_log_records_validation_reason(caplog):
     assert len(warnings) == 1
     assert "attempt=1" in warnings[0]
     assert "needs element_ref" in warnings[0]
-\n\nasync def test_hover_and_scroll_actions_are_validated_and_grounded():
+
+
+async def test_hover_and_scroll_actions_are_validated_and_grounded():
     hover = reply(action="hover", element_ref=1, target_label="Sign up", reasoning="Reveal the menu")
     action = await get_next_action("p", OBS, FakeLLM([hover]))
     assert action.action == "hover" and action.element_ref == 1
