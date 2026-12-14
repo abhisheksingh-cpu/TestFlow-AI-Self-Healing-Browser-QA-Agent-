@@ -287,7 +287,11 @@ class GraphAgent(Agent):
                     "screenshot_url": shot_url,
                 },
             )
-            return {"observation": observation.model_dump(), "screenshot_url": shot_url}
+            return {
+                "observation": observation.model_dump(),
+                "screenshot_url": shot_url,
+                "page_evidence": state.get("page_evidence", []) + [{"url": observation.url, "text": observation.visible_text}],
+            }
 
         async def decide(state: AgentState) -> dict:
             observation = Observation.model_validate(state["observation"])
