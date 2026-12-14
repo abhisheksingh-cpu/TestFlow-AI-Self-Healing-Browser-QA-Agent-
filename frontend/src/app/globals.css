@@ -850,3 +850,51 @@ html, body { background:#141618 !important; }
 .report-content sub { color:#738194; font-size:9px; }
 .result-panel .report-shell { margin-top:16px; }
 @media (max-width:720px) { .report-content { padding:15px; } .report-content table { display:block; overflow-x:auto; white-space:nowrap; } }
+
+
+/* Keep the right workspace column focused instead of stacking every tool vertically. */
+.context-tabs {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px;
+  border:1px solid #e1e9e2;
+  border-radius:9px;
+  padding:4px;
+  background:#f2f7f2;
+}
+.context-tab {
+  min-height:36px;
+  border:1px solid transparent !important;
+  border-radius:6px;
+  padding:7px 8px;
+  color:#718076;
+  background:transparent;
+  font-size:11px;
+  font-weight:650;
+  transition:background .15s ease,color .15s ease,border-color .15s ease;
+}
+.context-tab:hover { color:#2f6542; background:#e8f2e9; }
+.context-tab.is-selected {
+  border-color:#d7e6d9 !important;
+  background:#fff;
+  color:#24633b;
+  box-shadow:0 1px 2px rgba(24,60,34,.06);
+}
+.context-tab:focus-visible { outline:2px solid #398457; outline-offset:2px; }
+.context-tab-panel { display:flex; flex-direction:column; gap:13px; min-width:0; }
+.context-tab-empty {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  border:1px dashed #d8e4da;
+  border-radius:10px;
+  padding:22px 16px;
+  background:#fff;
+  color:#35443a;
+  font-size:12px;
+}
+.context-tab-empty p { color:#78867c; line-height:1.6; }
+@media (max-width:720px) {
+  .context-tabs { position:sticky; top:0; z-index:5; }
+  .context-tab { min-height:40px; }
+}
