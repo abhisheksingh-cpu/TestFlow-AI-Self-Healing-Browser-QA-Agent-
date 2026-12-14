@@ -493,6 +493,25 @@ class GraphAgent(Agent):
             # category objective must not `navigate` away; open the first product instead.
             goal = state["goal"]
             current_url = state["observation"]["url"]
+            # A deterministic action or the previous step may already have reached the
+            # requested destination. Treat a model-generated navigate to that exact page
+            # as a stale/redundant action: re-observe and ask for the next unfinished goal
+            # instead of reloading the page (which can reset forms, scroll, or app state).
+            if (
+                action.action == "navigate"
+                and action.value
+                and _normalized_url(urljoin(current_url, action.value)) == _normalized_url(current_url)
+            ):
+                return {
+                    "plan": [],
+                    "plan_pos": 0,
+                    "last_error": (
+                        "Skipped a redundant navigation because the browser is already at "
+                        "the requested URL. Continue with the next unfinished objective "
+                        "using the current page."
+                    ),
+                    "repeat_replans": state.get("repeat_replans", 0) + 1,
+                }
             if (
                 position == 0  # later actions of a plan were not planned from the page now open
                 and action.action == "navigate"
