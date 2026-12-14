@@ -31,7 +31,7 @@ async def test_unknown_element_ref_is_rejected_then_retried_with_valid_refs():
     assert "element_ref 99 does not exist" in retry
     assert "Valid element_ref values on the current page: 1" in retry
     assert "Sign up" not in retry
-    assert "Never reuse an ID from another page" in retry
+    assert "never reuse an ID from another page" in retry
     assert "use null element_ref" in retry
 
 
@@ -164,7 +164,8 @@ def test_retry_context_only_contains_valid_refs_not_element_details():
 
 
 def test_retry_context_handles_empty_observation():
-    assert _retry_context(make_obs()) == "Available element references: none."
+    assert "Available element references: none." in _retry_context(make_obs())
+    assert "use null element_ref" in _retry_context(make_obs())
 
 
 async def test_llm_attempt_logs_include_attempt_number_and_prompt_metadata(caplog):
