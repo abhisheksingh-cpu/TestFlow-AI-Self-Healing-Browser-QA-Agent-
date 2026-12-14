@@ -44,7 +44,7 @@ from app.memory_probe import log_memory
 from app.security import PlaceholderError, redact, site_domain_for_start, substitute_placeholders
 
 
-_CATEGORY_GOAL = re.compile(r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b", re.IGNORECASE)
+_CATEGORY_GOAL = re.compile(r"\b(?:open|visit|browse|select|choose|go\s+to|navigate\s+to)\s+(?:the\s+)?(.+?)\s+category\b", re.IGNORECASE)
 _FIRST_PRODUCT_GOAL = re.compile(r"\bfirst\s+(?:book|product)\b", re.IGNORECASE)
 
 
@@ -57,6 +57,19 @@ def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
         parsed.query,
         parsed.fragment,
     )
+
+
+def _is_requested_category_url(url: str, category_name: str) -> bool:
+    """Recognize when the current URL is already the requested category listing."""
+    path = urlparse(url).path.casefold()
+    if "/category/" not in path:
+        return False
+    wanted = re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-")
+    segments = [
+        re.sub(r"_\d+$", "", segment).replace("_", "-")
+        for segment in path.split("/")
+    ]
+    return wanted in segments
 
 
 def _is_product_detail_url(url: str) -> bool:
@@ -239,7 +252,13 @@ class GraphAgent(Agent):
             await self._check_page_url(browser.url, allowed, checked)
             index = state["step_index"] + 1  # number of the first step planned from this page
             with self._tracer.span("observe", metadata={"step": index}):
-                observation = await browser.observe(settings.max_elements)
+                # Category links can appear after product cards in long sidebars.
+                # Expand the scan only until the requested category has been resolved.
+                category_unresolved = bool(
+                    _CATEGORY_GOAL.search(state["goal"]) and not state.get("requested_category_url")
+                )
+                element_limit = max(settings.max_elements, 200) if category_unresolved else settings.max_elements
+                observation = await browser.observe(element_limit)
                 log_memory(
                     "observe.dom",
                     step=index,
@@ -310,6 +329,11 @@ class GraphAgent(Agent):
             if category_match and not category_product_selected:
                 category_name = " ".join(category_match.group(1).split()).casefold()
 
+                # A run may begin on the requested category itself. Its self-link is
+                # filtered from actionable elements, so recognize the URL directly.
+                if not requested_category_url and _is_requested_category_url(observation.url, category_name):
+                    requested_category_url = observation.url
+
                 if not requested_category_url:
                     category_link = next(
                         (
@@ -353,9 +377,23 @@ class GraphAgent(Agent):
                             reasoning="Open the first product link visible in the requested category listing.",
                         )
                         category_product_selected = True
-                else:
-                    # The category objective is complete; let the model handle the rest.
+                elif requested_category_url:
+                    # The requested category is open; category navigation is complete.
                     category_product_selected = True
+                else:
+                    # Fail closed rather than letting the model pick a similarly named
+                    # product or an unrelated category when the requested one is missing.
+                    return {
+                        "outcome": self._outcome(
+                            "failed",
+                            f"Could not find a link for the requested {category_match.group(1)} category. "
+                            "No unrelated page or product was opened.",
+                            history=state["history"],
+                            heals=state["heals"],
+                            started=started,
+                        ),
+                        "category_product_selected": False,
+                    }
 
                 if forced_action:
                     return {
@@ -368,9 +406,13 @@ class GraphAgent(Agent):
                     }
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
+            verified_facts: dict[str, str] = {}
+            if _is_product_detail_url(observation.url) and "star rating" in state["goal"].casefold():
+                verified_facts["Star rating"] = await safe_page_star_rating(browser) or "unavailable"
             prompt = build_prompt(
                 goal=state["goal"],
                 observation=observation,
+                verified_facts=verified_facts,
                 history=history,
                 last_error=state.get("last_error"),
                 placeholders=sorted(credentials),
@@ -453,6 +495,36 @@ class GraphAgent(Agent):
             # category objective must not `navigate` away; open the first product instead.
             goal = state["goal"]
             current_url = state["observation"]["url"]
+            # Never reload the page when the planner repeats the exact current URL.
+            # Reloads can reset forms, scroll position, and client-side application state.
+            if (
+                action.action == "navigate"
+                and action.value
+                and _normalized_url(urljoin(current_url, action.value)) == _normalized_url(current_url)
+            ):
+                repeats = state.get("repeat_replans", 0) + 1
+                if repeats > 2:
+                    return {
+                        "outcome": self._outcome(
+                            "failed",
+                            "Stopped after repeated attempts to navigate to the page already open. "
+                            "The goal could not be advanced safely.",
+                            history=state["history"],
+                            heals=state["heals"],
+                            started=started,
+                        ),
+                        "repeat_replans": repeats,
+                    }
+                return {
+                    "plan": [],
+                    "plan_pos": 0,
+                    "last_error": (
+                        "Skipped a redundant navigation because the browser is already at "
+                        "the requested URL. Continue with the next unfinished objective "
+                        "using the current page."
+                    ),
+                    "repeat_replans": repeats,
+                }
             if (
                 position == 0  # later actions of a plan were not planned from the page now open
                 and action.action == "navigate"

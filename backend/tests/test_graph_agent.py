@@ -499,3 +499,52 @@ async def test_dispatch_product_override_marks_category_selection_complete(tmp_p
     )
     assert browser.performed == [("click", 1, None)]
     assert outcome.status == "passed"
+
+
+async def test_redundant_navigation_to_current_url_is_skipped_for_non_category_goal(tmp_path):
+    """A generic task must not reload its current page when the model repeats its URL."""
+    observation = make_obs("Dashboard ready").model_copy(update={"url": "http://demo.test/"})
+    repeated_navigation = reply(
+        action="navigate",
+        value="http://demo.test/",
+        reasoning="Open the dashboard.",
+    )
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [repeated_navigation, DONE],
+        FakeBrowser([observation]),
+    )
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Verify that the dashboard is ready.",
+        credentials={},
+        max_steps=5,
+    )
+
+    assert outcome.status == "passed"
+    assert browser.performed == []
+    assert len(recorder.steps) == 1
+    assert "Skipped a redundant navigation" in agent._llm.prompts[1]
+
+
+async def test_repeated_redundant_navigation_stops_after_bounded_replans(tmp_path):
+    repeated_navigation = reply(
+        action="navigate",
+        value="http://demo.test/",
+        reasoning="Navigate to the page that is already open.",
+    )
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [repeated_navigation] * 4,
+        FakeBrowser([make_obs("Dashboard")]),
+    )
+
+    outcome = await run(agent, browser, max_steps=10)
+
+    assert outcome.status == "failed"
+    assert "repeated attempts to navigate" in outcome.summary.lower()
+    assert browser.performed == []
+    assert recorder.steps == []
+    assert len(agent._llm.prompts) == 3
