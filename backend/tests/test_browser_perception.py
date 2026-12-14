@@ -105,4 +105,4 @@ def test_scroll_rejects_unbounded_or_ambiguous_commands():
 def test_agent_action_contract_supports_hover_and_scroll():
     hover = AgentAction(action="hover", element_ref=1, target_label="Menu", reasoning="Reveal menu")
     scroll = AgentAction(action="scroll", value="down", reasoning="Reveal lower content")
-    assert hover.action == "hover" and scroll.action == "scroll"
+    assert hover.action == "hover" and scroll.action == "scroll"\n    with pytest.raises(ValueError, match="scroll into_view.*element_ref"):\n        AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
