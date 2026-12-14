@@ -187,7 +187,7 @@ class RunManager:
                                 "of its limit. Wait for memory to recover and retry."
                             )
                     await self._repo.set_status(run_id, "running")
-                    await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
+                    await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
                     async with self._runtime.new_session() as browser:
                         run_args = {
                             "browser": browser, "start_url": url, "goal": goal,
