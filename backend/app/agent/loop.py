@@ -11,7 +11,7 @@ from typing import Protocol
 from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
+from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
 from app.browser.base import ActionError, BrowserPort
@@ -248,15 +248,21 @@ class Agent:
                 if action.action in ("done", "report_bug"):
                     evidence = None
                     if action.action == "done":
+                        final_text = await safe_page_text(browser)
+                        final_title = await safe_page_title(browser)
+                        read_only = is_read_only_goal(goal)
                         evidence = verified_evidence(
-                            action.evidence,
-                            await safe_page_text(browser),
-                            start_text,
-                            page_title=await safe_page_title(browser),
-                            start_title=start_title,
+                            action.evidence, final_text, start_text,
+                            page_title=final_title, start_title=start_title,
+                            allow_existing=read_only,
                         )
-                    verified = action.action != "done" or evidence is not None
-                    error = None if verified else "Completion was not verified: the agent did not provide evidence visible on the final page."
+                        report_error = verify_read_only_report(action.summary, observation, goal) if read_only else None
+                    else:
+                        report_error = None
+                    verified = action.action != "done" or (evidence is not None and report_error is None)
+                    error = None if verified else (
+                        report_error or "Completion was not verified: the agent did not provide evidence visible on the final page."
+                    )
                     step = self._make_step(
                         step_no, action, element, observation, shot_url, step_llm_ms,
                         "ok" if verified else "failed", evidence=evidence, error=error

@@ -26,16 +26,18 @@ def verified_evidence(
     start_text: str,
     page_title: str = "",
     start_title: str = "",
+    *,
+    allow_existing: bool = False,
 ) -> str | None:
-    """Verify evidence against final visible text or title, excluding content present at start."""
+    """Verify page-grounded evidence; read-only inspection may cite content present at start."""
     if not evidence:
         return None
     wanted = _clean(evidence)
     if not MIN_LENGTH <= len(wanted) <= MAX_LENGTH:
         return None
     pattern = re.compile(re.escape(wanted), re.IGNORECASE)
-    if pattern.search(_clean(start_text)) or pattern.search(_clean(start_title)):
-        return None  # it was already present before the agent did anything
+    if not allow_existing and (pattern.search(_clean(start_text)) or pattern.search(_clean(start_title))):
+        return None  # state-changing tasks need a new signal; inspection tasks do not
     final_content = _clean(f"{page_title}\n{page_text}")
     found = pattern.search(final_content)
     return found.group(0) if found else None  # the page's own spelling and capitals
@@ -57,6 +59,73 @@ async def safe_page_text(browser: Any) -> str:
     except Exception:
         log.debug("Could not read the page text", exc_info=True)
         return ""
+
+
+
+_READ_ONLY_VERBS = re.compile(
+    r"\b(?:inspect|examine|identify|list|enumerate|extract|report|describe|summarize|"
+    r"compare|count|find|search|look\s+up|check|verify|confirm|read|review)\b",
+    re.IGNORECASE,
+)
+_MUTATING_VERBS = re.compile(
+    r"\b(?:click|press|type|enter|submit|send|purchase|buy|checkout|book|reserve|"
+    r"delete|remove|create|update|edit|change|toggle|select|choose|login|log\s+in|"
+    r"sign\s+in|sign\s+up|add\s+to|navigate|open|visit|go\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def is_read_only_goal(goal: str) -> bool:
+    """Classify observation/report goals without mistaking negated constraints for actions."""
+    positive_goal = re.sub(r"\b(?:do\s+not|don't|never)\b.*$", "", goal, flags=re.IGNORECASE)
+    positive_goal = re.sub(r"\bwithout\s+(?:entering|submitting|changing|clicking|typing)\b.*$", "", positive_goal, flags=re.IGNORECASE)
+    return bool(_READ_ONLY_VERBS.search(positive_goal) and not _MUTATING_VERBS.search(positive_goal))
+
+
+def verify_read_only_report(summary: str | None, observation: Any, goal: str) -> str | None:
+    """Validate observation-only reports against the current semantic browser snapshot."""
+    if not summary or not summary.strip():
+        return "The read-only report is empty."
+    requested = goal.casefold()
+    required_roles: set[str] = set()
+    if re.search(r"\b(?:inputs?|text\s+fields?|form\s+fields?)\b", requested):
+        required_roles.add("input")
+    if re.search(r"\bbuttons?\b", requested):
+        required_roles.add("button")
+    if not required_roles:
+        return None
+
+    report = summary.casefold()
+    missing: list[str] = []
+    for element in observation.elements:
+        if element.role not in required_roles:
+            continue
+        label = (element.accessible_name or element.text or element.placeholder or "").strip()
+        if not label:
+            label = f"unlabeled {element.role} ref {element.ref}"
+        if label.casefold() not in report:
+            missing.append(f"{element.role} '{label}' (label missing)")
+            continue
+        kind = (element.input_type or element.component_type or element.role).casefold()
+        if element.role == "input":
+            aliases = {
+                "text-input": ("text", "text input"),
+                "search": ("search", "search input"),
+                "checkbox": ("checkbox",),
+                "radio": ("radio",),
+                "select": ("select", "dropdown", "combobox"),
+            }
+            accepted = aliases.get(kind, (kind,))
+            if not any(token in report for token in accepted):
+                missing.append(f"input '{label}' (type {kind} missing)")
+        else:
+            if "button" not in report:
+                missing.append(f"button '{label}' (type missing)")
+            if element.input_type and element.input_type.casefold() not in report:
+                missing.append(f"button '{label}' (type {element.input_type} missing)")
+    if missing:
+        return "The control inventory is incomplete: " + "; ".join(missing[:12]) + "."
+    return None
 
 
 def normalize_star_rating_class(class_name: str | None) -> str | None:
