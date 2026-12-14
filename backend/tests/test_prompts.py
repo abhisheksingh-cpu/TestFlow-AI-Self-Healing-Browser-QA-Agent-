@@ -49,3 +49,27 @@ def test_product_reporting_goal_includes_visible_page_text():
     assert "Example book £12.34 In stock" in text
     assert "product URL" in text
     assert "every requested field" in text
+
+
+
+def test_verified_browser_facts_are_supplied_as_trusted_prompt_evidence():
+    text = prompt(verified_facts={"Star rating": "Three stars"})
+    assert "Verified browser facts" in text
+    assert "Star rating: Three stars" in text
+    assert "copy exact values" in text
+
+
+def test_general_retrieval_terms_include_page_content():
+    observation = make_obs("Balance", "Account status").model_copy(update={
+        "visible_text": "Available balance: $42.00; status: active"
+    })
+    text = build_prompt(
+        goal="Check the account balance and status.",
+        observation=observation,
+        history=[],
+        last_error=None,
+        placeholders=[],
+        step_index=1,
+        max_steps=5,
+    )
+    assert "Available balance: $42.00" in text

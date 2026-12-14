@@ -280,3 +280,16 @@ def test_done_on_product_page_is_not_overwritten(monkeypatch):
     assert seen[PRODUCT] == "done"
     assert browser.visited[-1] == PRODUCT
     assert outcome.status == "passed"
+
+@pytest.mark.parametrize(
+    "url,category,expected",
+    [
+        (TRAVEL, "Travel", True),
+        (BOOKS, "Books", True),
+        (TRAVEL, "Science", False),
+        (PRODUCT, "Travel", False),
+        (HOME, "Travel", False),
+    ],
+)
+def test_requested_category_url_recognizes_current_category(url, category, expected):
+    assert graph_mod._is_requested_category_url(url, category) is expected
