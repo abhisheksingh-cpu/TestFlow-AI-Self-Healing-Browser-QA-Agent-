@@ -104,3 +104,27 @@ def test_planner_receives_component_semantics_and_safe_interaction_guidance():
     assert "checked:False" in text
     assert 'value "true"' in text
     assert "never assume a particular website" in text
+
+
+
+def test_structured_page_regions_are_available_to_planner():
+    from app.models.agent import Observation
+
+    observation = make_obs("Open details").model_copy(update={
+        "structures": [
+            {"kind": "table", "label": "Results", "rows": [["Name", "Price"], ["Book A", "£20"]]},
+            {"kind": "list", "items": ["First result", "Second result"]},
+        ]
+    })
+    text = build_prompt(
+        goal="Compare the prices in the results table.",
+        observation=observation,
+        history=[],
+        last_error=None,
+        placeholders=[],
+        step_index=1,
+        max_steps=5,
+    )
+    assert "Structured page regions" in text
+    assert "Book A" in text
+    assert "Second result" in text
