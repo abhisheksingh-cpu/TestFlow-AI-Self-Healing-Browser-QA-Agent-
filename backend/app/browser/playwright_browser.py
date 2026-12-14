@@ -9,7 +9,7 @@ from playwright.async_api import Browser, Page, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
 from app.browser.base import ActionError, ActionResult
-from app.browser.dom import COVER_JS, EXTRACT_JS, parse_elements
+from app.browser.dom import COVER_JS, EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.config import Settings
 from app.models.agent import AgentAction, Observation, PageElement
 
@@ -103,6 +103,7 @@ class PlaywrightSession:
 
     async def observe(self, max_elements: int) -> Observation:
         raw = await self._evaluate_after_navigation(EXTRACT_JS, max_elements)
+        structures = await self._evaluate_after_navigation(STRUCTURE_JS)
         issues = list(self._issues)
         self._issues.clear()  # each issue is reported once
         return Observation(
@@ -111,6 +112,7 @@ class PlaywrightSession:
             elements=parse_elements(raw),
             visible_text=(await self.page_text(limit=6500)),
             recent_issues=issues,
+            structures=structures,
         )
 
     async def screenshot(self) -> bytes:
