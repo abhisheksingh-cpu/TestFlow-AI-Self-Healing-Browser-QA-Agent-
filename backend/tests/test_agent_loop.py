@@ -235,6 +235,7 @@ async def test_invalid_element_reference_reobserves_before_retrying_plan(tmp_pat
     agent, browser, _rec = build(
         tmp_path,
         [invalid, invalid, invalid, DONE_WITH_EVIDENCE],
+        FakeBrowser(page_texts=["Initial page", "Order confirmed"]),
     )
     outcome = await run(agent, browser)
 
