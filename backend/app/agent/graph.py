@@ -465,8 +465,6 @@ class GraphAgent(Agent):
                 "action": action.model_dump(),
                 "step_index": number,
                 "plan_pos": position + 1,
-                "requested_category_url": requested_category_url,
-                "category_product_selected": category_product_selected,
                 "needs_approval": False,
             }
             if position > 0:
