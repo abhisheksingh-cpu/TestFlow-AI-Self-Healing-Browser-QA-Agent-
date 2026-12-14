@@ -66,7 +66,7 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
     in the model's reasoning or value; ambiguous and weak matches remain invalid and trigger
     the normal re-observation/retry path.
     """
-    if action.action not in ("click", "type"):
+    if action.action not in ("click", "type", "hover"):
         return None
     import re
 
