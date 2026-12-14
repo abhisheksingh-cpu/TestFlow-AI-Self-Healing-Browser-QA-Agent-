@@ -157,6 +157,28 @@ class PlaywrightSession:
                 )
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
+            elif action.action == "hover" and element:
+                result = await self._with_fallback(
+                    element, lambda loc: loc.hover(timeout=self._settings.action_timeout_ms)
+                )
+            elif action.action == "scroll" and value:
+                direction, pixels = parse_scroll_command(value)
+                if direction == "into_view":
+                    if element is None:
+                        raise ActionError("Scroll into_view requires an observed element_ref.")
+                    result = await self._with_fallback(
+                        element,
+                        lambda loc: loc.scroll_into_view_if_needed(timeout=self._settings.action_timeout_ms),
+                    )
+                elif direction == "top":
+                    await self._page.evaluate("window.scrollTo(0, 0)")
+                    result = ActionResult(locator_used=None, fallback_used=False)
+                elif direction == "bottom":
+                    await self._page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                    result = ActionResult(locator_used=None, fallback_used=False)
+                else:
+                    await self._page.mouse.wheel(0, pixels if direction == "down" else -pixels)
+                    result = ActionResult(locator_used=None, fallback_used=False)
             elif action.action == "press_key" and value:
                 await self._page.keyboard.press(normalize_playwright_key(value))
                 result = ActionResult(locator_used=None, fallback_used=False)
