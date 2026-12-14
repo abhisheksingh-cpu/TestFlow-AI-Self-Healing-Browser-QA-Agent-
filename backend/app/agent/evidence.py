@@ -76,14 +76,23 @@ _MUTATING_VERBS = re.compile(
 
 
 def is_read_only_goal(goal: str) -> bool:
-    """Classify observation/report goals without mistaking negated constraints for actions."""
-    positive_goal = re.sub(r"\b(?:do\s+not|don't|never)\b.*$", "", goal, flags=re.IGNORECASE)
-    positive_goal = re.sub(r"\bwithout\s+(?:entering|submitting|changing|clicking|typing)\b.*$", "", positive_goal, flags=re.IGNORECASE)
-    return bool(_READ_ONLY_VERBS.search(positive_goal) and not _MUTATING_VERBS.search(positive_goal))
+    """Classify the requested outcome, ignoring explicitly prohibited actions."""
+    clauses = re.split(r"(?<=[.!?;])\s+", goal.strip())
+    positive_clauses = [
+        clause for clause in clauses
+        if not re.search(r"\b(?:do\s+not|don't|never|without)\b", clause, re.IGNORECASE)
+    ]
+    positive_goal = " ".join(positive_clauses)
+    # "type" is commonly a requested data field ("report the input type"), not an action.
+    positive_goal = re.sub(r"\btype\b", "type", positive_goal, flags=re.IGNORECASE)
+    return bool(
+        _READ_ONLY_VERBS.search(positive_goal)
+        and not _MUTATING_VERBS.search(positive_goal)
+    )
 
 
 def verify_read_only_report(summary: str | None, observation: Any, goal: str) -> str | None:
-    """Validate observation-only reports against the current semantic browser snapshot."""
+    """Validate requested control inventories against the semantic browser snapshot."""
     if not summary or not summary.strip():
         return "The read-only report is empty."
     requested = goal.casefold()
@@ -95,7 +104,13 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
     if not required_roles:
         return None
 
-    report = summary.casefold()
+    # Split the report into independently attributable entries; don't let one
+    # control's label or type satisfy another control's requirements.
+    entries = [
+        item.strip().casefold()
+        for item in re.split(r"[;\n]+", summary)
+        if item.strip()
+    ]
     missing: list[str] = []
     for element in observation.elements:
         if element.role not in required_roles:
@@ -103,12 +118,10 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
         label = (element.accessible_name or element.text or element.placeholder or "").strip()
         if not label:
             label = f"unlabeled {element.role} ref {element.ref}"
-        if label.casefold() not in report:
+        matching = [entry for entry in entries if label.casefold() in entry]
+        if not matching:
             missing.append(f"{element.role} '{label}' (label missing)")
             continue
-        label_match = re.search(re.escape(label), report)
-        entry = report[label_match.end():] if label_match else ""
-        entry = re.split(r"[;\\n]", entry, maxsplit=1)[0]
         kind = (element.input_type or element.component_type or element.role).casefold()
         if element.role == "input":
             aliases = {
@@ -119,12 +132,15 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
                 "select": ("select", "dropdown", "combobox"),
             }
             accepted = aliases.get(kind, (kind,))
-            if not any(token in entry for token in accepted):
+            if not any(any(re.search(r"\b" + re.escape(token) + r"\b", entry) for token in accepted) for entry in matching):
                 missing.append(f"input '{label}' (type {kind} missing)")
         else:
-            if "button" not in entry:
+            if not any(re.search(r"\bbutton\b", entry) for entry in matching):
                 missing.append(f"button '{label}' (type missing)")
-            if element.input_type and element.input_type.casefold() not in entry:
+            if element.input_type and not any(
+                re.search(r"\b" + re.escape(element.input_type.casefold()) + r"\b", entry)
+                for entry in matching
+            ):
                 missing.append(f"button '{label}' (type {element.input_type} missing)")
     if missing:
         return "The control inventory is incomplete: " + "; ".join(missing[:12]) + "."

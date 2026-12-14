@@ -282,3 +282,27 @@ def test_control_label_cannot_substitute_for_its_reported_type():
     )
     error = verify_read_only_report("Password — input (text).", observation, "Inspect every input.")
     assert error and "type password missing" in error
+
+
+def test_read_only_classifier_ignores_negative_constraints_and_type_noun():
+    assert is_read_only_goal(
+        "Inspect every visible input and button, report each label and type. "
+        "Do not enter credentials or submit the form."
+    )
+
+
+def test_control_type_must_be_in_the_same_report_entry_as_its_label():
+    from app.models.agent import Observation, PageElement
+    observation = Observation(
+        url="https://example.test", title="Login",
+        elements=[
+            PageElement(ref=1, role="input", text="Password", input_type="password"),
+            PageElement(ref=2, role="input", text="Username", input_type="text"),
+        ],
+    )
+    error = verify_read_only_report(
+        "Password — input (text); Username — input (password).",
+        observation, "Inspect every input and report its type."
+    )
+    assert error is not None
+    assert "Password" in error and "Username" in error
