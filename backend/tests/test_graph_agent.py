@@ -125,13 +125,15 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
     })
     agent, browser, _, _ = build(
         tmp_path,
-        [CLICK_1, CLICK_1, CLICK_2, DONE],
+        [CLICK_1, CLICK_2, DONE],
         FakeBrowser([home, travel]),
     )
     outcome = await run(agent, browser)
     assert outcome.status == "passed"
     assert browser.performed == [("click", 1, None), ("click", 2, None)]
-    assert "Skipped repeated action" in agent._llm.prompts[2]
+    # The same-page Travel link is removed before the model sees the next page.
+    assert '"Travel"' not in agent._llm.prompts[1]
+    assert '"It\'s Only the Himalayas"' in agent._llm.prompts[1]
 
 
 async def test_repeated_action_replans_are_bounded(tmp_path):
