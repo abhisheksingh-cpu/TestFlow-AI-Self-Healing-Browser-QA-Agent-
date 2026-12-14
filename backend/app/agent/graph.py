@@ -416,6 +416,7 @@ class GraphAgent(Agent):
             current_path = urlparse(current_url).path.lower()
             current_observation = Observation.model_validate(state["observation"])
             requested_category_url = state.get("requested_category_url")
+            category_product_selected = state.get("category_product_selected", False)
             category_match = re.search(
                 r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b",
                 goal,
@@ -485,6 +486,7 @@ class GraphAgent(Agent):
                             target_label=first_product.text or None,
                             reasoning="Open the first product link visible in the requested category listing.",
                         )
+                        category_product_selected = True
             # Keep the existing direct-navigation guard for tasks that start on a
             # category page without an explicit category-navigation objective.
             elif (
@@ -508,6 +510,7 @@ class GraphAgent(Agent):
                         target_label=first_product.text or None,
                         reasoning="Open the first product link visible in the current category listing.",
                     )
+                    category_product_selected = True
             element = self._element(state, action)
             number = state["step_index"] + 1
             await rec.event(
@@ -526,7 +529,7 @@ class GraphAgent(Agent):
                 "step_index": number,
                 "plan_pos": position + 1,
                 "requested_category_url": requested_category_url,
-                "category_product_selected": state.get("category_product_selected", False),
+                "category_product_selected": category_product_selected,
                 "needs_approval": False,
             }
             if position > 0:
