@@ -110,16 +110,16 @@ def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
 
 
 def _is_requested_category_url(url: str, category_name: str) -> bool:
-    """Recognize when the current URL is already the requested category listing."""
-    path = urlparse(url).path.casefold()
-    if "/category/" not in path:
-        return False
+    """Recognize a category listing by its terminal path segment, independent of URL scheme."""
     wanted = re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-")
     segments = [
-        re.sub(r"_\d+$", "", segment).replace("_", "-")
-        for segment in path.split("/")
+        segment for segment in urlparse(url).path.casefold().split("/")
+        if segment and segment not in {"index.html", "index.htm"}
     ]
-    return wanted in segments
+    if not segments:
+        return False
+    terminal = re.sub(r"_\d+$", "", segments[-1]).replace("_", "-")
+    return terminal == wanted
 
 
 def _is_product_detail_url(url: str) -> bool:
@@ -394,7 +394,9 @@ class GraphAgent(Agent):
                             if candidate.role == "link"
                             and candidate.href
                             and candidate.text.strip().casefold() == category_name
-                            and "/category/" in urlparse(urljoin(observation.url, candidate.href)).path.lower()
+                            and _is_requested_category_url(
+                                urljoin(observation.url, candidate.href), category_name
+                            )
                         ),
                         None,
                     )
