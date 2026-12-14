@@ -1,3 +1,5 @@
+import pytest
+
 from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements\nfrom app.browser.playwright_browser import parse_scroll_command\nfrom app.browser.base import ActionError\nfrom app.models.agent import AgentAction
 from app.models.agent import Observation
 
