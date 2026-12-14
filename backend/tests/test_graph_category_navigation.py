@@ -1,0 +1,282 @@
+"""Regression tests: category enforcement must end once a product detail page is open.
+
+Site model: books.toscrape.com (home, Books category, Travel category, a product page that still
+carries a Travel link in its sidebar/breadcrumb). The model ("Gemini") is scripted; the browser is a fake.
+"""
+
+import asyncio
+from contextlib import contextmanager
+from types import SimpleNamespace
+from urllib.parse import urljoin
+
+import pytest
+
+from app.agent import graph as graph_mod
+from app.agent.graph import GraphAgent
+from app.models.agent import AgentAction, Observation, PageElement
+
+BASE = "http://books.toscrape.com"
+HOME = f"{BASE}/index.html"
+BOOKS = f"{BASE}/catalogue/category/books_1/index.html"
+TRAVEL = f"{BASE}/catalogue/category/books/travel_2/index.html"
+PRODUCT = f"{BASE}/catalogue/its-only-the-himalayas_981/index.html"
+SECOND = f"{BASE}/catalogue/full-moon-over-noahs-ark_811/index.html"
+GOAL = (
+    "Open the Travel category. Select the first book listed and open its product detail page. "
+    "Report its exact title, price, availability and stock status, and product URL."
+)
+SUMMARY = (
+    "Title: It's Only the Himalayas\n"
+    "Price: £45.17\n"
+    "Availability: In stock (19 available)\n"
+    "Product URL: " + PRODUCT
+)
+PRODUCT_TEXT = "It's Only the Himalayas £45.17 In stock (19 available)"
+
+
+def _page(url: str, *, products_visible: bool = True):
+    """(role, text, href) entries of each fake page, in DOM order."""
+    if url == HOME:
+        return [
+            ("link", "Books", "catalogue/category/books_1/index.html"),
+            ("link", "Travel", "catalogue/category/books/travel_2/index.html"),
+            ("link", "A Light in the Attic", "catalogue/a-light-in-the-attic_1000/index.html"),
+        ]
+    if url == BOOKS:
+        return [
+            ("link", "Home", "../../index.html"),
+            ("link", "Books", "index.html"),
+            ("link", "Travel", "../books/travel_2/index.html"),
+            ("link", "A Light in the Attic", "../a-light-in-the-attic_1000/index.html"),
+        ]
+    if url == TRAVEL:
+        links = [
+            ("link", "Home", "../../../../index.html"),
+            ("link", "Books", "../../books_1/index.html"),
+            ("link", "Travel", "index.html"),  # the page's own menu link
+        ]
+        if products_visible:
+            links += [
+                ("link", "", "../../../its-only-the-himalayas_981/index.html"),  # image link, first book
+                ("link", "It's Only the Himalayas", "../../../its-only-the-himalayas_981/index.html"),
+                ("link", "Full Moon over Noah's Ark", "../../../full-moon-over-noahs-ark_811/index.html"),
+            ]
+        return links
+    if url == PRODUCT:
+        return [
+            ("link", "Home", "../index.html"),
+            ("link", "Books", "../category/books_1/index.html"),
+            ("link", "Travel", "../category/books/travel_2/index.html"),  # retained menu link
+        ]
+    raise AssertionError(f"unexpected url {url}")
+
+
+class FakeBrowser:
+    def __init__(self, start: str, *, products_visible: bool = True):
+        self.url = start
+        self.products_visible = products_visible
+        self.performed: list[tuple[str, str, str | None]] = []  # (action, label, resulting url)
+        self.title = ""
+
+    @property
+    def text(self):
+        return PRODUCT_TEXT if self.url == PRODUCT else ""
+
+    async def open(self, url):
+        self.url = url
+
+    async def observe(self, max_elements):
+        entries = _page(self.url, products_visible=self.products_visible)[:max_elements]
+        elements = [PageElement(ref=i + 1, role=r, text=t, href=h) for i, (r, t, h) in enumerate(entries)]
+        return Observation(url=self.url, title="", elements=elements)
+
+    async def screenshot(self):
+        return b""
+
+    async def perform(self, action, element, value):
+        if action.action == "click":
+            self.url = urljoin(self.url, element.href)
+            label = element.text or element.href
+        elif action.action == "navigate":
+            self.url = urljoin(self.url, value)
+            label = value
+        else:
+            raise AssertionError(f"unexpected action {action.action}")
+        self.performed.append((action.action, label, self.url))
+        return SimpleNamespace(fallback_used=False, locator_used="fake")
+
+    @property
+    def visited(self):
+        return [url for _, _, url in self.performed]
+
+
+class FakeRecorder:
+    async def screenshot(self, index, png):
+        return f"shot://{index}"
+
+    async def event(self, kind, data):
+        pass
+
+    async def step(self, step):
+        pass
+
+
+class FakeTracer:
+    @contextmanager
+    def span(self, name, metadata=None):
+        yield
+
+    @contextmanager
+    def generation(self, name, **kwargs):
+        yield SimpleNamespace(update=lambda **kw: None)
+
+
+def _settings():
+    return SimpleNamespace(
+        max_actions_per_call=1, max_elements=50, use_vision=False, active_model="fake", llm_provider="fake",
+        llm_cache_ttl_seconds=0, llm_timeout_seconds=1, require_approval=False, risky_word_list=[],
+        max_heal_attempts=2, allowed_domain_set=set(), allow_private_urls=False,
+        llm_cost_per_1m_input=0.0, llm_cost_per_1m_output=0.0,
+    )
+
+
+def done():
+    return AgentAction(action="done", summary=SUMMARY, evidence=PRODUCT_TEXT, reasoning="Report the product.")
+
+
+def click(obs, text):
+    el = next(e for e in obs.elements if e.text == text)
+    return AgentAction(action="click", element_ref=el.ref, target_label=text, reasoning="model click")
+
+
+def navigate(url):
+    return AgentAction(action="navigate", value=url, reasoning="model navigate")
+
+
+def run_agent(monkeypatch, policy, *, start=HOME, products_visible=True, max_steps=12):
+    """Run the real graph. `policy(observation, calls)` is the scripted model; returns (outcome, browser, model_calls)."""
+    calls: list[str] = []
+
+    async def fake_get_next_plan(prompt, observation, llm, **kwargs):
+        calls.append(observation.url)
+        return SimpleNamespace(actions=[policy(observation, calls)])
+
+    monkeypatch.setattr(graph_mod, "get_next_plan", fake_get_next_plan)
+    monkeypatch.setattr(graph_mod, "build_prompt", lambda **kw: "")
+
+    async def page_text(browser):
+        return browser.text
+
+    async def page_title(browser):
+        return browser.title
+
+    monkeypatch.setattr(graph_mod, "safe_page_text", page_text)
+    monkeypatch.setattr(graph_mod, "safe_page_title", page_title)
+
+    agent = GraphAgent(
+        llm=None, cache=None, settings=_settings(), recorder=FakeRecorder(), run_id="t",
+        gate=None, on_status=lambda s: asyncio.sleep(0), tracer=FakeTracer(),
+    )
+    browser = FakeBrowser(start, products_visible=products_visible)
+    outcome = asyncio.run(
+        agent.run(browser=browser, start_url=start, goal=GOAL, credentials={}, max_steps=max_steps)
+    )
+    return outcome, browser, calls
+
+
+# --- helpers ------------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        (PRODUCT, True),
+        (SECOND, True),
+        (TRAVEL, False),
+        (BOOKS, False),
+        (HOME, False),
+        (f"{BASE}/catalogue/page-2.html", False),
+    ],
+)
+def test_is_product_detail_url(url, expected):
+    assert graph_mod._is_product_detail_url(url) is expected
+
+
+# --- deterministic path (products visible): the model is never asked ----------------------------
+def test_deterministic_first_product_then_done(monkeypatch):
+    def policy(obs, calls):
+        assert obs.url == PRODUCT, f"model consulted on {obs.url}; deterministic steps must not ask it"
+        return done()
+
+    outcome, browser, calls = run_agent(monkeypatch, policy)
+    assert browser.visited == [TRAVEL, PRODUCT]  # Travel, then the FIRST book (not the second)
+    assert calls == [PRODUCT]
+    assert outcome.status == "passed", outcome.summary
+
+
+# --- the reported bug: model navigates directly to the product URL ------------------------------
+def test_model_navigate_to_product_never_returns_to_travel(monkeypatch):
+    """Travel listing offers no product link to the planner; the model navigates straight to the product."""
+
+    def policy(obs, calls):
+        if obs.url == TRAVEL:
+            return navigate(PRODUCT)
+        assert obs.url == PRODUCT
+        return done()
+
+    outcome, browser, calls = run_agent(monkeypatch, policy, products_visible=False)
+    assert browser.visited == [TRAVEL, PRODUCT]  # no third navigation back to Travel
+    assert outcome.status == "passed", outcome.summary
+    assert "duplicate" not in outcome.summary.lower()
+
+
+def test_full_reported_sequence_does_not_loop(monkeypatch):
+    """Travel, (model wrongly clicks) Books, Travel, model navigate to product, then stop on the product page."""
+
+    def policy(obs, calls):
+        if obs.url == TRAVEL:
+            return click(obs, "Books") if calls.count(TRAVEL) == 1 else navigate(PRODUCT)
+        assert obs.url == PRODUCT, f"unexpected model call on {obs.url}"
+        return done()
+
+    outcome, browser, calls = run_agent(monkeypatch, policy, products_visible=False)
+    assert browser.visited == [TRAVEL, BOOKS, TRAVEL, PRODUCT]
+    assert browser.visited[-1] == PRODUCT  # the Travel link on the product page was never followed
+    assert calls[-1] == PRODUCT
+    assert outcome.status == "passed", outcome.summary
+
+
+def test_product_page_travel_menu_link_is_not_followed(monkeypatch):
+    """Even when the run starts on a product page, its retained Travel link must not trigger a forced click."""
+
+    def policy(obs, calls):
+        assert obs.url == PRODUCT
+        return done()
+
+    outcome, browser, calls = run_agent(monkeypatch, policy, start=PRODUCT)
+    assert browser.performed == []
+    assert outcome.status == "passed", outcome.summary
+
+
+def test_model_navigates_to_product_from_home_is_respected(monkeypatch):
+    """Home offers a Travel link, so decide() forces Travel first; afterwards a model navigate is final."""
+
+    def policy(obs, calls):
+        return navigate(PRODUCT) if obs.url == TRAVEL else done()
+
+    outcome, browser, _ = run_agent(monkeypatch, policy, products_visible=False)
+    assert browser.visited == [TRAVEL, PRODUCT]
+    assert outcome.status == "passed", outcome.summary
+
+
+def test_done_on_product_page_is_not_overwritten(monkeypatch):
+    """A valid model `done` on a product page is executed as is (it is the last performed step)."""
+    seen = {}
+
+    def policy(obs, calls):
+        action = done() if obs.url == PRODUCT else navigate(PRODUCT)
+        seen[obs.url] = action.action
+        return action
+
+    outcome, browser, _ = run_agent(monkeypatch, policy, products_visible=False)
+    assert seen[PRODUCT] == "done"
+    assert browser.visited[-1] == PRODUCT
+    assert outcome.status == "passed"

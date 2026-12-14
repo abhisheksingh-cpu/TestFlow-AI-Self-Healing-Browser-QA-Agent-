@@ -43,6 +43,40 @@ from app.observability import Tracer, current_metrics, metrics_fields
 from app.security import PlaceholderError, redact, site_domain_for_start, substitute_placeholders
 
 
+_CATEGORY_GOAL = re.compile(r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b", re.IGNORECASE)
+_FIRST_PRODUCT_GOAL = re.compile(r"\bfirst\s+(?:book|product)\b", re.IGNORECASE)
+
+
+def _normalized_url(value: str) -> tuple[str, str, str, str, str]:
+    parsed = urlsplit(value)
+    return (
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path.rstrip("/") or "/",
+        parsed.query,
+        parsed.fragment,
+    )
+
+
+def _is_product_detail_url(url: str) -> bool:
+    """True for a product detail page (.../catalogue/<slug>/index.html), never for a category listing."""
+    path = urlparse(url).path.lower()
+    return "/catalogue/" in path and "/category/" not in path and path.endswith("/index.html")
+
+
+def _first_product_link(observation: Observation) -> PageElement | None:
+    """The first product link in observation order (the deterministic "first book" choice)."""
+    return next(
+        (
+            candidate for candidate in observation.elements
+            if candidate.role == "link"
+            and candidate.href
+            and _is_product_detail_url(urljoin(observation.url, candidate.href))
+        ),
+        None,
+    )
+
+
 class AgentState(TypedDict, total=False):
     goal: str
     step_index: int  # steps handed out so far (one step = one action)
@@ -250,25 +284,17 @@ class GraphAgent(Agent):
             # Handle the explicit "open category -> first book" path without spending
             # Gemini calls on choices that are fully determined by the goal and page.
             # This also prevents a neighboring category from being selected by mistake.
-            category_match = re.search(
-                r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b",
-                state["goal"],
-                re.IGNORECASE,
-            )
+            category_match = _CATEGORY_GOAL.search(state["goal"])
             requested_category_url = state.get("requested_category_url")
             category_product_selected = state.get("category_product_selected", False)
+            # Category enforcement is over for good once a product detail page is open, however
+            # the agent got there (forced click, model click or model navigate). Product pages
+            # keep sidebar/breadcrumb links back to their category; those must never be treated as
+            # an unfinished objective. The flag is latched into state below.
+            if _is_product_detail_url(observation.url):
+                category_product_selected = True
             if category_match and not category_product_selected:
                 category_name = " ".join(category_match.group(1).split()).casefold()
-
-                def normalized_category_url(value: str) -> tuple[str, str, str, str, str]:
-                    parsed = urlsplit(value)
-                    return (
-                        parsed.scheme.lower(),
-                        parsed.netloc.lower(),
-                        parsed.path.rstrip("/") or "/",
-                        parsed.query,
-                        parsed.fragment,
-                    )
 
                 if not requested_category_url:
                     category_link = next(
@@ -285,14 +311,14 @@ class GraphAgent(Agent):
                         requested_category_url = urljoin(observation.url, category_link.href)
 
                 forced_action = None
-                if requested_category_url and normalized_category_url(observation.url) != normalized_category_url(requested_category_url):
+                if requested_category_url and _normalized_url(observation.url) != _normalized_url(requested_category_url):
                     target = next(
                         (
                             candidate for candidate in observation.elements
                             if candidate.role == "link"
                             and candidate.href
-                            and normalized_category_url(urljoin(observation.url, candidate.href))
-                            == normalized_category_url(requested_category_url)
+                            and _normalized_url(urljoin(observation.url, candidate.href))
+                            == _normalized_url(requested_category_url)
                         ),
                         None,
                     )
@@ -303,20 +329,8 @@ class GraphAgent(Agent):
                             target_label=target.text or None,
                             reasoning=f"Open the requested {category_match.group(1)} category.",
                         )
-                elif requested_category_url and re.search(
-                    r"\bfirst\s+(?:book|product)\b", state["goal"], re.IGNORECASE
-                ):
-                    product_link = next(
-                        (
-                            candidate for candidate in observation.elements
-                            if candidate.role == "link"
-                            and candidate.href
-                            and "/catalogue/" in urlparse(urljoin(observation.url, candidate.href)).path.lower()
-                            and "/category/" not in urlparse(urljoin(observation.url, candidate.href)).path.lower()
-                            and urlparse(urljoin(observation.url, candidate.href)).path.lower().endswith("/index.html")
-                        ),
-                        None,
-                    )
+                elif requested_category_url and _FIRST_PRODUCT_GOAL.search(state["goal"]):
+                    product_link = _first_product_link(observation)
                     if product_link:
                         forced_action = AgentAction(
                             action="click",
@@ -393,6 +407,8 @@ class GraphAgent(Agent):
                     "plan_pos": 0,
                     "planning_failures": failures,
                     "last_error": message,
+                    "requested_category_url": requested_category_url,
+                    "category_product_selected": category_product_selected,
                 }
             return {
                 "plan": [a.model_dump() for a in actions],
@@ -407,110 +423,30 @@ class GraphAgent(Agent):
             """Hand out the next action of the plan and decide whether it needs a human's approval."""
             position = state["plan_pos"]
             action = AgentAction.model_validate(state["plan"][position])
-            # Enforce an explicitly requested category as a deterministic navigation
-            # objective. The model must not wander into a neighboring category after
-            # reaching the requested listing. Once there, first-book tasks advance to
-            # the first observed product link without asking the model to choose again.
+            # decide() is the only place that plans category / first-product navigation: it runs
+            # before the model is asked, on the observation the plan is made from. dispatch() must
+            # not rewrite model actions with category navigation: it used the same flag, so it could
+            # replace a valid model action (even `done`) and, for later actions of a multi-action
+            # plan, it worked from a stale observation.
+            #
+            # Only guard kept: a task that starts on a category listing without an explicit
+            # category objective must not `navigate` away; open the first product instead.
             goal = state["goal"]
             current_url = state["observation"]["url"]
-            current_path = urlparse(current_url).path.lower()
-            current_observation = Observation.model_validate(state["observation"])
-            requested_category_url = state.get("requested_category_url")
-            category_product_selected = state.get("category_product_selected", False)
-            category_match = re.search(
-                r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b",
-                goal,
-                re.IGNORECASE,
-            )
-            if category_match and requested_category_url and not state.get("category_product_selected", False):
-                category_name = " ".join(category_match.group(1).split()).casefold()
-                if not requested_category_url:
-                    category_link = next(
-                        (
-                            candidate for candidate in current_observation.elements
-                            if candidate.role == "link"
-                            and candidate.href
-                            and candidate.text.strip().casefold() == category_name
-                            and "/category/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
-                        ),
-                        None,
-                    )
-                    if category_link:
-                        requested_category_url = urljoin(current_url, category_link.href)
-
-                def normalized_url(value: str) -> tuple[str, str, str, str, str]:
-                    parsed = urlsplit(value)
-                    return (
-                        parsed.scheme.lower(),
-                        parsed.netloc.lower(),
-                        parsed.path.rstrip("/") or "/",
-                        parsed.query,
-                        parsed.fragment,
-                    )
-
-                if requested_category_url and normalized_url(current_url) != normalized_url(requested_category_url):
-                    target = next(
-                        (
-                            candidate for candidate in current_observation.elements
-                            if candidate.role == "link"
-                            and candidate.href
-                            and normalized_url(urljoin(current_url, candidate.href)) == normalized_url(requested_category_url)
-                        ),
-                        None,
-                    )
-                    if target:
-                        action = AgentAction(
-                            action="click",
-                            element_ref=target.ref,
-                            target_label=target.text or None,
-                            reasoning=f"Open the requested {category_match.group(1)} category.",
-                        )
-                elif (
-                    requested_category_url
-                    and normalized_url(current_url) == normalized_url(requested_category_url)
-                    and re.search(r"\bfirst\s+(?:book|product)\b", goal, re.IGNORECASE)
-                ):
-                    product_links = [
-                        candidate for candidate in current_observation.elements
-                        if candidate.role == "link"
-                        and candidate.href
-                        and "/catalogue/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
-                        and "/category/" not in urlparse(urljoin(current_url, candidate.href)).path.lower()
-                        and urlparse(urljoin(current_url, candidate.href)).path.lower().endswith("/index.html")
-                    ]
-                    if product_links:
-                        first_product = product_links[0]
-                        action = AgentAction(
-                            action="click",
-                            element_ref=first_product.ref,
-                            target_label=first_product.text or None,
-                            reasoning="Open the first product link visible in the requested category listing.",
-                        )
-                        category_product_selected = True
-            # Keep the existing direct-navigation guard for tasks that start on a
-            # category page without an explicit category-navigation objective.
-            elif (
-                action.action == "navigate"
-                and re.search(r"\bfirst\s+(?:book|product)\b", goal, re.IGNORECASE)
-                and "/category/" in current_path
+            if (
+                position == 0  # later actions of a plan were not planned from the page now open
+                and action.action == "navigate"
+                and _FIRST_PRODUCT_GOAL.search(goal)
+                and "/category/" in urlparse(current_url).path.lower()
             ):
-                product_links = [
-                    candidate for candidate in current_observation.elements
-                    if candidate.role == "link"
-                    and candidate.href
-                    and "/catalogue/" in urlparse(urljoin(current_url, candidate.href)).path.lower()
-                    and "/category/" not in urlparse(urljoin(current_url, candidate.href)).path.lower()
-                    and urlparse(urljoin(current_url, candidate.href)).path.lower().endswith("/index.html")
-                ]
-                if product_links:
-                    first_product = product_links[0]
+                first_product = _first_product_link(Observation.model_validate(state["observation"]))
+                if first_product:
                     action = AgentAction(
                         action="click",
                         element_ref=first_product.ref,
                         target_label=first_product.text or None,
                         reasoning="Open the first product link visible in the current category listing.",
                     )
-                    category_product_selected = True
             element = self._element(state, action)
             number = state["step_index"] + 1
             await rec.event(
@@ -528,8 +464,6 @@ class GraphAgent(Agent):
                 "action": action.model_dump(),
                 "step_index": number,
                 "plan_pos": position + 1,
-                "requested_category_url": requested_category_url,
-                "category_product_selected": category_product_selected,
                 "needs_approval": False,
             }
             if position > 0:
