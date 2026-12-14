@@ -421,7 +421,7 @@ class GraphAgent(Agent):
                 goal,
                 re.IGNORECASE,
             )
-            if category_match and requested_category_url:
+            if category_match and requested_category_url and not state.get("category_product_selected", False):
                 category_name = " ".join(category_match.group(1).split()).casefold()
                 if not requested_category_url:
                     category_link = next(
