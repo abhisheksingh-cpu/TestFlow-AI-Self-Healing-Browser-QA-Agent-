@@ -437,7 +437,6 @@ class GraphAgent(Agent):
                 position == 0  # later actions of a plan were not planned from the page now open
                 and action.action == "navigate"
                 and _FIRST_PRODUCT_GOAL.search(goal)
-                and not _CATEGORY_GOAL.search(goal)
                 and "/category/" in urlparse(current_url).path.lower()
             ):
                 first_product = _first_product_link(Observation.model_validate(state["observation"]))
