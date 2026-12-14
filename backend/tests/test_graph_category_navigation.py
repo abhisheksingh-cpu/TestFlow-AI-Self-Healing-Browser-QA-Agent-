@@ -25,7 +25,12 @@ GOAL = (
     "Open the Travel category. Select the first book listed and open its product detail page. "
     "Report its exact title, price, availability and stock status, and product URL."
 )
-SUMMARY = f"Title: It's Only the Himalayas; Price: £45.17; Availability: In stock (19 available); URL: {PRODUCT}"
+SUMMARY = (
+    "Title: It's Only the Himalayas\n"
+    "Price: £45.17\n"
+    "Availability: In stock (19 available)\n"
+    "Product URL: " + PRODUCT
+)
 PRODUCT_TEXT = "It's Only the Himalayas £45.17 In stock (19 available)"
 
 
