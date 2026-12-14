@@ -47,6 +47,8 @@ FORMAT = """Reply with ONE JSON object and nothing else:
 
 Required fields per action:
 - click: element_ref
+- hover: element_ref
+- scroll: value (down, up, top, bottom, down:PIXELS, up:PIXELS, or into_view with element_ref)
 - type: element_ref and value (for a dropdown, value is the option label)
 - press_key: value (for example "Enter")
 - navigate: value (a full URL on the same site)
