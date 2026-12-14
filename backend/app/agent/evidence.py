@@ -69,7 +69,7 @@ _READ_ONLY_VERBS = re.compile(
 )
 _MUTATING_VERBS = re.compile(
     r"\b(?:click|press|enter|submit|send|purchase|buy|checkout|book|reserve|"
-    r"delete|remove|create|update|edit|change|toggle|select|choose|login|log\s+in|"
+    r"delete|remove|create|update|edit|change|toggle|select|choose|log\s+in|"
     r"sign\s+in|sign\s+up|add\s+to|navigate|open|visit|go\s+to)\b",
     re.IGNORECASE,
 )
