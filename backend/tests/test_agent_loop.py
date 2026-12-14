@@ -195,7 +195,7 @@ async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_
     from app.models.agent import StepRecord
 
     browser = FakeBrowser(page_texts=["Order confirmed"])
-    agent, browser, recorder = build(tmp_path, [DONE], browser)
+    agent, browser, recorder = build(tmp_path, [DONE_WITH_EVIDENCE], browser)
     prior_step = StepRecord(
         index=1, action="click", element_ref=1, element_label="Open product",
         status="ok", url="http://demo.test/catalog",
@@ -225,5 +225,6 @@ async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_
     )
 
     assert browser.opened == ["http://demo.test/product/1"]
+    assert outcome.status == "passed"
     assert outcome.steps == 2
     assert recorder.steps[-1].index == 2
