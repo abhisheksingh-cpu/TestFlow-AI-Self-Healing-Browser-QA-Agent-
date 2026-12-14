@@ -99,3 +99,62 @@ Product URL: https://books.toscrape.com/catalogue/its-only-the-himalayas_981/ind
 
 def test_product_report_evidence_rejects_title_not_on_final_page():
     assert product_report_evidence("Title: Invented Book", "Different Book") is None
+
+
+def test_extended_product_report_requires_requested_rating_description_and_comparison():
+    page = "Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine £57.36 In stock (16 available) Three stars A clear account of the history of immunology."
+    url = "https://books.toscrape.com/catalogue/immunity_900/index.html"
+    summary = """Title: Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine
+Price: £57.36
+Availability and stock status: In stock (16 available)
+Product URL: https://books.toscrape.com/catalogue/immunity_900/index.html
+Star rating: Three stars
+Product description: A clear account of the history of immunology.
+Comparison: £57.36 is the highest price among the books on the first results page."""
+    listing = "Book A £12.00 Immunity: How Elie Metchnikoff Changed the Course of Modern Medicine £57.36 Book C £20.00"
+    assert verify_product_report(
+        summary, page, url,
+        goal="Find the highest price and report title, price, availability, URL, star rating and product description.",
+        listing_texts=[listing],
+    ) is None
+
+
+def test_extended_product_report_rejects_missing_requested_rating():
+    page = "Example Book £10.00 In stock"
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html
+Product description: Example description."""
+    error = verify_product_report(summary, page, url, goal="Report the star rating and product description.")
+    assert error and "star rating" in error.lower()
+
+
+def test_highest_price_report_requires_listing_evidence_and_correct_maximum():
+    page = "Example Book £10.00 In stock"
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html
+Comparison: £10.00 is the highest price."""
+    error = verify_product_report(
+        summary, page, url, goal="Find the highest priced book.",
+        listing_texts=["Example Book £10.00 Other Book £25.00"],
+    )
+    assert error and "not the highest" in error.lower()
+
+
+def test_highest_price_report_rejects_missing_comparison_statement():
+    page = "Example Book £10.00 In stock"
+    url = "https://shop.test/catalogue/example_1/index.html"
+    summary = """Title: Example Book
+Price: £10.00
+Availability and stock status: In stock
+Product URL: https://shop.test/catalogue/example_1/index.html"""
+    error = verify_product_report(
+        summary, page, url, goal="Find the highest priced book.",
+        listing_texts=["Example Book £10.00 Other Book £8.00"],
+    )
+    assert error and "comparison" in error.lower()

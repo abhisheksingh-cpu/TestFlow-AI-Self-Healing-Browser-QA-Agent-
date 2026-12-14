@@ -60,8 +60,15 @@ async def safe_page_text(browser: Any) -> str:
 
 
 
-def verify_product_report(summary: str | None, page_text: str, page_url: str) -> str | None:
-    """Require every requested product field to be explicitly reported and page-grounded."""
+def verify_product_report(
+    summary: str | None,
+    page_text: str,
+    page_url: str,
+    *,
+    goal: str = "",
+    listing_texts: list[str] | None = None,
+) -> str | None:
+    """Require requested product fields to be explicitly reported and page-grounded."""
     if not summary:
         return "The product report is empty."
 
@@ -71,6 +78,12 @@ def verify_product_report(summary: str | None, page_text: str, page_url: str) ->
         "availability": r"(?im)^\s*(?:\d+[.)]\s*)?(?:availability(?:\s+and\s+stock\s+status)?|stock(?:\s+status)?)\s*:\s*(.+?)\s*$",
         "product URL": r"(?im)^\s*(?:\d+[.)]\s*)?(?:product\s+)?url\s*:\s*(https?://\S+)\s*$",
     }
+    requested = goal.casefold()
+    if "star rating" in requested:
+        fields["star rating"] = r"(?im)^\s*(?:\d+[.)]\s*)?(?:star\s+)?rating\s*:\s*(.+?)\s*$"
+    if "product description" in requested or re.search(r"\bdescription\b", requested):
+        fields["product description"] = r"(?ims)^\s*(?:\d+[.)]\s*)?product\s+description\s*:\s*(.+?)(?=\n\s*(?:\d+[.)]\s*)?(?:comparison|title|price|availability|stock|product\s+url|url|star\s+rating|rating)\s*:|$)"
+
     values: dict[str, str] = {}
     for name, pattern in fields.items():
         match = re.search(pattern, summary)
@@ -87,11 +100,33 @@ def verify_product_report(summary: str | None, page_text: str, page_url: str) ->
     if values["product URL"].rstrip("/") != page_url.rstrip("/"):
         return "The reported product URL does not match the browser's final URL."
 
+    if "star rating" in values and values["star rating"].casefold() != "unavailable":
+        if values["star rating"].casefold() not in page_text.casefold():
+            return "The reported star rating is not present in the final visible page text."
+    if "product description" in values and values["product description"].casefold() != "unavailable":
+        if values["product description"].casefold() not in page_text.casefold():
+            return "The reported product description is not present in the final visible page text."
+
+    if re.search(r"\b(?:highest|most expensive)\b", requested):
+        comparison = re.search(r"(?im)^\s*comparison\s*:\s*(.+?)\s*$", summary)
+        if not comparison or not re.search(r"\b(?:highest|most expensive)\b", comparison.group(1), re.I):
+            return "The report is missing an explicit comparison explaining why the selected book has the highest price."
+        listing = "\n".join(listing_texts or [])
+        if not listing.strip():
+            return "No captured category-listing evidence is available to verify the price comparison."
+        if values["title"].casefold() not in listing.casefold():
+            return "The selected title was not found in the captured category-listing evidence."
+        prices = [float(value) for value in re.findall(r"£\s*(\d+\.\d{2})", listing)]
+        selected_price = re.search(r"£\s*(\d+\.\d{2})", values["price"])
+        if not prices or not selected_price:
+            return "The listing evidence does not contain enough displayed prices to verify the comparison."
+        if float(selected_price.group(1)) != max(prices):
+            return "The selected book's price is not the highest price found in the captured category listing."
+
     path = urlparse(page_url).path.lower()
     if "/category/" in path or not path.endswith("/index.html"):
         return "The final URL is not a product detail page."
     return None
-
 
 def product_report_evidence(summary: str | None, page_text: str) -> str | None:
     """Return the verified product title as evidence after the full report is page-grounded."""
