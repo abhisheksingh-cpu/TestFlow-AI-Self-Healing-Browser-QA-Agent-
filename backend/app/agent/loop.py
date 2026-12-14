@@ -8,7 +8,7 @@ A "step" is one action, whether it worked or not.
 import logging
 import time
 from typing import Protocol
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
 from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
@@ -367,7 +367,21 @@ class Agent:
         def normalize(value: str | None) -> str:
             return " ".join((value or "").split()).casefold()
 
-        current_url = normalize(page_url.rstrip("/"))
+        def normalize_url(value: str) -> str:
+            parts = urlsplit(value)
+            path = parts.path.rstrip("/") or "/"
+            return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+
+        current_url = normalize_url(page_url)
+        # A navigation link that resolves to the page already open is not a new
+        # objective. This catches the common category-menu loop where the first
+        # click successfully opened the category and the model clicks that same
+        # category link again from inside it (the source URL has now changed).
+        if action.action == "click" and element is not None and element.href:
+            destination = normalize_url(urljoin(page_url, element.href))
+            if destination == current_url:
+                return True
+
         if action.action in ("click", "type"):
             target = normalize(element.text if element else "")
             if not target and action.element_ref is not None:
