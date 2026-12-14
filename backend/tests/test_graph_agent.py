@@ -457,3 +457,45 @@ async def test_requested_category_is_enforced_before_first_product_selection(tmp
     assert browser.performed == [("click", 1, None), ("click", 3, None)]
     assert len(agent._llm.prompts) == 1
     assert outcome.status == "passed"
+
+async def test_dispatch_product_override_marks_category_selection_complete(tmp_path):
+    """A dispatcher-forced first-product click must not trigger category navigation again."""
+    listing_url = "http://demo.test/catalogue/category/books/travel_2/index.html"
+    product_url = "http://demo.test/catalogue/first-book_1/index.html"
+    listing = make_obs("First book").model_copy(update={
+        "url": listing_url,
+        "elements": [
+            make_obs("First book").elements[0].model_copy(update={
+                "role": "link",
+                "href": "/catalogue/first-book_1/index.html",
+            })
+        ],
+    })
+    product = make_obs("Travel").model_copy(update={
+        "url": product_url,
+        "elements": [
+            make_obs("Travel").elements[0].model_copy(update={
+                "role": "link",
+                "href": "/catalogue/category/books/travel_2/index.html",
+            })
+        ],
+    })
+    navigate = reply(
+        action="navigate",
+        value=product_url,
+        reasoning="Open the first book in the current category.",
+    )
+    agent, browser, _, _ = build(
+        tmp_path,
+        [navigate, DONE],
+        FakeBrowser([listing, product]),
+    )
+    outcome = await agent.run(
+        browser=browser,
+        start_url=listing_url,
+        goal="Open the Travel category and select the first book.",
+        credentials={},
+        max_steps=6,
+    )
+    assert browser.performed == [("click", 1, None)]
+    assert outcome.status == "passed"
