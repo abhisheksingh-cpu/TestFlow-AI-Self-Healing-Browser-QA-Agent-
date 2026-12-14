@@ -44,10 +44,41 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
         plan = AgentPlan(actions=[AgentAction.model_validate(data)])
     if len(plan.actions) > max_actions:
         raise InvalidActionError(f"too many actions ({len(plan.actions)}); return at most {max_actions}")
+    resolved_actions = []
     for action in plan.actions:
         if action.element_ref is not None and observation.element(action.element_ref) is None:
-            raise InvalidActionError(f"element_ref {action.element_ref} does not exist on this page")
-    return plan
+            action = _resolve_element_by_label(action, observation)
+            if action is None:
+                raise InvalidActionError(
+                    f"element_ref {plan.actions[len(resolved_actions)].element_ref} does not exist on this page"
+                )
+        resolved_actions.append(action)
+    return AgentPlan(actions=resolved_actions)
+
+
+def _resolve_element_by_label(action: AgentAction, observation: Observation) -> AgentAction | None:
+    """Recover a stale/guessed numeric ref only when the model's own text uniquely names an element.
+
+    Never map an invalid ID by position. A unique visible label must appear as a whole phrase
+    in the model's reasoning or value; ambiguous and weak matches remain invalid and trigger
+    the normal re-observation/retry path.
+    """
+    if action.action not in ("click", "type"):
+        return None
+    import re
+
+    context = " ".join(part for part in (action.reasoning, action.value or "") if part).casefold()
+    matches = []
+    for element in observation.elements:
+        label = " ".join(element.text.split()).strip()
+        if len(label) < 2:
+            continue
+        pattern = rf"(?<![\\w]){re.escape(label.casefold())}(?![\\w])"
+        if re.search(pattern, context):
+            matches.append(element)
+    if len(matches) != 1:
+        return None
+    return action.model_copy(update={"element_ref": matches[0].ref})
 
 
 def _describe(exc: Exception) -> str:
