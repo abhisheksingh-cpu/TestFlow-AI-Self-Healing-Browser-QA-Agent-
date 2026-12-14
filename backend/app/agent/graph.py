@@ -24,7 +24,7 @@ from langgraph.graph import END, START, StateGraph
 from app.agent.approval import ApprovalGate, is_risky
 from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
 from app.agent.loop import Agent, Recorder
-from app.agent.parser import get_next_plan
+from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
 from app.browser.base import ActionError, BrowserPort
 from app.cache import Cache
@@ -56,6 +56,7 @@ class AgentState(TypedDict, total=False):
     history: list[dict]  # StepRecord dumps
     heals: int
     failures_in_row: int  # the heal budget counter
+    planning_failures: int  # bounded retries for invalid model plans
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -110,6 +111,7 @@ class GraphAgent(Agent):
                 "history": [],
                 "heals": 0,
                 "failures_in_row": 0,
+                "planning_failures": 0,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -225,29 +227,51 @@ class GraphAgent(Agent):
             metrics = current_metrics()
             tokens_before = (metrics.input_tokens, metrics.output_tokens) if metrics else (0, 0)
             began = time.monotonic()
-            with self._tracer.generation("decide", model=settings.active_model, input=prompt) as generation:
-                plan = await get_next_plan(
-                    prompt,
-                    observation,
-                    self._llm,
-                    image_png=box["png"] if settings.use_vision else None,
-                    cache=self._cache,
-                    cache_ttl=settings.llm_cache_ttl_seconds,
-                    cache_namespace=f"{settings.llm_provider}",
-                    llm_timeout=settings.llm_timeout_seconds,
-                    max_actions=batch,
-                )
-                actions = plan.actions[: max_steps - state["step_index"]]  # never plan past the limit
-                update: dict = {"output": {"actions": [a.model_dump(exclude_none=True) for a in actions]}}
-                if metrics:
-                    update["usage_details"] = {
-                        "input": metrics.input_tokens - tokens_before[0],
-                        "output": metrics.output_tokens - tokens_before[1],
+            try:
+                with self._tracer.generation("decide", model=settings.active_model, input=prompt) as generation:
+                    plan = await get_next_plan(
+                        prompt,
+                        observation,
+                        self._llm,
+                        image_png=box["png"] if settings.use_vision else None,
+                        cache=self._cache,
+                        cache_ttl=settings.llm_cache_ttl_seconds,
+                        cache_namespace=f"{settings.llm_provider}",
+                        llm_timeout=settings.llm_timeout_seconds,
+                        max_actions=batch,
+                    )
+                    actions = plan.actions[: max_steps - state["step_index"]]  # never plan past the limit
+                    update: dict = {"output": {"actions": [a.model_dump(exclude_none=True) for a in actions]}}
+                    if metrics:
+                        update["usage_details"] = {
+                            "input": metrics.input_tokens - tokens_before[0],
+                            "output": metrics.output_tokens - tokens_before[1],
+                        }
+                    generation.update(**update)
+            except ActionParseError as exc:
+                failures = state.get("planning_failures", 0) + 1
+                message = f"Invalid plan ({failures}/3): {str(exc)[:300]}. Re-observe the page and use only references in the latest observation."
+                if failures >= 3:
+                    return {
+                        "outcome": self._outcome(
+                            "failed",
+                            f"The agent could not produce a valid action after 3 fresh observations: {str(exc)[:240]}",
+                            history=state["history"],
+                            heals=state["heals"],
+                            started=started,
+                        ),
+                        "planning_failures": failures,
                     }
-                generation.update(**update)
+                return {
+                    "plan": [],
+                    "plan_pos": 0,
+                    "planning_failures": failures,
+                    "last_error": message,
+                }
             return {
                 "plan": [a.model_dump() for a in actions],
                 "plan_pos": 0,
+                "planning_failures": 0,
                 "llm_ms": int((time.monotonic() - began) * 1000),
             }
 
@@ -444,7 +468,12 @@ class GraphAgent(Agent):
             graph.add_node(name, node)
         graph.add_edge(START, "observe")
         graph.add_conditional_edges("observe", after_observe, {"end": END, "decide": "decide"})
-        graph.add_edge("decide", "dispatch")
+        def after_decide(state: AgentState) -> str:
+            if state.get("outcome"):
+                return "end"
+            return "observe" if not state.get("plan") else "dispatch"
+
+        graph.add_conditional_edges("decide", after_decide, {"end": END, "observe": "observe", "dispatch": "dispatch"})
         graph.add_conditional_edges(
             "dispatch", after_dispatch, {"end": END, "finish": "finish", "approve": "approve", "act": "act"}
         )
