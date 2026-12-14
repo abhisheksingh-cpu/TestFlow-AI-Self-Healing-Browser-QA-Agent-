@@ -124,6 +124,10 @@ class PlaywrightSession:
         """The current document title, used as an independent completion signal."""
         return await self._page.title()
 
+    async def page_rating_class(self) -> str | None:
+        """Return the CSS class of the Books to Scrape rating element, if present."""
+        return await self._page.locator(".product_main .star-rating").get_attribute("class")
+
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         try:
             if action.action == "click" and element:
