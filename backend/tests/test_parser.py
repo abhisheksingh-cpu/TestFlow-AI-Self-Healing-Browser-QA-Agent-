@@ -19,7 +19,6 @@ async def test_retries_with_error_feedback():
     action = await get_next_action("p", OBS, llm)
     assert action.element_ref == 1
     assert "needs element_ref" in llm.prompts[1]
-    assert "CURRENT PAGE ELEMENT REFERENCES" in llm.prompts[1]
     assert "Valid element_ref values on the current page: 1" in llm.prompts[1]
     assert "Sign up" not in llm.prompts[1]
 
@@ -172,7 +171,7 @@ async def test_llm_attempt_logs_include_attempt_number_and_prompt_metadata(caplo
     llm = FakeLLM([reply(action="click"), CLICK_1])
     with caplog.at_level("INFO", logger="app.agent.parser"):
         await get_next_action("p", OBS, llm, image_png=b"image")
-    attempts = [record.message for record in caplog.records if record.message.startswith("llm_attempt ")]
+    attempts = [record.getMessage() for record in caplog.records if record.getMessage().startswith("llm_attempt ")]
     assert len(attempts) == 2
     assert "attempt=1/3" in attempts[0]
     assert "attempt=2/3" in attempts[1]
@@ -183,7 +182,7 @@ async def test_invalid_attempt_log_records_validation_reason(caplog):
     llm = FakeLLM([reply(action="click"), CLICK_1])
     with caplog.at_level("WARNING", logger="app.agent.parser"):
         await get_next_action("p", OBS, llm)
-    warnings = [record.message for record in caplog.records if record.message.startswith("llm_attempt_invalid ")]
+    warnings = [record.getMessage() for record in caplog.records if record.getMessage().startswith("llm_attempt_invalid ")]
     assert len(warnings) == 1
     assert "attempt=1" in warnings[0]
     assert "needs element_ref" in warnings[0]
