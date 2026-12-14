@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-ActionName = Literal["click", "type", "press_key", "navigate", "done", "report_bug"]
+ActionName = Literal["click", "type", "hover", "scroll", "press_key", "navigate", "done", "report_bug"]
 
 
 class PageElement(BaseModel):
@@ -60,9 +60,9 @@ class AgentAction(BaseModel):
     def check_required_fields(self) -> "AgentAction":
         """Cross-field rules: each action type needs its own fields."""
         a = self.action
-        if a in ("click", "type") and self.element_ref is None:
+        if a in ("click", "type", "hover") and self.element_ref is None:
             raise ValueError(f"'{a}' needs element_ref")
-        if a in ("type", "press_key", "navigate") and not self.value:
+        if a in ("type", "scroll", "press_key", "navigate") and not self.value:
             raise ValueError(f"'{a}' needs value")
         if a == "done" and not self.summary:
             raise ValueError("'done' needs summary")
@@ -83,7 +83,7 @@ class AgentPlan(BaseModel):
             raise ValueError("'done' and 'report_bug' must be the only action in a reply")
         if any(a.action != "type" for a in self.actions[:-1]):
             raise ValueError(
-                "only 'type' actions may come before the last action; put the click, press_key or navigate last"
+                "only 'type' actions may come before the last action; put hover, scroll, click, press_key or navigate last"
             )
         return self
 
