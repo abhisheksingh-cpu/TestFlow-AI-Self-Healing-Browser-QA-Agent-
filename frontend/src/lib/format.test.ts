@@ -46,10 +46,8 @@ test("slug, formatSeconds, formatCount", () => {
 });
 
 
-describe("describeStep browser interaction actions", () => {
-  it("describes hover and scroll actions", () => {
-    expect(describeStep({ action: "hover", element_label: "Products", value_display: null })).toBe('Hover over "Products"');
-    expect(describeStep({ action: "scroll", element_label: "", value_display: "down:800" })).toBe("Scroll down:800");
-    expect(describeStep({ action: "scroll", element_label: "Footer", value_display: "into_view" })).toBe('Scroll "Footer" into view');
-  });
+test("describeStep explains hover and scroll interactions", () => {
+  assert.equal(describeStep({ action: "hover", element_label: "Products", value_display: null }), 'Hover over "Products"');
+  assert.equal(describeStep({ action: "scroll", element_label: "", value_display: "down:800" }), "Scroll down:800");
+  assert.equal(describeStep({ action: "scroll", element_label: "Footer", value_display: "into_view" }), 'Scroll "Footer" into view');
 });
