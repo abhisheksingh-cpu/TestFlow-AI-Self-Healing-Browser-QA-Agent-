@@ -45,6 +45,8 @@ def parse_scroll_command(value: str) -> tuple[str, int]:
         raise ActionError("Scroll value must be down, up, top, bottom, or a direction with pixels.")
     if direction in {"top", "bottom", "into_view"} and len(parts) == 1:
         return direction, 0
+    if direction == "into_view":
+        raise ActionError("into_view does not accept a pixel distance.")
     if direction in {"top", "bottom"}:
         raise ActionError("Pixel distances are only supported for up and down scrolling.")
     try:
