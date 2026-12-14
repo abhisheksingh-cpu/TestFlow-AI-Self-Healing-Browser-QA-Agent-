@@ -318,7 +318,6 @@ def test_unresolved_category_fails_closed_instead_of_clicking_an_unrelated_produ
     assert "could not find a link" in outcome.summary.lower()
 
 
-
 def test_late_category_link_is_found_before_any_product_is_clicked(monkeypatch):
     goal = "Navigate to the Science category and compare the books on the first page."
 
