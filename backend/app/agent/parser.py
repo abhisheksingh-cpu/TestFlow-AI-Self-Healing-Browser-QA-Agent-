@@ -67,6 +67,20 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         return None
     import re
 
+    # Prefer the model's dedicated target field. It must exactly identify one current
+    # visible label; never infer a target from the stale numeric reference itself.
+    target = " ".join((action.target_label or "").split()).strip().casefold()
+    if target:
+        matches = [
+            element for element in observation.elements
+            if " ".join(element.text.split()).strip().casefold() == target
+        ]
+        if len(matches) == 1:
+            return action.model_copy(update={"element_ref": matches[0].ref})
+        return None
+
+    # Backward-compatible recovery for providers that have not emitted target_label yet:
+    # only accept an exact visible label explicitly named in reasoning/value.
     context = " ".join(part for part in (action.reasoning, action.value or "") if part).casefold()
     matches = []
     for element in observation.elements:
