@@ -9,6 +9,7 @@ pytest.importorskip("langgraph")  # skipped until requirements-week2.txt is inst
 
 from app.agent.approval import ApprovalGate
 from app.agent.graph import GraphAgent
+from app.browser.playwright_browser import normalize_playwright_key
 from app.config import Settings
 from app.llm.fake import FakeLLM
 from app.observability import Tracer
@@ -269,3 +270,41 @@ async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
     assert outcome.status == "failed"
     assert browser.performed == []
     assert statuses == ["needs_approval", "running"]
+
+
+
+async def test_first_book_navigation_is_replaced_by_clicking_first_observed_product_link(tmp_path):
+    listing = make_obs("Travel", "It's Only the Himalayas", "The First Book")
+    listing = listing.model_copy(update={
+        "url": "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        "elements": [
+            listing.elements[0].model_copy(update={"role": "link", "href": "/catalogue/its-only-the-himalayas_981/index.html"}),
+            listing.elements[1].model_copy(update={"role": "link", "href": "/catalogue/another-book_982/index.html"}),
+        ],
+    })
+    navigate_direct = reply(
+        action="navigate",
+        value="https://books.toscrape.com/catalogue/its-only-the-himalayas_981/index.html",
+        reasoning="Open the first book",
+    )
+    agent, browser, _, _ = build(
+        tmp_path,
+        [navigate_direct, DONE],
+        FakeBrowser([listing]),
+    )
+    outcome = await agent.run(
+        browser=browser,
+        start_url="https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        goal="Open the Travel category, select the first book, and report its title, price, availability, stock status, and product URL.",
+        credentials={},
+        max_steps=10,
+    )
+    assert browser.performed[0] == ("click", 1, None)
+    assert outcome.status == "failed"  # no product-page evidence was supplied by this fake browser
+
+
+def test_common_model_keyboard_aliases_are_normalized():
+    assert normalize_playwright_key("Page_Down") == "PageDown"
+    assert normalize_playwright_key("Page_Up") == "PageUp"
+    assert normalize_playwright_key("Arrow_Down") == "ArrowDown"
+    assert normalize_playwright_key("Enter") == "Enter"
