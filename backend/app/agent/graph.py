@@ -60,6 +60,7 @@ class AgentState(TypedDict, total=False):
     planning_failures: int  # bounded retries for invalid model plans
     repeat_replans: int  # bounded replans after duplicate successful actions
     requested_category_url: str | None  # resolved destination for an explicitly requested category
+    category_product_selected: bool  # whether deterministic category-to-product navigation is complete
     last_error: str | None
     act_error: str | None
     outcome: dict | None
@@ -117,6 +118,7 @@ class GraphAgent(Agent):
                 "planning_failures": 0,
                 "repeat_replans": 0,
                 "requested_category_url": None,
+                "category_product_selected": False,
                 "last_error": None,
                 "act_error": None,
                 "outcome": None,
@@ -245,6 +247,97 @@ class GraphAgent(Agent):
 
         async def decide(state: AgentState) -> dict:
             observation = Observation.model_validate(state["observation"])
+            # Handle the explicit "open category -> first book" path without spending
+            # Gemini calls on choices that are fully determined by the goal and page.
+            # This also prevents a neighboring category from being selected by mistake.
+            category_match = re.search(
+                r"\b(?:open|go\s+to|navigate\s+to)\s+the\s+(.+?)\s+category\b",
+                state["goal"],
+                re.IGNORECASE,
+            )
+            requested_category_url = state.get("requested_category_url")
+            category_product_selected = state.get("category_product_selected", False)
+            if category_match and not category_product_selected:
+                category_name = " ".join(category_match.group(1).split()).casefold()
+
+                def normalized_category_url(value: str) -> tuple[str, str, str, str, str]:
+                    parsed = urlsplit(value)
+                    return (
+                        parsed.scheme.lower(),
+                        parsed.netloc.lower(),
+                        parsed.path.rstrip("/") or "/",
+                        parsed.query,
+                        parsed.fragment,
+                    )
+
+                if not requested_category_url:
+                    category_link = next(
+                        (
+                            candidate for candidate in observation.elements
+                            if candidate.role == "link"
+                            and candidate.href
+                            and candidate.text.strip().casefold() == category_name
+                            and "/category/" in urlparse(urljoin(observation.url, candidate.href)).path.lower()
+                        ),
+                        None,
+                    )
+                    if category_link:
+                        requested_category_url = urljoin(observation.url, category_link.href)
+
+                forced_action = None
+                if requested_category_url and normalized_category_url(observation.url) != normalized_category_url(requested_category_url):
+                    target = next(
+                        (
+                            candidate for candidate in observation.elements
+                            if candidate.role == "link"
+                            and candidate.href
+                            and normalized_category_url(urljoin(observation.url, candidate.href))
+                            == normalized_category_url(requested_category_url)
+                        ),
+                        None,
+                    )
+                    if target:
+                        forced_action = AgentAction(
+                            action="click",
+                            element_ref=target.ref,
+                            target_label=target.text or None,
+                            reasoning=f"Open the requested {category_match.group(1)} category.",
+                        )
+                elif requested_category_url and re.search(
+                    r"\bfirst\s+(?:book|product)\b", state["goal"], re.IGNORECASE
+                ):
+                    product_link = next(
+                        (
+                            candidate for candidate in observation.elements
+                            if candidate.role == "link"
+                            and candidate.href
+                            and "/catalogue/" in urlparse(urljoin(observation.url, candidate.href)).path.lower()
+                            and "/category/" not in urlparse(urljoin(observation.url, candidate.href)).path.lower()
+                            and urlparse(urljoin(observation.url, candidate.href)).path.lower().endswith("/index.html")
+                        ),
+                        None,
+                    )
+                    if product_link:
+                        forced_action = AgentAction(
+                            action="click",
+                            element_ref=product_link.ref,
+                            target_label=product_link.text or None,
+                            reasoning="Open the first product link visible in the requested category listing.",
+                        )
+                        category_product_selected = True
+                else:
+                    # The category objective is complete; let the model handle the rest.
+                    category_product_selected = True
+
+                if forced_action:
+                    return {
+                        "plan": [forced_action.model_dump()],
+                        "plan_pos": 0,
+                        "requested_category_url": requested_category_url,
+                        "category_product_selected": category_product_selected,
+                        "planning_failures": 0,
+                        "llm_ms": 0,
+                    }
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
             prompt = build_prompt(
@@ -305,6 +398,8 @@ class GraphAgent(Agent):
                 "plan": [a.model_dump() for a in actions],
                 "plan_pos": 0,
                 "planning_failures": 0,
+                "requested_category_url": requested_category_url,
+                "category_product_selected": category_product_selected,
                 "llm_ms": int((time.monotonic() - began) * 1000),
             }
 
@@ -431,6 +526,7 @@ class GraphAgent(Agent):
                 "step_index": number,
                 "plan_pos": position + 1,
                 "requested_category_url": requested_category_url,
+                "category_product_selected": state.get("category_product_selected", False),
                 "needs_approval": False,
             }
             if position > 0:
