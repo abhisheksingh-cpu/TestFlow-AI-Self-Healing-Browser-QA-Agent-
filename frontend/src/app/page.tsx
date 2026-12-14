@@ -17,7 +17,7 @@ import CommandPalette from "@/components/CommandPalette";
 import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
-import { API_URL, ApiError, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { API_URL, ApiError, clearFailedRuns, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -35,7 +35,7 @@ export default function Home() {
   const [account, setAccount] = useState<AccountSession | null>(null);
   const [savedTest, setSavedTest] = useState<SavedTest | null>(null);
   const [savedTestsVersion, setSavedTestsVersion] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);\n  const [clearingFailed, setClearingFailed] = useState(false);
   const config = useConfig();
 
   const checkSession = useCallback(async () => {
@@ -77,6 +77,20 @@ export default function Home() {
       setAccount(session); setHasKey(true); setAuthCheckError(""); setPassword(""); setSelected(null); void refresh();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Could not sign in");
+    }
+  }
+
+  async function handleClearFailedRuns() {
+    if (!window.confirm("Permanently delete all failed and error runs in this workspace, including their steps, events, comments, and checkpoints? Successful and active runs will be kept.")) return;
+    setClearingFailed(true);
+    try {
+      await clearFailedRuns();
+      setSelected(null);
+      await refresh();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not clear failed runs.");
+    } finally {
+      setClearingFailed(false);
     }
   }
 
@@ -174,7 +188,7 @@ export default function Home() {
           </div>
           <div className="sidebar-section recent-section">
             <div className="sidebar-section-title">RECENT ACTIVITY</div>
-            <div id="recent-runs"><RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} /></div>
+            <div id="recent-runs"><RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} onClearFailed={() => void handleClearFailedRuns()} clearingFailed={clearingFailed} /></div>
           </div>
           <div className="sidebar-footer">
             <span className="profile-dot">A</span>
