@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from app.agent.approval import ApprovalGate, is_risky
 from app.agent.evidence import safe_page_text, safe_page_title, verified_evidence
-from app.agent.parser import get_next_plan
+from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
 from app.browser.base import ActionError, BrowserPort
 from app.cache import Cache
@@ -118,6 +118,7 @@ class Agent:
         failures_in_row = int((resume_checkpoint or {}).get("failures_in_row", 0))
         last_error: str | None = (resume_checkpoint or {}).get("last_error")
         step_no = len(history)
+        planning_failures = 0
         batch = max(1, self._settings.max_actions_per_call)
         start_host = (urlparse(start_url).hostname or "").lower()
         allowed = {site_domain_for_start(start_host)} | self._settings.allowed_domain_set
@@ -198,17 +199,31 @@ class Agent:
                 max_actions=batch,
             )
             llm_started = time.monotonic()
-            plan = await get_next_plan(
-                prompt,
-                observation,
-                self._llm,
-                image_png=png if self._settings.use_vision else None,
-                cache=self._cache,
-                cache_ttl=self._settings.llm_cache_ttl_seconds,
-                cache_namespace=f"{self._settings.llm_provider}",
-                llm_timeout=self._settings.llm_timeout_seconds,
-                max_actions=batch,
-            )
+            try:
+                plan = await get_next_plan(
+                    prompt,
+                    observation,
+                    self._llm,
+                    image_png=png if self._settings.use_vision else None,
+                    cache=self._cache,
+                    cache_ttl=self._settings.llm_cache_ttl_seconds,
+                    cache_namespace=f"{self._settings.llm_provider}",
+                    llm_timeout=self._settings.llm_timeout_seconds,
+                    max_actions=batch,
+                )
+            except ActionParseError as exc:
+                planning_failures += 1
+                last_error = (
+                    f"Invalid plan ({planning_failures}/3): {str(exc)[:300]}. "
+                    "The page was re-observed; use only references from the latest observation."
+                )
+                if planning_failures >= 3:
+                    return outcome(
+                        "failed",
+                        f"The agent could not produce a valid action after 3 fresh observations: {str(exc)[:240]}",
+                    )
+                continue
+            planning_failures = 0
             llm_ms = int((time.monotonic() - llm_started) * 1000)
             actions = plan.actions[: max_steps - step_no]  # never plan past the step limit
 

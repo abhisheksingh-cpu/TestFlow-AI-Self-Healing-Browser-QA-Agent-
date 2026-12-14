@@ -228,3 +228,19 @@ async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_
     assert outcome.status == "passed"
     assert outcome.steps == 2
     assert recorder.steps[-1].index == 2
+
+
+async def test_invalid_element_reference_reobserves_before_retrying_plan(tmp_path):
+    invalid = reply(action="click", element_ref=41)
+    agent, browser, _rec = build(
+        tmp_path,
+        [invalid, invalid, invalid, DONE_WITH_EVIDENCE],
+        FakeBrowser(page_texts=["Initial page", "Order confirmed"]),
+    )
+    outcome = await run(agent, browser)
+
+    assert outcome.status == "passed"
+    assert outcome.steps == 1
+    assert len(agent._llm.prompts) == 4
+    assert "Invalid plan (1/3)" in agent._llm.prompts[3]
+    assert browser.performed == []
