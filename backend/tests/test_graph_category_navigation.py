@@ -354,6 +354,56 @@ def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(mon
     assert outcome.status == "passed", outcome.summary
 
 
+@pytest.mark.parametrize(
+    "url,category,expected",
+    [
+        ("https://webscraper.io/test-sites/e-commerce/static/computers/laptops", "Laptops", True),
+        ("https://webscraper.io/test-sites/e-commerce/static/computers/tablets", "Laptops", False),
+        ("https://books.toscrape.com/catalogue/category/books/science_22/index.html", "Science", True),
+        ("https://books.toscrape.com/catalogue/category/books/travel_2/index.html", "Travel", True),
+    ],
+)
+def test_category_url_matching_supports_terminal_slugs_without_category_segment(url, category, expected):
+    assert graph_mod._is_requested_category_url(url, category) is expected
+
+
+def test_category_link_with_nested_non_category_url_is_discovered(monkeypatch):
+    home = "https://webscraper.io/test-sites/e-commerce/static"
+    laptops = "https://webscraper.io/test-sites/e-commerce/static/computers/laptops"
+
+    class LaptopCategoryBrowser(FakeBrowser):
+        async def observe(self, max_elements):
+            self.observe_limits.append(max_elements)
+            if self.url == home:
+                elements = [
+                    PageElement(ref=1, role="link", text="Laptops", href="/test-sites/e-commerce/static/computers/laptops")
+                ]
+                return Observation(url=self.url, title="Static", elements=elements)
+            return Observation(url=self.url, title="Computers / Laptops", elements=[])
+
+    def policy(obs, calls):
+        assert obs.url == laptops
+        return AgentAction(
+            action="done",
+            summary="The Laptops category is open.",
+            evidence="Computers / Laptops",
+            reasoning="The exact requested category is open.",
+        )
+
+    browser = LaptopCategoryBrowser(home)
+    outcome, browser, calls = run_agent(
+        monkeypatch,
+        policy,
+        start=home,
+        goal="Navigate to the Laptops category.",
+        browser=browser,
+    )
+
+    assert browser.visited == [laptops]
+    assert calls == [laptops]
+    assert outcome.status == "passed", outcome.summary
+
+
 def test_price_comparison_selects_highest_price_and_preserves_first_tie():
     observation = Observation(
         url=SCIENCE,
