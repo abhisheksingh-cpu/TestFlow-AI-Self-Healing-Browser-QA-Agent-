@@ -101,7 +101,7 @@ def build_prompt(
     issues = "\n".join(f"- {i}" for i in observation.recent_issues) or "(none)"
     secrets = ", ".join("{{" + p + "}}" for p in placeholders) or "(none)"
     error_block = f"\nLAST ACTION FAILED: {last_error}\n" if last_error else ""
-    retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|report|extract|details?|titles?|prices?|availability|stock|books?|jobs?|roles?|openings|articles?|products?|inspect|explore)\b", goal, re.IGNORECASE))
+    retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|report|extract|verify|check|confirm|inspect|explore|details?|titles?|prices?|availability|stock|rating|description|balance|amount|status|count|date|time|address|email|phone|name|number|total|result|value|field|books?|jobs?|roles?|openings|articles?|products?|orders?|accounts?)\b", goal, re.IGNORECASE))
     page_content = observation.visible_text[:5000] if retrieval_goal else "(omitted for non-retrieval tasks)"
     facts = "\n".join(f"{name}: {value}" for name, value in (verified_facts or {}).items())
     verified_facts_block = (
