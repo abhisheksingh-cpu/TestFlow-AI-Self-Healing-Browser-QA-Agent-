@@ -8,6 +8,7 @@ from typing import Any
 from app.agent.approval import ApprovalGate
 from app.agent.factory import build_agent
 from app.agent.parser import ActionParseError
+from app.agent.pagination_execution import execute_pagination_scope
 from app.browser.base import ActionError, BrowserRuntime
 from app.cache import Cache
 from app.config import Settings
@@ -163,7 +164,13 @@ class RunManager:
         await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
         run_id = await self._repo.create_run(url, request.goal)
         max_steps = min(request.max_steps or self._settings.max_steps_default, 30)
-        task = asyncio.create_task(self._execute(run_id, url, request.goal, dict(request.credentials or {}), max_steps))
+        pagination_scope = request.pagination_scope.model_dump(mode="json") if request.pagination_scope is not None else None
+        task = asyncio.create_task(
+            self._execute(
+                run_id, url, request.goal, dict(request.credentials or {}), max_steps,
+                pagination_scope=pagination_scope,
+            )
+        )
         self._tasks[run_id] = task
         task.add_done_callback(lambda _t: self._tasks.pop(run_id, None))
         return run_id
@@ -183,6 +190,7 @@ class RunManager:
     async def _execute(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
         resume_checkpoint: dict | None = None,
+        pagination_scope: dict | None = None,
     ) -> None:
         settings = self._settings
         start_metrics()  # fresh counters for this run (this task's own context)
@@ -195,7 +203,7 @@ class RunManager:
         if settings.require_approval:
             timeout += settings.approval_timeout_seconds  # human review is outside the execution budget
         try:
-            agent = build_agent(
+            agent = None if pagination_scope is not None else build_agent(
                 engine=settings.agent_engine,
                 llm=self._llm,
                 cache=self._cache,
@@ -224,15 +232,55 @@ class RunManager:
                     await self._repo.set_status(run_id, "running")
                     await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
                     async with self._runtime.new_session() as browser:
-                        run_args = {
-                            "browser": browser, "start_url": url, "goal": goal,
-                            "credentials": credentials, "max_steps": max_steps,
-                        }
-                        # Graph engine has its own state model; recovery is deliberately enabled
-                        # only for the default loop engine until graph-state restoration is covered.
-                        if resume_checkpoint is not None and settings.agent_engine == "loop":
-                            run_args["resume_checkpoint"] = resume_checkpoint
-                        outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
+                        if pagination_scope is not None:
+                            # Explicitly scoped pagination is deterministic and LLM-free.
+                            page = getattr(browser, "page", None)
+                            if page is None:
+                                raise RuntimeError("The configured browser runtime does not expose a Playwright page for pagination.")
+                            report = await asyncio.wait_for(
+                                execute_pagination_scope(
+                                    page,
+                                    pagination_scope,
+                                    allow_private_urls=settings.allow_private_urls,
+                                ),
+                                timeout=timeout,
+                            )
+                            verdict = report.get("verdict", "INCONCLUSIVE")
+                            if verdict == "PASS":
+                                status = "passed"
+                                summary = (
+                                    f"Pagination inventory verified: {report.get('item_count', 0)} unique items "
+                                    f"across {report.get('page_count', 0)} pages."
+                                )
+                            elif verdict == "FAIL":
+                                status = "failed"
+                                summary = "Pagination verification failed: " + "; ".join(report.get("reasons", []))
+                            else:
+                                status = "error"
+                                summary = f"Pagination {verdict.lower()}: " + "; ".join(report.get("reasons", []))
+                            inventory = report.pop("inventory", [])
+                            await recorder.event("pagination_result", report)
+                            await recorder.event(
+                                "pagination_inventory",
+                                {"scope_hash": report.get("scope_hash"), "items": inventory},
+                            )
+                            outcome = Outcome(
+                                status=status,
+                                summary=summary[:2000],
+                                pagination=report,
+                                **metrics_fields(settings),
+                            )
+                        else:
+                            run_args = {
+                                "browser": browser, "start_url": url, "goal": goal,
+                                "credentials": credentials, "max_steps": max_steps,
+                            }
+                            # Graph engine has its own state model; recovery is deliberately enabled
+                            # only for the default loop engine until graph-state restoration is covered.
+                            if resume_checkpoint is not None and settings.agent_engine == "loop":
+                                run_args["resume_checkpoint"] = resume_checkpoint
+                            assert agent is not None
+                            outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
                     log_memory("run.after_session_close", run_id=run_id)
                 root.update(output={"status": outcome.status, "summary": outcome.summary})
         except asyncio.CancelledError:
