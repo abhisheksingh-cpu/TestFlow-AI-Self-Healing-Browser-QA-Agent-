@@ -22,6 +22,16 @@ def _headline(run: RunDetail) -> str:
 
 
 def _verdict(run: RunDetail) -> str:
+    pagination = getattr(run, "pagination", None)
+    if pagination:
+        verdict = pagination.get("verdict", "INCONCLUSIVE")
+        if verdict == "PASS":
+            return "The deterministic pagination verifier established completeness against the declared scope and expected total."
+        if verdict == "FAIL":
+            return "The deterministic pagination verifier found contradictory evidence. The inventory was not accepted as complete."
+        if verdict == "REJECTED_SCOPE":
+            return "The declared pagination scope or a navigation target was rejected before it could be trusted."
+        return "The pagination harness could not establish completeness. This run is inconclusive, not a pass."
     if run.status == "passed":
         return "The agent completed the goal."
     if run.status == "failed" and run.bug:
@@ -68,6 +78,33 @@ def markdown_report(run: RunDetail) -> str:
     )
     if proof:
         lines += [f"**Verified on the page:** {_cell(proof)}", ""]
+
+    pagination = getattr(run, "pagination", None)
+    if pagination:
+        lines += [
+            "## Pagination verification",
+            "",
+            f"- **Verifier verdict:** {pagination.get('verdict', 'INCONCLUSIVE')}",
+            f"- **Pages visited:** {pagination.get('page_count', 0)}",
+            f"- **Unique item observations:** {pagination.get('item_count', 0)}",
+            f"- **Frozen scope SHA-256:** `{pagination.get('scope_hash', 'unavailable')}`",
+        ]
+        for reason in pagination.get("reasons", []):
+            lines.append(f"- **Reason:** {_cell(reason)}")
+        pages = pagination.get("pages", [])
+        if pages:
+            lines += [
+                "",
+                "| Page | URL | Items | Settled | Fingerprint |",
+                "|---:|---|---:|---|---|",
+            ]
+            for page in pages:
+                lines.append(
+                    f"| {page.get('ordinal')} | {_cell(page.get('final_url', ''))} | "
+                    f"{page.get('item_count', 0)} | {page.get('settled', False)} | "
+                    f"`{_cell(page.get('fingerprint', ''))}` |"
+                )
+        lines += ["", "The full item-level evidence is stored in `pagination-inventory.json` in the evidence bundle.", ""]
 
     if run.bug:
         lines += [

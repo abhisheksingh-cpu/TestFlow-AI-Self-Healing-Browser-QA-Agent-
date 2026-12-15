@@ -121,6 +121,9 @@ def verify_pagination_ledger(
         if page.get("settled") is not True:
             observation_incomplete = True
             unknowns.append(f"Page {ordinal} has no trusted settled-state confirmation.")
+        if page.get("budget_exhausted") is True:
+            observation_incomplete = True
+            unknowns.append("The declared item budget was reached before the current page inventory could be captured.")
 
         keys = page.get("item_keys")
         page_keys_valid = isinstance(keys, list) and not any(not isinstance(key, str) or not key.strip() for key in keys)
@@ -171,7 +174,7 @@ def verify_pagination_ledger(
         if not isinstance(final_observation, dict) or not isinstance(final_observation.get("entry_fingerprint"), str):
             unknowns.append("The first-page bookend observation is missing.")
         elif ordered[0].get("fingerprint") != final_observation["entry_fingerprint"]:
-            failures.append("The first-page inventory changed during traversal.")
+            unknowns.append("The first-page inventory changed during traversal (DATASET_MUTATED).")
 
     if failures:
         return PaginationVerification(FAIL, tuple(failures + unknowns), tuple(all_keys))

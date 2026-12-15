@@ -83,6 +83,11 @@ class PlaywrightSession:
             self._issues.append(f"HTTP {response.status} {response.request.method} {response.url[:120]}")
 
     @property
+    def page(self) -> Page:
+        """Expose the isolated page to deterministic, non-agent browser subsystems."""
+        return self._page
+
+    @property
     def url(self) -> str:
         return self._page.url
 

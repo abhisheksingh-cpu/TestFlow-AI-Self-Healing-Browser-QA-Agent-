@@ -131,3 +131,4 @@ class Outcome(BaseModel):
     output_tokens: int = 0
     llm_seconds: float = 0.0
     est_cost_usd: float | None = None
+    pagination: dict[str, Any] | None = None

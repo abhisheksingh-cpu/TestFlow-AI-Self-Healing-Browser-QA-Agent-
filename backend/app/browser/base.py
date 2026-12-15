@@ -2,7 +2,7 @@
 
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.models.agent import AgentAction, Observation, PageElement
 
@@ -18,6 +18,8 @@ class ActionResult:
 
 
 class BrowserPort(Protocol):
+    @property
+    def page(self) -> Any: ...
     @property
     def url(self) -> str: ...
     async def open(self, url: str) -> None: ...

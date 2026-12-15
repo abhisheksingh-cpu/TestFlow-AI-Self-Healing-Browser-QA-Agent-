@@ -107,3 +107,38 @@ def test_script_ends_with_an_assertion_when_the_evidence_was_verified():
 def test_script_says_so_when_there_is_no_verified_evidence():
     script = generate_script(make_run())
     assert "to_contain_text" not in script and "No assertion" in script
+
+
+def test_pagination_report_exposes_verdict_scope_and_page_evidence():
+    run = make_run(
+        status="passed",
+        pagination={
+            "verdict": "PASS",
+            "scope_hash": "abc123",
+            "page_count": 2,
+            "item_count": 4,
+            "reasons": [],
+            "pages": [
+                {
+                    "ordinal": 1,
+                    "final_url": "https://shop.example/catalogue?page=1",
+                    "item_count": 2,
+                    "settled": True,
+                    "fingerprint": "fingerprint-one",
+                },
+                {
+                    "ordinal": 2,
+                    "final_url": "https://shop.example/catalogue?page=2",
+                    "item_count": 2,
+                    "settled": True,
+                    "fingerprint": "fingerprint-two",
+                },
+            ],
+        },
+    )
+    report = markdown_report(run)
+    assert "## Pagination verification" in report
+    assert "deterministic pagination verifier established completeness" in report
+    assert "abc123" in report
+    assert "https://shop.example/catalogue?page=2" in report
+    assert "pagination-inventory.json" in report
