@@ -148,6 +148,8 @@ async def test_live_table_structure_and_inventory_verifier(runtime):
         observation = await browser.observe(60)
         tables = [item for item in observation.structures if item.get("kind") == "table"]
         assert len(tables) == 1
+        assert tables[0]["row_count"] == 4
+        assert tables[0]["truncated"] is False
         assert tables[0]["rows"] == [
             ["Region", "Orders", "Revenue"],
             ["North", "12", "$1,200"],
