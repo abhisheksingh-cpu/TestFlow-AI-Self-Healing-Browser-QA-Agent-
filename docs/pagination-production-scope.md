@@ -52,7 +52,7 @@ The first production slice supports only same-origin HTTP(S) next-link paginatio
 
 ## Execution and reporting
 
-Requests carrying a scope use a deterministic, LLM-free path. The run outcome preserves the pagination verdict separately from the generic run status: only PASS maps to `passed`; FAIL maps to `failed`; INCONCLUSIVE and REJECTED_SCOPE map to `error`. The run detail and Markdown report include the scope hash, page evidence, and verifier reasons. The evidence bundle contains `pagination-inventory.json`, keyed by the frozen scope hash.
+Requests carrying a scope use a deterministic, LLM-free path. The run outcome preserves the pagination verdict separately from the generic run status: only PASS maps to `passed`; FAIL maps to `failed`; INCONCLUSIVE and REJECTED_SCOPE map to `error`. The run detail and Markdown report include the scope hash, page evidence, and verifier reasons. The evidence bundle contains `pagination-inventory.json`, keyed by the frozen scope hash. The v1 inventory artifact records stable item identities and page provenance; arbitrary per-item field extraction (for example title, price, or availability) is not part of this slice.
 
 Every discovered next target is checked for same-origin HTTP(S) navigation and revalidated with the server URL/SSRF policy before navigation. Cross-origin redirects are intercepted and rejected. The ordinary agent path and first-page catalogue verifier remain unchanged.
 
