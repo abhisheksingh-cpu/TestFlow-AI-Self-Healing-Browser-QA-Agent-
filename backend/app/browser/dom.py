@@ -190,7 +190,7 @@ STRUCTURE_JS = r"""
         label:clean(table.getAttribute("aria-label") || table.querySelector("caption")?.innerText),
         rows,
         row_count:allRows.length,
-        has_header:Boolean(table.querySelector("thead,th,[role='columnheader']")),
+        has_header:Boolean(table.querySelector("thead th,thead [role='columnheader'],th[scope='col'],[role='columnheader']")),
         truncated:allRows.length > 30 || hasWideRow || hasLongCell
       };
     });
