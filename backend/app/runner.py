@@ -249,7 +249,7 @@ class RunManager:
                             if verdict == "PASS":
                                 status = "passed"
                                 summary = (
-                                    f"Pagination inventory verified: {report.get('item_count', 0)} unique items "
+                                    f"Pagination inventory verified: {report.get('item_count', 0)} unique item identities "
                                     f"across {report.get('page_count', 0)} pages."
                                 )
                             elif verdict == "FAIL":
