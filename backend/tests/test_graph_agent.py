@@ -88,7 +88,7 @@ async def test_catalogue_inventory_does_not_require_product_url_or_model_evidenc
     goal = "Inspect every visible book card on the first catalogue page. Report each book's exact title, displayed price, and availability status. Do not open individual books or navigate to another page."
     summary = "1. A Light in the Attic — £51.77 — In stock (22 available)\n2. Tipping the Velvet — £53.74 — In stock (20 available)"
     agent, browser, recorder, _ = build(tmp_path, [reply(action="done", summary=summary)], browser)
-    outcome = await agent.run(browser=browser, start_url="https://books.test/catalogue/", goal=goal, credentials={}, max_steps=3)
+    outcome = await agent.run(browser=browser, start_url="http://demo.test/", goal=goal, credentials={}, max_steps=3)
     assert outcome.status == "passed", outcome.summary
     assert recorder.steps[-1].evidence == "A Light in the Attic"
 
