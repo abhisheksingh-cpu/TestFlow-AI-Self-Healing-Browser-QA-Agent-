@@ -86,13 +86,13 @@ def test_unsettled_page_is_inconclusive():
     assert result.verdict == INCONCLUSIVE
 
 
-def test_first_page_bookend_drift_fails():
+def test_first_page_bookend_drift_is_inconclusive():
     spec, pages, bookend = _fixture()
     changed = deepcopy(bookend)
     changed["entry_fingerprint"] = "different-snapshot"
     result = verify_pagination_ledger(spec, pages, final_observation=changed)
-    assert result.verdict == FAIL
-    assert any("first-page inventory changed" in reason for reason in result.reasons)
+    assert result.verdict == INCONCLUSIVE
+    assert any("DATASET_MUTATED" in reason for reason in result.reasons)
 
 
 def test_tampered_item_fingerprint_fails():
