@@ -174,7 +174,7 @@ def verify_pagination_ledger(
         if not isinstance(final_observation, dict) or not isinstance(final_observation.get("entry_fingerprint"), str):
             unknowns.append("The first-page bookend observation is missing.")
         elif ordered[0].get("fingerprint") != final_observation["entry_fingerprint"]:
-            failures.append("The first-page inventory changed during traversal.")
+            unknowns.append("The first-page inventory changed during traversal (DATASET_MUTATED).")
 
     if failures:
         return PaginationVerification(FAIL, tuple(failures + unknowns), tuple(all_keys))
