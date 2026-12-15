@@ -210,7 +210,7 @@ def verify_catalogue_inventory_report(summary: str | None, observation: Any) -> 
         links = card.get("links") or []
         title = (card.get("label") or "").strip() or next((link.get("text", "").strip() for link in links if link.get("text")), "")
         price = re.search(r"[£$€₹]\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?", text)
-        availability = re.search(r"\b(?:in\s+stock(?:\s*\([^)]*\))?|out\s+of\s+stock|sold\s+out|unavailable|available)\b", text, re.IGNORECASE)
+        availability = re.search(r"\b(?:out\s+of\s+stock|in\s+stock|sold\s+out|unavailable|available)\b", text, re.IGNORECASE)
         if not title or not price or not availability:
             return None
         return title, re.sub(r"\s+", "", price.group(0)), " ".join(availability.group(0).split()).casefold()
