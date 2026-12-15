@@ -385,7 +385,7 @@ def is_table_inventory_goal(goal: str) -> bool:
         r"\b(?:inspect|examine|read|identify|list|enumerate|extract|report|summarize)\b",
         goal, re.IGNORECASE
     ))
-    return asks_table and asks_complete_scope and asks_rows_or_cells and asks_inspection
+    return asks_table and asks_complete_scope and asks_rows_or_cells and asks_inspection and is_read_only_goal(goal)
 
 
 def _table_cells(line: str) -> list[str]:
@@ -407,6 +407,8 @@ def verify_table_inventory_report(summary: str | None, observation: Any) -> str 
     if len(tables) != 1:
         return f"Table inventory v1 requires exactly one visible table; captured {len(tables)}."
     expected_rows = tables[0].get("rows") or []
+    if tables[0].get("truncated") or tables[0].get("row_count", len(expected_rows)) != len(expected_rows):
+        return "The captured table exceeds the supported row or column limit; refusing to verify a partial inventory."
     if len(expected_rows) < 2 or not expected_rows[0]:
         return "The captured table is missing a readable header and at least one data row."
     width = len(expected_rows[0])
