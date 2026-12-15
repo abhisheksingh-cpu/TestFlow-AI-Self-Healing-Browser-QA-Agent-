@@ -117,7 +117,7 @@ async def test_catalogue_inventory_accepts_full_dom_title_when_visible_text_is_c
     browser = FakeBrowser([observation], page_texts=["Books to Scrape", visible])
     goal = "Inspect every visible book card on the first catalogue page. Report each book's exact title, displayed price, and availability status. Do not open individual books or navigate to another page."
     summary = (
-        "1. A Light in the Attic — £51.77 — In stock (22 available)\\n"
+        "1. A Light in the Attic — £51.77 — In stock (22 available)\n"
         "2. Tipping the Velvet — £53.74 — In stock (20 available)"
     )
     agent, browser, recorder, _ = build(tmp_path, [reply(action="done", summary=summary)], browser)
