@@ -90,10 +90,9 @@ def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str
 class DbRecorder:
     """Implements the agent's Recorder interface by writing to the database and disk."""
 
-    def __init__(self, repo: RunRepository, run_id: str, data_dir: Path) -> None:
+    def __init__(self, repo: RunRepository, run_id: str, data_dir: Path | None = None) -> None:
         self._repo = repo
         self._run_id = run_id
-        self._dir = data_dir / "runs" / run_id
 
     async def event(self, type_: str, data: dict) -> None:
         await self._repo.add_event(self._run_id, type_, data)
@@ -103,11 +102,7 @@ class DbRecorder:
         await self.event("step_result", step.model_dump())
 
     async def screenshot(self, index: int, png: bytes) -> str:
-        def write() -> None:
-            self._dir.mkdir(parents=True, exist_ok=True)
-            (self._dir / f"step_{index}.png").write_bytes(png)
-
-        await asyncio.to_thread(write)  # file I/O off the event loop
+        await self._repo.save_screenshot(self._run_id, index, png)
         return f"/api/runs/{self._run_id}/steps/{index}/screenshot"
 
     async def checkpoint(self, data: dict) -> None:
