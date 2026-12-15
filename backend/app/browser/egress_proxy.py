@@ -140,7 +140,7 @@ class EgressProxy:
                 raise _AuthError("Proxy authentication required")
             auth = next(value for name, value in headers if name == "proxy-authorization")
             if not auth.lower().startswith("basic "):
-                raise PermissionError("Proxy authentication required")
+                raise _AuthError("Proxy authentication required")
             decoded = base64.b64decode(auth[6:], validate=True).decode("utf-8")
             username, separator, password = decoded.partition(":")
             stored = self._policies.get(username)
@@ -159,8 +159,6 @@ class EgressProxy:
             await self._respond(writer, 403, "Forbidden")
         except (ValueError, UnicodeError, base64.binascii.Error):
             await self._respond(writer, 400, "Bad Request")
-        except PermissionError:
-            await self._respond(writer, 403, "Forbidden")
 
     async def _resolve(self, host: str, port: int, policy: _Policy) -> list[tuple[str, int]]:
         loop = asyncio.get_running_loop()
