@@ -435,8 +435,8 @@ def verify_table_inventory_report(summary: str | None, observation: Any) -> str 
         if len(actual) != width:
             return f"Table row {row_index + 1} has {len(actual)} reported cells; expected {width}."
         for column_index, (actual_cell, expected_cell) in enumerate(zip(actual, expected)):
-            normalized_actual = " ".join(actual_cell.split()).casefold()
-            normalized_expected = " ".join(str(expected_cell).split()).casefold()
+            normalized_actual = " ".join(actual_cell.split())
+            normalized_expected = " ".join(str(expected_cell).split())
             if normalized_actual != normalized_expected:
                 label = "header" if row_index == 0 else f"row {row_index}"
                 return (
