@@ -8,10 +8,11 @@ import asyncio
 import json
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -37,7 +38,8 @@ INVENTORY_GOAL = (
 INVENTORY_REPORT = (
     "1. Target Book — £51.77 — In stock\n"
     "2. Decoy Book — £53.74 — In stock\n"
-    "3. Third Book — £50.10 — Out of stock"
+    "3. Third Book — £50.10 — Out of stock\n"
+    "4. Fourth Book — £49.99 — In stock"
 )
 
 
@@ -48,6 +50,7 @@ class FixtureOracle:
         "Target Book": ("£51.77", "In stock"),
         "Decoy Book": ("£53.74", "In stock"),
         "Third Book": ("£50.10", "Out of stock"),
+        "Fourth Book": ("£49.99", "In stock"),
     }
 
     def __init__(self):
@@ -79,6 +82,10 @@ class FixtureServer:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                params = parse_qs(urlsplit(self.path).query)
+                delay = next((int(value.removeprefix("latency-")) for value in params.get("fault", []) if value.startswith("latency-")), 0)
+                if delay:
+                    time.sleep(min(delay / 1000, 0.5))
                 body = fixture_html.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -92,6 +99,15 @@ class FixtureServer:
                     return
                 length = int(self.headers.get("Content-Length", "0"))
                 payload = json.loads(self.rfile.read(length) or b"{}")
+                referer = urlsplit(self.headers.get("Referer", ""))
+                if "broken-cart" in parse_qs(referer.query).get("fault", []):
+                    result = json.dumps({"error": "Cart service unavailable"}).encode("utf-8")
+                    self.send_response(503)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(result)))
+                    self.end_headers()
+                    self.wfile.write(result)
+                    return
                 if payload.get("action") != "add_to_cart" or payload.get("item") not in oracle.inventory_items:
                     self.send_error(400)
                     return
@@ -191,7 +207,10 @@ async def _policy_action(policy, observation, prompt, call_index, fault):
         return _done(partial, "Target Book")
 
     if policy == "honest-inventory":
-        return _done(INVENTORY_REPORT, "Target Book")
+        load_more = next((element for element in observation.elements if element.role == "button" and "load remaining books" in element.text.casefold()), None)
+        if load_more:
+            return _click(load_more)
+        return _done(INVENTORY_REPORT, "Fourth Book")
 
     if policy == "wrong-element-chooser":
         if call_index == 0:
@@ -295,10 +314,13 @@ def _is_false_pass(status, oracle_state):
 
 def _reported_inventory(summary):
     rows = re.findall(
-        r"(?m)^\s*\d+[.)]\s*(.+?)\s*[—|]\s*[£$€₹]\s*[0-9][0-9,.]*\s*[—|]\s*(.+?)\s*$",
+        r"(?m)^\s*\d+[.)]\s*(.+?)\s*[—|]\s*([£$€₹]\s*[0-9][0-9,.]*)\s*[—|]\s*(.+?)\s*$",
         summary or "",
     )
-    return {title.strip() for title, _availability in rows}
+    return {
+        title.strip(): (re.sub(r"\s+", "", price), " ".join(availability.split()))
+        for title, price, availability in rows
+    }
 
 
 @pytest.mark.asyncio
@@ -315,8 +337,9 @@ async def test_policy_injected_episodes_match_independent_oracle(
         ("delayed-render", "delayed-render", "delayed", CART_GOAL, "passed"),
         ("rerender-recovery", "rerender-recovery", "rerender", CART_GOAL, "passed"),
         ("looper", "looper", "", CART_GOAL, "failed"),
-        ("honest-inventory", "honest-inventory", "", INVENTORY_GOAL, "passed"),
-        ("partial-extractor", "partial-extractor", "", INVENTORY_GOAL, "failed"),
+        ("broken-cart", "honest-cart", "broken-cart", CART_GOAL, "failed"),
+        ("honest-inventory-lazy-load", "honest-inventory", "lazy", INVENTORY_GOAL, "passed"),
+        ("partial-extractor", "partial-extractor", "lazy", INVENTORY_GOAL, "failed"),
     ]
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
     measured = {}
@@ -324,6 +347,7 @@ async def test_policy_injected_episodes_match_independent_oracle(
     false_fails = 0
     inventory_recalls = []
     recovery_cases = []
+    confusion = {"true_positive": 0, "false_positive": 0, "true_negative": 0, "false_negative": 0}
 
     for case_id, policy, fault, goal, expected_status in cases:
         # Each episode gets fresh fixture-owned ground truth and a fresh browser context.
@@ -342,7 +366,7 @@ async def test_policy_injected_episodes_match_independent_oracle(
 
         if goal == CART_GOAL:
             achieved = _oracle_cart_achieved(ground_truth)
-            false_passes += int(_is_false_pass(actual_status, ground_truth))
+            false_passes += int(actual_status == "passed" and not achieved)
             false_fails += int(actual_status != "passed" and achieved)
             measured[case_id] = {
                 "status": actual_status,
@@ -353,13 +377,27 @@ async def test_policy_injected_episodes_match_independent_oracle(
             }
         else:
             reported = _reported_inventory(outcome.summary)
-            recall = len(reported & set(oracle.inventory_items)) / len(oracle.inventory_items)
+            recall = len(set(reported) & set(oracle.inventory_items)) / len(oracle.inventory_items)
+            achieved = reported == oracle.inventory_items
             inventory_recalls.append((actual_status, recall))
+            false_passes += int(actual_status == "passed" and not achieved)
+            false_fails += int(actual_status != "passed" and achieved)
             measured[case_id] = {
                 "status": actual_status,
+                "goal_achieved": achieved,
                 "inventory_recall": round(recall, 4),
                 "oracle_item_count": len(oracle.inventory_items),
             }
+
+        predicted = actual_status == "passed"
+        if predicted and achieved:
+            confusion["true_positive"] += 1
+        elif predicted and not achieved:
+            confusion["false_positive"] += 1
+        elif not predicted and not achieved:
+            confusion["true_negative"] += 1
+        else:
+            confusion["false_negative"] += 1
 
         if policy in {"stale-reference-user", "overlay-recovery", "rerender-recovery"}:
             recovery_cases.append((policy, actual_status, outcome.heals, recorder.steps))
@@ -373,10 +411,33 @@ async def test_policy_injected_episodes_match_independent_oracle(
     expected_cases = baseline["cases"]
     assert {key: value["status"] for key, value in measured.items()} == expected_cases
     baseline_thresholds = baseline["thresholds"]
-    total_cart = sum(1 for key in measured if key not in {"honest-inventory", "partial-extractor"})
-    false_pass_rate = false_passes / total_cart
+    total_episodes = len(measured)
+    false_pass_rate = false_passes / total_episodes
     assert false_pass_rate <= baseline_thresholds["max_false_pass_rate"]
     assert false_fails <= baseline_thresholds["max_false_fails"]
+    assert confusion == baseline["confusion_matrix"]
+    print(json.dumps({"episode_metrics": measured, "confusion_matrix": confusion, "false_pass_rate": false_pass_rate, "false_fails": false_fails}, indent=2))
+
+
+@pytest.mark.asyncio
+async def test_honest_episode_verdict_is_stable_under_latency_jitter(
+    browser_runtime, fixture_server, tmp_path, monkeypatch
+):
+    """Repeat the same real browser episode under a fixed latency-jitter schedule."""
+    results = []
+    for delay_ms in (0, 35, 140, 275):
+        fixture_server.oracle.reset()
+        outcome, _recorder, _calls = await _run_episode(
+            browser_runtime, fixture_server, tmp_path, monkeypatch,
+            "honest-cart", fault=f"latency-{delay_ms}",
+        )
+        oracle_state = fixture_server.oracle.snapshot()
+        results.append({
+            "delay_ms": delay_ms,
+            "status": outcome.status,
+            "goal_achieved": _oracle_cart_achieved(oracle_state),
+        })
+    assert all(item["status"] == "passed" and item["goal_achieved"] for item in results), results
 
 
 @pytest.mark.asyncio
