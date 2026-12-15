@@ -46,7 +46,7 @@ The frozen record contains the normalized scope, scope hash/source, first-page U
 
 ## Completeness semantics
 
-A PASS means complete **against the user-declared scope and expected_total anchor**, not universal completeness. A count anchor cannot prove that the user selected the correct item selector. A matching first-page bookend detects observed drift but is not a transactional snapshot guarantee.
+A PASS means complete **against the user-declared scope and expected_total anchor**, not universal completeness. A count anchor cannot prove that the user selected the correct item selector. A matching first-page bookend detects observed drift but is not a transactional snapshot guarantee. If the first-page fingerprint changes, the verifier returns INCONCLUSIVE with `DATASET_MUTATED`; it does not misclassify concurrent data changes as a site failure.
 
 The first production slice supports only same-origin HTTP(S) next-link pagination. It does not support infinite scroll, load-more buttons, numbered-only navigation, cursor/API pagination, authentication, iframes, shadow DOM, cross-origin pagination, bot-protected sites, or mutable/personalized feeds.
 
