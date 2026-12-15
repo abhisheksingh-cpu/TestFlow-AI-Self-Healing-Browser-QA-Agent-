@@ -304,3 +304,100 @@ async def test_browser_faults_never_produce_a_false_pass(
     assert verification.verdict != PASS, (
         f"{fault} unexpectedly passed with inventory {verification.item_keys}"
     )
+
+
+@pytest.mark.asyncio
+async def test_production_pagination_executor_passes_only_complete_oracle_inventory(
+    pagination_oracle_server, tmp_path
+):
+    from app.agent.pagination_execution import execute_pagination_scope
+    from app.browser.playwright_browser import PlaywrightRuntime
+    from app.config import Settings
+
+    session = "production-clean"
+    entry_url = (
+        f"{pagination_oracle_server.url}/paginated-shop?"
+        f"{urlencode({'session': session, 'page': 1, 'fault': ''})}"
+    )
+    scope = {
+        "entry_url": entry_url,
+        "item_selector": "article[data-item-id]",
+        "item_key_attribute": "data-item-id",
+        "next_selector": "a[rel='next']",
+        "terminal_selector": "#next-disabled",
+        "expected_total": 6,
+        "max_pages": 5,
+        "max_items": 10,
+        "time_budget_seconds": 30,
+    }
+    runtime = PlaywrightRuntime(Settings(
+        _env_file=None, data_dir=tmp_path, allow_private_urls=True,
+        page_timeout_ms=5000, action_timeout_ms=1200,
+    ))
+    try:
+        await runtime.start()
+    except Exception as exc:
+        pytest.skip(f"Chromium unavailable for production pagination: {exc}")
+    try:
+        async with runtime.new_session() as browser:
+            report = await execute_pagination_scope(
+                browser.page, scope, allow_private_urls=True
+            )
+    finally:
+        await runtime.close()
+
+    truth = _oracle(pagination_oracle_server, session)
+    assert report["verdict"] == "PASS"
+    assert report["page_count"] == 3
+    assert report["item_count"] == 6
+    assert [item["item_key"] for item in report["inventory"]] == truth["inventory_ids"]
+    assert truth["served_pages"] == [1, 2, 3, 1]
+    assert report["scope_hash"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fault",
+    ["skip_middle", "repeat_link", "premature_stop", "stale_middle", "empty_middle"],
+)
+async def test_production_pagination_executor_never_passes_browser_faults(
+    pagination_oracle_server, tmp_path, fault
+):
+    from app.agent.pagination_execution import execute_pagination_scope
+    from app.browser.playwright_browser import PlaywrightRuntime
+    from app.config import Settings
+
+    session = f"production-fault-{fault}"
+    entry_url = (
+        f"{pagination_oracle_server.url}/paginated-shop?"
+        f"{urlencode({'session': session, 'page': 1, 'fault': fault})}"
+    )
+    scope = {
+        "entry_url": entry_url,
+        "item_selector": "article[data-item-id]",
+        "item_key_attribute": "data-item-id",
+        "next_selector": "a[rel='next']",
+        "terminal_selector": "#next-disabled",
+        "expected_total": 6,
+        "max_pages": 5,
+        "max_items": 10,
+        "time_budget_seconds": 30,
+    }
+    runtime = PlaywrightRuntime(Settings(
+        _env_file=None, data_dir=tmp_path, allow_private_urls=True,
+        page_timeout_ms=5000, action_timeout_ms=1200,
+    ))
+    try:
+        await runtime.start()
+    except Exception as exc:
+        pytest.skip(f"Chromium unavailable for production pagination: {exc}")
+    try:
+        async with runtime.new_session() as browser:
+            report = await execute_pagination_scope(
+                browser.page, scope, allow_private_urls=True
+            )
+    finally:
+        await runtime.close()
+
+    assert report["verdict"] in {"FAIL", "INCONCLUSIVE", "REJECTED_SCOPE"}
+    assert report["verdict"] != "PASS"
