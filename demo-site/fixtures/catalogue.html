@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Fixture Book Catalogue</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    .catalogue { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    article { border: 1px solid #ddd; padding: 1rem; min-width: 0; }
+    article h2 { font-size: 1rem; }
+    article h2 a { display: block; max-width: 11rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Books</h1>
+    <section class="catalogue" aria-label="Books">
+      <article id="book-1">
+        <h2><a href="/books/a-light-in-the-attic" title="A Light in the Attic">A Light in the ...</a></h2>
+        <p class="price">£51.77</p>
+        <p class="availability">In stock</p>
+      </article>
+      <article id="book-2">
+        <h2><a href="/books/tipping-the-velvet" title="Tipping the Velvet">Tipping the Velvet</a></h2>
+        <p class="price">£53.74</p>
+        <p class="availability">In stock</p>
+      </article>
+      <article id="book-3">
+        <h2><a href="/books/soumission" title="Soumission">Soumission</a></h2>
+        <p class="price">£50.10</p>
+        <p class="availability">Out of stock</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
