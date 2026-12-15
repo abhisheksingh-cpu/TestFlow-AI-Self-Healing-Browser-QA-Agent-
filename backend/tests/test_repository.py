@@ -1,7 +1,9 @@
 import pytest
+from sqlalchemy import delete
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
+from app.db.tables import UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -125,3 +127,66 @@ async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(rep
     assert await repo.list_recoverable_runs() == []
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+
+
+
+async def test_recovery_persists_workspace_actor_and_requires_current_membership(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="actor-a", email="a@example.test", password_hash="x"),
+            WorkspaceRow(id="workspace-a", name="A"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(id="membership-a", user_id="actor-a", workspace_id="workspace-a", role="owner"))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("workspace-a")
+    actor_token = current_actor_id.set("actor-a")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+        await repo.save_checkpoint(run_id, {
+            "version": 1, "phase": "ready", "url": "https://example.test",
+            "step_index": 1, "max_steps": 5, "history": [], "has_credentials": False,
+        })
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    candidates = await repo.list_recoverable_runs()
+    assert len(candidates) == 1
+    assert candidates[0]["workspace_id"] == "workspace-a"
+    assert candidates[0]["actor_id"] == "actor-a"
+    assert await repo.claim_recovery(run_id) is True
+    assert await repo.claim_recovery(run_id) is False
+    await repo.release_recovery_claim(run_id)
+    assert await repo.claim_recovery(run_id) is True
+
+
+async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="actor-b", email="b@example.test", password_hash="x"),
+            WorkspaceRow(id="workspace-b", name="B"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(id="membership-b", user_id="actor-b", workspace_id="workspace-b", role="owner"))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("workspace-b")
+    actor_token = current_actor_id.set("actor-b")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+        await repo.save_checkpoint(run_id, {
+            "version": 1, "phase": "ready", "url": "https://example.test",
+            "step_index": 1, "max_steps": 5, "history": [], "has_credentials": False,
+        })
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    async with repo._sessions() as db:
+        await db.execute(delete(MembershipRow).where(MembershipRow.id == "membership-b"))
+        await db.commit()
+
+    assert await repo.list_recoverable_runs() == []
+    assert await repo.claim_recovery(run_id) is False
