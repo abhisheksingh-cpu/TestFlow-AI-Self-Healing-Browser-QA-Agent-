@@ -15,6 +15,8 @@ from app.db.tables import (
     current_actor_id,
     RunRow,
     RunCheckpointRow,
+    RunScreenshotRow,
+    VisualBaselineRow,
     RunCommentRow,
     SavedTestRow,
     StepRow,
@@ -308,6 +310,88 @@ class RunRepository:
             )
             await session.commit()
 
+    async def save_screenshot(self, run_id: str, step_index: int, png: bytes) -> None:
+        """Persist a bounded PNG only when the run belongs to the active workspace."""
+        if not png.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))) or len(png) > 8 * 1024 * 1024:
+            raise ValueError("Screenshot must be a PNG no larger than 8 MB")
+        workspace_id = current_workspace_id.get() or "legacy"
+        async with self._sessions() as session:
+            run = (await session.execute(
+                select(RunRow.id).where(RunRow.id == run_id, RunRow.workspace_id == workspace_id)
+            )).scalar_one_or_none()
+            if run is None:
+                raise ValueError("Run not found in the active workspace")
+            row = (await session.execute(
+                select(RunScreenshotRow).where(
+                    RunScreenshotRow.run_id == run_id,
+                    RunScreenshotRow.step_index == step_index,
+                    RunScreenshotRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+            if row is None:
+                session.add(RunScreenshotRow(
+                    id=uuid.uuid4().hex, run_id=run_id, step_index=step_index,
+                    workspace_id=workspace_id, png=png,
+                ))
+            else:
+                row.png = png
+            await session.commit()
+
+    async def get_screenshot(self, run_id: str, step_index: int) -> bytes | None:
+        workspace_id = current_workspace_id.get() or "legacy"
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(RunScreenshotRow.png).where(
+                    RunScreenshotRow.run_id == run_id,
+                    RunScreenshotRow.step_index == step_index,
+                    RunScreenshotRow.workspace_id == workspace_id,
+                )
+            )
+            return result.scalar_one_or_none()
+
+    async def save_visual_baseline(self, baseline_key: str, png: bytes) -> None:
+        """Create or replace a baseline within the caller's workspace."""
+        if not png.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))) or len(png) > 8 * 1024 * 1024:
+            raise ValueError("Baseline must be a PNG no larger than 8 MB")
+        workspace_id = current_workspace_id.get() or "legacy"
+        async with self._sessions() as session:
+            row = (await session.execute(
+                select(VisualBaselineRow).where(
+                    VisualBaselineRow.workspace_id == workspace_id,
+                    VisualBaselineRow.baseline_key == baseline_key,
+                )
+            )).scalar_one_or_none()
+            if row is None:
+                session.add(VisualBaselineRow(
+                    id=uuid.uuid4().hex, workspace_id=workspace_id,
+                    baseline_key=baseline_key, png=png,
+                ))
+            else:
+                row.png = png
+                row.updated_at = utcnow()
+            await session.commit()
+
+    async def get_visual_baseline(self, baseline_key: str) -> bytes | None:
+        workspace_id = current_workspace_id.get() or "legacy"
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(VisualBaselineRow.png).where(
+                    VisualBaselineRow.workspace_id == workspace_id,
+                    VisualBaselineRow.baseline_key == baseline_key,
+                )
+            )
+            return result.scalar_one_or_none()
+
+    async def list_visual_baselines(self) -> list[str]:
+        workspace_id = current_workspace_id.get() or "legacy"
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(VisualBaselineRow.baseline_key)
+                .where(VisualBaselineRow.workspace_id == workspace_id)
+                .order_by(VisualBaselineRow.baseline_key)
+            )
+            return list(result.scalars())
+
     async def get_status(self, run_id: str) -> str | None:
         async with self._sessions() as session:
             row = await session.get(RunRow, run_id)
@@ -430,6 +514,7 @@ class RunRepository:
             await session.execute(delete(StepRow).where(StepRow.run_id.in_(ids)))
             await session.execute(delete(EventRow).where(EventRow.run_id.in_(ids)))
             await session.execute(delete(RunCheckpointRow).where(RunCheckpointRow.run_id.in_(ids)))
+            await session.execute(delete(RunScreenshotRow).where(RunScreenshotRow.run_id.in_(ids)))
             await session.execute(delete(RunRow).where(RunRow.id.in_(ids)))
             await session.commit()
             return len(ids)
