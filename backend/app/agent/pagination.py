@@ -77,7 +77,10 @@ def verify_pagination_ledger(
     if expected_total is not None and (not isinstance(expected_total, int) or expected_total < 0):
         return PaginationVerification(INCONCLUSIVE, ("The declared expected item total is invalid.",))
 
-    ordered = sorted(ledger, key=lambda page: page.get("ordinal", -1))
+    ordered = sorted(
+        ledger,
+        key=lambda page: page.get("ordinal") if isinstance(page.get("ordinal"), int) else -1,
+    )
     ordinals = [page.get("ordinal") for page in ordered]
     if ordinals != list(range(1, len(ordered) + 1)):
         failures.append("Page ordinals are not a contiguous sequence starting at one.")
@@ -91,6 +94,7 @@ def verify_pagination_ledger(
     all_keys: list[str] = []
     previous: dict[str, Any] | None = None
     identity_incomplete = False
+    observation_incomplete = False
 
     for index, page in enumerate(ordered):
         ordinal = index + 1
@@ -115,10 +119,12 @@ def verify_pagination_ledger(
                 failures.append(f"Page {ordinal - 1} declared terminal before the ledger ended.")
 
         if page.get("settled") is not True:
+            observation_incomplete = True
             unknowns.append(f"Page {ordinal} has no trusted settled-state confirmation.")
 
         keys = page.get("item_keys")
-        if not isinstance(keys, list) or any(not isinstance(key, str) or not key.strip() for key in keys):
+        page_keys_valid = isinstance(keys, list) and not any(not isinstance(key, str) or not key.strip() for key in keys)
+        if not page_keys_valid or any(not isinstance(key, str) or not key.strip() for key in keys):
             unknowns.append(f"Page {ordinal} contains items without stable non-empty identities.")
             identity_incomplete = True
             keys = []
@@ -135,14 +141,14 @@ def verify_pagination_ledger(
                 all_keys.append(key)
 
         recorded_fingerprint = page.get("fingerprint")
-        if not identity_incomplete and (not isinstance(recorded_fingerprint, str) or recorded_fingerprint != item_fingerprint(keys)):
+        if page_keys_valid and (not isinstance(recorded_fingerprint, str) or recorded_fingerprint != item_fingerprint(keys)):
             failures.append(f"Page {ordinal} item fingerprint does not match its recorded item identities.")
 
         previous = page
 
     if len(all_keys) > max_items:
         failures.append("The traversal exceeded its declared item budget.")
-    if expected_total is not None and not identity_incomplete and len(all_keys) != expected_total:
+    if expected_total is not None and not identity_incomplete and not observation_incomplete and len(all_keys) != expected_total:
         failures.append(
             f"Collected {len(all_keys)} unique item identities; declared total is {expected_total}."
         )
