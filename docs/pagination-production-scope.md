@@ -1,13 +1,13 @@
 # Production pagination scope contract (v1)
 
-This document defines the first production-facing pagination boundary. It does not enable traversal by itself; graph execution and report integration are a follow-up change.
+This document defines the first production-facing pagination boundary and its deterministic run-manager execution path.
 
 ## Authority order
 
 1. The user supplies the complete pagination scope.
 2. Deterministic preflight accepts or rejects that exact scope; it never edits or discovers selectors.
 3. The accepted scope and preflight evidence are frozen and hashed.
-4. A deterministic traversal consumes only the frozen scope.
+4. A deterministic traversal consumes only the frozen scope in the same isolated Playwright session.
 5. The pure pagination verifier decides PASS, FAIL, or INCONCLUSIVE.
 6. Report prose may explain the structured result but cannot override it.
 
@@ -29,7 +29,7 @@ Only plain CSS selectors are accepted. XPath, Playwright selector extensions, Ja
 
 ## Preflight contract
 
-Preflight runs on a fresh isolated browser page after the caller has applied the normal server-side URL/SSRF guard. It rejects:
+Preflight runs in a fresh isolated Playwright session after the entry URL passes the normal server-side URL/SSRF guard. A navigation route guard also blocks cross-origin redirects and revalidates every document navigation. It rejects:
 
 - non-HTTP(S), credential-bearing, or cross-origin URLs/redirects;
 - selectors that do not match the declared first-page shape;
@@ -42,7 +42,7 @@ Preflight runs on a fresh isolated browser page after the caller has applied the
 
 Browser/navigation failures are inconclusive harness failures, not evidence that the site is defective.
 
-The frozen record contains the normalized scope, scope hash/source, first-page URL/status/time, first-page identity list and count, next-link resolution, browser user agent/locale/viewport, and contract/verifier versions.
+The frozen record contains the normalized scope, scope hash/source, first-page URL/status/time, first-page identity list and count, next-link resolution, browser user agent/locale/viewport, and contract/verifier versions. The declared wall-clock budget covers preflight, traversal, and the first-page bookend.
 
 ## Completeness semantics
 
@@ -50,6 +50,12 @@ A PASS means complete **against the user-declared scope and expected_total ancho
 
 The first production slice supports only same-origin HTTP(S) next-link pagination. It does not support infinite scroll, load-more buttons, numbered-only navigation, cursor/API pagination, authentication, iframes, shadow DOM, cross-origin pagination, bot-protected sites, or mutable/personalized feeds.
 
+## Execution and reporting
+
+Requests carrying a scope use a deterministic, LLM-free path. The run outcome preserves the pagination verdict separately from the generic run status: only PASS maps to `passed`; FAIL maps to `failed`; INCONCLUSIVE and REJECTED_SCOPE map to `error`. The run detail and Markdown report include the scope hash, page evidence, and verifier reasons. The evidence bundle contains `pagination-inventory.json`, keyed by the frozen scope hash.
+
+Every discovered next target is checked for same-origin HTTP(S) navigation and revalidated with the server URL/SSRF policy before navigation. Cross-origin redirects are intercepted and rejected. The ordinary agent path and first-page catalogue verifier remain unchanged.
+
 ## Rollout
 
-The `pagination_enabled` server flag defaults to false. Until the deterministic graph branch is shipped, requests carrying a pagination scope fail closed even if the flag is manually enabled. Ordinary runs without a scope retain their existing route.
+The `pagination_enabled` server flag defaults to false. Enable `PAGINATION_ENABLED=true` only after this PR is merged and deployed. Ordinary runs without a scope retain their existing route.
