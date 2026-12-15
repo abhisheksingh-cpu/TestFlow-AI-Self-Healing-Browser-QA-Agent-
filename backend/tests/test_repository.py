@@ -3,6 +3,7 @@ import pytest
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
 from app.models.agent import BugInfo, Outcome, StepRecord
+from app.db.tables import current_workspace_id
 
 
 @pytest.fixture
@@ -125,3 +126,27 @@ async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(rep
     assert await repo.list_recoverable_runs() == []
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+
+
+async def test_recoverable_runs_preserve_their_workspace_identity(repo):
+    token = current_workspace_id.set("workspace-a")
+    try:
+        run_id = await repo.create_run("http://a.test", "Read the page")
+        await repo.save_checkpoint(run_id, {
+            "version": 1,
+            "phase": "ready",
+            "url": "http://a.test/products",
+            "step_index": 1,
+            "max_steps": 5,
+            "history": [],
+            "has_credentials": False,
+        })
+    finally:
+        current_workspace_id.reset(token)
+
+    # Startup recovery runs without a request workspace context and must
+    # discover each eligible run's persisted owner explicitly.
+    recoverable = await repo.list_recoverable_runs()
+    assert len(recoverable) == 1
+    assert recoverable[0]["id"] == run_id
+    assert recoverable[0]["workspace_id"] == "workspace-a"
