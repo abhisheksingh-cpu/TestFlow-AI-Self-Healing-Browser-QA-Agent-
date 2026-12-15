@@ -101,12 +101,27 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         (screenshot_dir / "step_1.png").write_bytes(b"owner screenshot")
 
         # Create an unrelated workspace in the same application/database.
+        image_bytes = io.BytesIO()
+        Image.new("RGB", (2, 2), "white").save(image_bytes, format="PNG")
+        image_payload = image_bytes.getvalue()
+
+        owner_path = tmp_path / "visual-baselines" / owner.json()["workspace"]["id"] / "homepage.png"
+        client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/")
+        saved = client.put(
+            "/api/visual/baselines/homepage",
+            content=image_payload,
+            headers={"Content-Type": "image/png"},
+        )
+        assert saved.status_code == 200
+        assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
+
         other = client.post("/api/auth/register", json={
             "email": "other-isolation@example.com",
             "password": "another-correct-horse-battery",
             "workspace_name": "Other workspace",
         })
         assert other.status_code == 201
+        other_cookie = other.cookies["testflow_session"]
 
         # The second workspace cannot fetch the first workspace's screenshot,
         # cancel its run, or inspect/resolve its pending approval.
@@ -125,20 +140,10 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
             f"/api/runs/{run_id}/approval", json={"approved": True}
         ).status_code == 404
 
-        image_bytes = io.BytesIO()
-        Image.new("RGB", (2, 2), "white").save(image_bytes, format="PNG")
-        image_payload = image_bytes.getvalue()
-
-        saved = client.put(
-            "/api/visual/baselines/homepage",
-            content=image_payload,
-            headers={"Content-Type": "image/png"},
-        )
-        assert saved.status_code == 200
-        assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
-
         # A different workspace gets an independent baseline namespace, even
         # when it uses the same baseline key.
+        client.cookies.set("testflow_session", other_cookie, domain="testserver", path="/")
+        assert client.get("/api/visual/baselines").json()["baselines"] == []
         other_image = io.BytesIO()
         Image.new("RGB", (2, 2), "black").save(other_image, format="PNG")
         other_saved = client.put(
@@ -152,7 +157,6 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         # Restore the owner's session and confirm its baseline was not replaced.
         client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/")
         assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
-        owner_path = tmp_path / "visual-baselines" / owner.json()["workspace"]["id"] / "homepage.png"
         assert owner_path.read_bytes() == image_payload
         assert client.get(
             f"/api/runs/{run_id}/steps/1/screenshot"
