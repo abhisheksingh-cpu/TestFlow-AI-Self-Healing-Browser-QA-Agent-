@@ -223,7 +223,11 @@ def verify_catalogue_inventory_report(summary: str | None, observation: Any) -> 
             return f"Catalogue card {index} title does not match the visible card: expected '{title}'."
         if row["price"].casefold() != price.casefold():
             return f"Catalogue card {index} price does not match the visible card: expected '{price}'."
-        if " ".join(row["availability"].split()).casefold() != availability:
+        reported_status = re.search(
+            r"\b(?:out\s+of\s+stock|in\s+stock|sold\s+out|unavailable|available)\b",
+            row["availability"], re.IGNORECASE,
+        )
+        if not reported_status or " ".join(reported_status.group(0).split()).casefold() != availability:
             return f"Catalogue card {index} availability does not match the visible card: expected '{availability}'."
     return None
 
