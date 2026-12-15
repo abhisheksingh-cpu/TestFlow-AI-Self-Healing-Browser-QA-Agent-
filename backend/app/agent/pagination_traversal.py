@@ -6,7 +6,6 @@ workflow scope. The resulting ledger is verified separately by pagination.py.
 """
 from __future__ import annotations
 
-import asyncio
 from urllib.parse import urljoin
 
 from playwright.async_api import Error as PlaywrightError
@@ -102,6 +101,7 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
         settled = await _settle(page, timeout_ms)
         final_url = page.url
         keys = await _item_keys(page, item_selector, item_key_attribute)
+        identity_valid = keys is not None
         if keys is None:
             keys = []
 
@@ -126,7 +126,7 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
             "next_url": next_url,
             "item_keys": keys,
             "fingerprint": item_fingerprint(keys),
-            "settled": settled and keys is not None,
+            "settled": settled and identity_valid,
             "terminal_witness": terminal if next_url is None else None,
         })
 
