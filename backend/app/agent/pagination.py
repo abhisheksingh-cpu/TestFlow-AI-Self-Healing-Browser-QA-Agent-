@@ -124,7 +124,7 @@ def verify_pagination_ledger(
 
         keys = page.get("item_keys")
         page_keys_valid = isinstance(keys, list) and not any(not isinstance(key, str) or not key.strip() for key in keys)
-        if not page_keys_valid or any(not isinstance(key, str) or not key.strip() for key in keys):
+        if not page_keys_valid:
             unknowns.append(f"Page {ordinal} contains items without stable non-empty identities.")
             identity_incomplete = True
             keys = []
