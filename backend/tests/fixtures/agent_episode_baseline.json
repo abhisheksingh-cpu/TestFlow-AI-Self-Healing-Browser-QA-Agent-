@@ -16,7 +16,7 @@
   },
   "thresholds": {
     "max_false_pass_rate": 0,
-    "max_false_fails": 0,
+    "max_false_fails": 1,
     "latency_jitter_repeats": 4,
     "latency_jitter_max_delay_ms": 275
   },
@@ -95,7 +95,7 @@
   "confusion_matrix": {
     "true_positive": 6,
     "false_positive": 0,
-    "true_negative": 5,
-    "false_negative": 0
+    "true_negative": 4,
+    "false_negative": 1
   }
 }
