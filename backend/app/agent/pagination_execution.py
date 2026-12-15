@@ -6,7 +6,8 @@ then a bounded Playwright traversal writes evidence for the pure verifier.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable
+from typing import Any
+from urllib.parse import urlsplit
 
 from app.agent.pagination import FAIL, INCONCLUSIVE, PASS, verify_pagination_ledger
 from app.agent.pagination_preflight import (
@@ -30,7 +31,28 @@ async def execute_pagination_scope(
     The outer timeout covers preflight, traversal, and the first-page bookend.
     """
     budget = int(scope["time_budget_seconds"])
+    blocked_navigation: list[str] = []
+    entry_parts = urlsplit(str(scope["entry_url"]))
+    entry_origin = (entry_parts.scheme.lower(), entry_parts.netloc.lower())
+
+    async def guard_navigation(route: Any) -> None:
+        request = route.request
+        if request.is_navigation_request():
+            target = urlsplit(request.url)
+            if (target.scheme.lower(), target.netloc.lower()) != entry_origin:
+                blocked_navigation.append("A navigation redirect attempted to leave the declared entry origin.")
+                await route.abort()
+                return
+            try:
+                await validate_url(request.url, allow_private=allow_private_urls)
+            except UrlNotAllowedError as exc:
+                blocked_navigation.append(str(exc))
+                await route.abort()
+                return
+        await route.continue_()
+
     try:
+        await page.route("**/*", guard_navigation)
         async with asyncio.timeout(budget):
             frozen = await preflight_pagination_scope(page, scope)
             provenance = frozen.to_dict()
@@ -93,6 +115,8 @@ async def execute_pagination_scope(
     except (PaginationScopeRejected, UrlNotAllowedError) as exc:
         return {"verdict": "REJECTED_SCOPE", "reasons": [str(exc)], "page_count": 0, "item_count": 0}
     except PaginationPreflightInconclusive as exc:
+        if blocked_navigation:
+            return {"verdict": "REJECTED_SCOPE", "reasons": blocked_navigation, "page_count": 0, "item_count": 0}
         return {"verdict": INCONCLUSIVE, "reasons": [str(exc)], "page_count": 0, "item_count": 0}
     except TimeoutError:
         return {
