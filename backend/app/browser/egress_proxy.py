@@ -13,7 +13,7 @@ import logging
 import hmac
 import socket
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ _HOP_HEADERS = {"connection", "proxy-connection", "proxy-authenticate", "proxy-a
 @dataclass(frozen=True)
 class _Policy:
     allow_private: bool
+    connections: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(4))
 
 
 def _blocked(address: ipaddress.IPv4Address | ipaddress.IPv6Address, allow_private: bool) -> bool:
@@ -95,7 +96,7 @@ class EgressProxy:
     def issue_credentials(self) -> tuple[str, str]:
         username = secrets.token_urlsafe(24)
         password = secrets.token_urlsafe(32)
-        self._policies[username] = (password, self._default_policy)
+        self._policies[username] = (password, _Policy(allow_private=self._default_policy.allow_private))
         return username, password
 
     def revoke_credentials(self, username: str) -> None:
@@ -147,11 +148,12 @@ class EgressProxy:
             if not separator or not password or stored is None or not hmac.compare_digest(password, stored[0]):
                 raise _AuthError("Proxy authentication failed")
             policy = stored[1]
-            if method.upper() == "CONNECT":
-                host, port = _authority(target, 443)
-                await self._tunnel(host, port, policy, reader, writer)
-                return
-            await self._http_request(method, target, version, headers, policy, reader, writer)
+            async with policy.connections:
+                if method.upper() == "CONNECT":
+                    host, port = _authority(target, 443)
+                    await self._tunnel(host, port, policy, reader, writer)
+                    return
+                await self._http_request(method, target, version, headers, policy, reader, writer)
         except _AuthError:
             writer.write(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"TestFlow egress\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             await writer.drain()
