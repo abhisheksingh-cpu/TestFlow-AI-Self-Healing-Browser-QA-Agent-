@@ -191,8 +191,9 @@ STRUCTURE_JS = r"""
       kind:"card",
       label:clean(card.getAttribute("aria-label") || card.querySelector("h1,h2,h3,h4")?.innerText),
       text:clean(card.innerText, 500),
+      title_candidates:[...card.querySelectorAll("a[title],h1[title],h2[title],h3[title],h4[title],[itemprop='name'][content]")].slice(0, 8).map(el => clean(el.getAttribute("title") || el.getAttribute("content"), 220)).filter(Boolean),
       links:[...card.querySelectorAll("a[href]")].slice(0, 5).map(a => ({
-        text:clean(a.innerText, 100), href:a.href
+        text:clean(a.innerText, 100), title:clean(a.getAttribute("title"), 220), aria_label:clean(a.getAttribute("aria-label"), 220), href:a.href
       }))
     })).filter(x => x.text);
   const headings = take("h1,h2,h3,h4,h5,h6,[role='heading']", "heading", 24);

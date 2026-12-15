@@ -208,7 +208,13 @@ def verify_catalogue_inventory_report(summary: str | None, observation: Any) -> 
     def card_facts(card: dict) -> tuple[str, str, str] | None:
         text = " ".join((card.get("text") or "").split())
         links = card.get("links") or []
-        title = (card.get("label") or "").strip() or next((link.get("text", "").strip() for link in links if link.get("text")), "")
+        # Prefer explicit full-name metadata over visually clipped link/heading text.
+        candidates = list(card.get("title_candidates") or [])
+        candidates.extend(link.get("title", "") for link in links)
+        candidates.extend(link.get("aria_label", "") for link in links)
+        candidates.append(card.get("label", ""))
+        candidates.extend(link.get("text", "") for link in links)
+        title = next((value.strip() for value in candidates if isinstance(value, str) and value.strip()), "")
         price = re.search(r"[£$€₹]\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?", text)
         availability = re.search(r"\b(?:out\s+of\s+stock|in\s+stock|sold\s+out|unavailable|available)\b", text, re.IGNORECASE)
         if not title or not price or not availability:
@@ -219,8 +225,12 @@ def verify_catalogue_inventory_report(summary: str | None, observation: Any) -> 
         return "At least one visible product card is missing a readable title, price, or availability status."
     for index, (row, facts) in enumerate(zip(rows, expected), start=1):
         title, price, availability = facts
+        if re.search(r"(?:\.\.\.|…)", title):
+            return f"Catalogue card {index} has no complete, untruncated title in the captured DOM."
+        if re.search(r"(?:\.\.\.|…)", row["title"]):
+            return f"Catalogue card {index} title is truncated; report the complete title."
         if row["title"].casefold() != title.casefold():
-            return f"Catalogue card {index} title does not match the visible card: expected '{title}'."
+            return f"Catalogue card {index} title does not match the full DOM title: expected '{title}'."
         if row["price"].casefold() != price.casefold():
             return f"Catalogue card {index} price does not match the visible card: expected '{price}'."
         reported_status = re.search(
@@ -237,8 +247,15 @@ def catalogue_inventory_evidence(observation: Any) -> str | None:
     cards = [item for item in getattr(observation, "structures", []) if item.get("kind") == "card" and (item.get("text") or "").strip()]
     if not cards:
         return None
-    title = (cards[0].get("label") or "").strip() or next((link.get("text", "").strip() for link in cards[0].get("links", []) if link.get("text")), "")
-    return title if MIN_LENGTH <= len(title) <= MAX_LENGTH else None
+    first = cards[0]
+    links = first.get("links") or []
+    candidates = list(first.get("title_candidates") or [])
+    candidates.extend(link.get("title", "") for link in links)
+    candidates.extend(link.get("aria_label", "") for link in links)
+    candidates.append(first.get("label", ""))
+    candidates.extend(link.get("text", "") for link in links)
+    title = next((value.strip() for value in candidates if isinstance(value, str) and value.strip()), "")
+    return title if MIN_LENGTH <= len(title) <= MAX_LENGTH and not re.search(r"(?:\.\.\.|…)", title) else None
 
 def normalize_star_rating_class(class_name: str | None) -> str | None:
     """Convert Books to Scrape's CSS rating class into a human-readable rating."""
