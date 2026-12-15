@@ -126,5 +126,6 @@ def test_missing_item_identity_is_inconclusive():
     spec, pages, bookend = _fixture()
     pages[0]["item_keys"] = ["sku-1", ""]
     pages[0]["fingerprint"] = item_fingerprint(pages[0]["item_keys"])
+    bookend["entry_fingerprint"] = pages[0]["fingerprint"]
     result = verify_pagination_ledger(spec, pages, final_observation=bookend)
     assert result.verdict == INCONCLUSIVE
