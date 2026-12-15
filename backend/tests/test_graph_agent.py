@@ -77,6 +77,43 @@ async def test_goal_achieved(tmp_path):
     assert browser.performed == [("click", 1, None)]
 
 
+async def test_catalogue_inventory_does_not_require_a_product_detail_url(tmp_path):
+    page_text = (
+        "A Light in the Attic £51.77 In stock "
+        "Tipping the Velvet £53.74 In stock"
+    )
+    observation = make_obs("A Light in the Attic", "Tipping the Velvet").model_copy(
+        update={"visible_text": page_text}
+    )
+    browser = FakeBrowser(
+        [observation],
+        page_texts=["Books to Scrape", page_text],
+    )
+    goal = (
+        "Inspect every visible book card on the first catalogue page. "
+        "Report each book's exact title, displayed price, and availability status. "
+        "Do not open individual books or navigate to another page."
+    )
+    summary = (
+        "1. A Light in the Attic — £51.77 — In stock\n"
+        "2. Tipping the Velvet — £53.74 — In stock"
+    )
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [reply(action="done", summary=summary, evidence="A Light in the Attic")],
+        browser,
+    )
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal=goal,
+        credentials={},
+        max_steps=3,
+    )
+    assert outcome.status == "passed", outcome.summary
+    assert recorder.steps[-1].evidence == "A Light in the Attic"
+
+
 async def test_agent_heals_after_a_failed_action(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
     outcome = await run(agent, browser)
