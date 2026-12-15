@@ -13,6 +13,7 @@ from app.browser.base import ActionError, BrowserRuntime
 from app.cache import Cache
 from app.config import Settings
 from app.db.repository import RunRepository
+from app.db.tables import current_workspace_id, current_actor_id
 from app.llm.base import LLMClient, LLMError
 from app.memory_probe import log_memory
 from app.models.agent import Outcome, StepRecord
@@ -147,10 +148,17 @@ class RunManager:
             run_id = item["id"]
             if run_id in self._tasks:
                 continue
+            if not await self._repo.claim_recovery(run_id):
+                continue
             checkpoint = item["checkpoint"]
             max_steps = int(checkpoint.get("max_steps") or self._settings.max_steps_default)
             task = asyncio.create_task(
-                self._execute(run_id, item["url"], item["goal"], {}, max_steps, resume_checkpoint=checkpoint)
+                self._execute(
+                    run_id, item["url"], item["goal"], {}, max_steps,
+                    resume_checkpoint=checkpoint,
+                    workspace_id=item["workspace_id"],
+                    actor_id=item["actor_id"],
+                )
             )
             self._tasks[run_id] = task
             task.add_done_callback(lambda _t, key=run_id: self._tasks.pop(key, None))
@@ -169,6 +177,8 @@ class RunManager:
             self._execute(
                 run_id, url, request.goal, dict(request.credentials or {}), max_steps,
                 pagination_scope=pagination_scope,
+                workspace_id=current_workspace_id.get(),
+                actor_id=current_actor_id.get(),
             )
         )
         self._tasks[run_id] = task
@@ -188,6 +198,29 @@ class RunManager:
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
     async def _execute(
+        self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
+        resume_checkpoint: dict | None = None,
+        pagination_scope: dict | None = None,
+        workspace_id: str | None = None,
+        actor_id: str | None = None,
+    ) -> None:
+        # Explicitly establish the persisted scope; never rely on request context
+        # surviving a process restart or being inherited from another task.
+        workspace_token = current_workspace_id.set(workspace_id or "legacy")
+        actor_token = current_actor_id.set(actor_id)
+        try:
+            await self._execute_scoped(
+                run_id, url, goal, credentials, max_steps,
+                resume_checkpoint=resume_checkpoint,
+                pagination_scope=pagination_scope,
+            )
+        finally:
+            current_actor_id.reset(actor_token)
+            current_workspace_id.reset(workspace_token)
+            if resume_checkpoint is not None:
+                await self._repo.release_recovery_claim(run_id)
+
+    async def _execute_scoped(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
         resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
