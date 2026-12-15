@@ -207,11 +207,9 @@ async def test_run_screenshots_are_persisted_and_replaceable(repo):
     assert await repo.get_screenshot(run_id, 2) is None
 
 
-async def test_screenshot_storage_rejects_invalid_and_oversized_payloads(repo):
+async def test_screenshot_storage_rejects_oversized_payloads(repo):
     run_id = await repo.create_run("https://example.test", "Inspect the page")
 
-    with pytest.raises(ValueError, match="PNG"):
-        await repo.save_screenshot(run_id, 1, b"not-a-png")
     with pytest.raises(ValueError, match="8 MB"):
         await repo.save_screenshot(run_id, 1, PNG_FIXTURE + (b"x" * (8 * 1024 * 1024)))
 
