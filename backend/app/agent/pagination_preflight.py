@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -138,6 +139,16 @@ async def preflight_pagination_scope(page, scope: dict[str, Any]) -> FrozenPagin
         if _origin(final_url) != _origin(entry_url):
             raise PaginationScopeRejected("Entry page redirected to a different origin")
 
+        selector_errors = await page.evaluate(
+            """selectors => selectors.map(selector => {
+                try { document.querySelectorAll(selector); return null; }
+                catch (error) { return error.name || "SyntaxError"; }
+            })""",
+            [normalized["item_selector"], normalized["next_selector"], normalized["terminal_selector"]],
+        )
+        if any(selector_errors):
+            raise PaginationScopeRejected("One or more supplied selectors are not valid CSS")
+
         item_locator = page.locator(normalized["item_selector"])
         item_count = await item_locator.count()
         if item_count < 1:
@@ -168,6 +179,8 @@ async def preflight_pagination_scope(page, scope: dict[str, Any]) -> FrozenPagin
             href = await next_locator.first.get_attribute("href")
             if tag_name != "a" or not href:
                 raise PaginationScopeRejected("Pagination must use a real anchor with an href; buttons and load-more controls are unsupported")
+            if not await next_locator.first.is_visible() or not await next_locator.first.is_enabled():
+                raise PaginationScopeRejected("The next-page anchor must be visible and enabled")
             next_target = urljoin(final_url, href)
             if _origin(next_target) != _origin(entry_url):
                 raise PaginationScopeRejected("The next-page link must remain on the entry origin")
@@ -176,6 +189,8 @@ async def preflight_pagination_scope(page, scope: dict[str, Any]) -> FrozenPagin
         else:
             if terminal_count != 1:
                 raise PaginationScopeRejected("Without a next link, exactly one terminal control must be present")
+            if not await terminal_locator.first.is_visible():
+                raise PaginationScopeRejected("The terminal control must be visible")
             disabled = await terminal_locator.first.get_attribute("disabled")
             aria_disabled = await terminal_locator.first.get_attribute("aria-disabled")
             if disabled is None and aria_disabled != "true":
@@ -215,6 +230,7 @@ async def preflight_pagination_scope(page, scope: dict[str, Any]) -> FrozenPagin
             "browser": browser_metadata,
             "contract_version": CONTRACT_VERSION,
             "verifier_version": VERIFIER_VERSION,
+            "code_sha": os.getenv("GIT_COMMIT_SHA") or os.getenv("RENDER_GIT_COMMIT") or "unknown",
         },
     }
     payload_json = json.dumps(frozen, sort_keys=True, separators=(",", ":"))
