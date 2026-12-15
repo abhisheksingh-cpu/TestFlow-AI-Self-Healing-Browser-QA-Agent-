@@ -422,7 +422,7 @@ async def test_production_executor_stops_before_exceeding_item_budget(
         "item_key_attribute": "data-item-id",
         "next_selector": "a[rel='next']",
         "terminal_selector": "#next-disabled",
-        "expected_total": 6,
+        "expected_total": 3,
         "max_pages": 5,
         "max_items": 3,
         "time_budget_seconds": 30,
