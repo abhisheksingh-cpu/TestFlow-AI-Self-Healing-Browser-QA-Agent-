@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.evidence import is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_product_report, verify_read_only_report
+from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_inventory_goal, is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_catalogue_inventory_report, verify_product_report, verify_read_only_report
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -821,6 +821,18 @@ class GraphAgent(Agent):
                 # already present on the start page or was omitted by the model.
                 if report_error is None:
                     evidence = product_report_evidence(action.summary, page_text)
+            elif action.action == "done" and is_catalogue_inventory_goal(state["goal"]):
+                observation = Observation.model_validate(state["observation"])
+                report_error = verify_catalogue_inventory_report(action.summary, observation)
+                if report_error is None:
+                    first_url = state.get("page_evidence", [{}])[0].get("url", page_url)
+                    if page_url.rstrip("/") != first_url.rstrip("/"):
+                        report_error = "The catalogue inventory task changed pages; the first-page URL was not preserved."
+                    else:
+                        candidate = catalogue_inventory_evidence(observation)
+                        evidence = verified_evidence(candidate, page_text, self._start_text, page_title=page_title, start_title=self._start_title, allow_existing=True)
+                        if evidence is None:
+                            report_error = "The verified catalogue card evidence could not be confirmed on the final page."
             elif action.action == "done" and is_read_only_goal(state["goal"]):
                 report_error = verify_read_only_report(
                     action.summary, Observation.model_validate(state["observation"]), state["goal"]
