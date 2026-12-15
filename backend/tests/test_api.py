@@ -56,6 +56,50 @@ def wait_for_suite(client, execution_id, timeout=5.0):
     raise AssertionError("suite execution did not finish in time")
 
 
+def test_explicit_pagination_is_rejected_while_feature_flag_is_off(tmp_path):
+    payload = {
+        "url": "http://demo.test/catalogue",
+        "goal": "Inspect all products in the catalogue",
+        "pagination_scope": {
+            "entry_url": "http://demo.test/catalogue",
+            "item_selector": "article[data-sku]",
+            "item_key_attribute": "data-sku",
+            "next_selector": "a[rel='next']",
+            "terminal_selector": "#next-disabled",
+            "expected_total": 4,
+            "max_pages": 5,
+            "max_items": 10,
+            "time_budget_seconds": 30,
+        },
+    }
+    with api(tmp_path, []) as client:
+        response = client.post("/api/runs", json=payload)
+    assert response.status_code == 403
+    assert "disabled" in response.json()["detail"]
+
+
+def test_explicit_pagination_fails_closed_until_graph_integration(tmp_path):
+    payload = {
+        "url": "http://demo.test/catalogue",
+        "goal": "Inspect all products in the catalogue",
+        "pagination_scope": {
+            "entry_url": "http://demo.test/catalogue",
+            "item_selector": "article[data-sku]",
+            "item_key_attribute": "data-sku",
+            "next_selector": "a[rel='next']",
+            "terminal_selector": "#next-disabled",
+            "expected_total": 4,
+            "max_pages": 5,
+            "max_items": 10,
+            "time_budget_seconds": 30,
+        },
+    }
+    with api(tmp_path, [], pagination_enabled=True) as client:
+        response = client.post("/api/runs", json=payload)
+    assert response.status_code == 503
+    assert "not available" in response.json()["detail"]
+
+
 def test_health(tmp_path):
     with api(tmp_path, []) as client:
         assert client.get("/health").json()["status"] == "ok"
