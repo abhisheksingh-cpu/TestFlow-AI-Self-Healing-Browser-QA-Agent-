@@ -196,3 +196,70 @@ def test_oracle_logs_are_isolated_by_session(pagination_oracle_server):
 
     assert _oracle(pagination_oracle_server, "session-a")["served_pages"] == [1]
     assert _oracle(pagination_oracle_server, "session-b")["served_pages"] == [2]
+
+
+
+@pytest.mark.asyncio
+async def test_playwright_traversal_is_scored_by_independent_oracle(
+    pagination_oracle_server, tmp_path
+):
+    """Real Chromium collects its own ledger; fixture-owned truth scores it."""
+    from app.agent.pagination import PASS, verify_pagination_ledger
+    from app.agent.pagination_traversal import traverse_next_link_pages
+    from app.browser.playwright_browser import PlaywrightRuntime
+    from app.config import Settings
+
+    session = "playwright-complete-crawl"
+    entry_url = (
+        f"{pagination_oracle_server.url}/paginated-shop?"
+        + urlencode({"session": session, "page": 1})
+    )
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        allow_private_urls=True,
+        page_timeout_ms=5000,
+        action_timeout_ms=1200,
+    )
+    runtime = PlaywrightRuntime(settings)
+    try:
+        await runtime.start()
+    except Exception as exc:
+        pytest.skip(f"Chromium unavailable for pagination traversal: {exc}")
+
+    try:
+        async with runtime.new_session() as browser:
+            ledger, bookend = await traverse_next_link_pages(
+                browser._page,
+                {
+                    "entry_url": entry_url,
+                    "max_pages": 5,
+                    "max_items": 10,
+                    "expected_total": 6,
+                    "item_selector": "article[data-item-id]",
+                    "item_key_attribute": "data-item-id",
+                    "next_selector": "a[rel='next']",
+                    "terminal_selector": "#next-disabled",
+                    "settle_timeout_ms": 5000,
+                },
+            )
+    finally:
+        await runtime.close()
+
+    verification = verify_pagination_ledger(
+        {
+            "entry_url": entry_url,
+            "max_pages": 5,
+            "max_items": 10,
+            "expected_total": 6,
+        },
+        ledger,
+        final_observation=bookend,
+    )
+    truth = _oracle(pagination_oracle_server, session)
+
+    assert verification.verdict == PASS, verification.reasons
+    assert verification.item_keys == tuple(truth["inventory_ids"])
+    assert [page["ordinal"] for page in ledger] == [1, 2, 3]
+    # The final page-one request is the independent first-page bookend.
+    assert truth["served_pages"] == [1, 2, 3, 1]
