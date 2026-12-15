@@ -15,7 +15,7 @@ from app.agent.pagination_preflight import (
     preflight_pagination_scope,
 )
 from app.agent.pagination_traversal import traverse_next_link_pages
-from app.security import validate_url
+from app.security import UrlNotAllowedError, validate_url
 
 
 async def execute_pagination_scope(
@@ -90,7 +90,7 @@ async def execute_pagination_scope(
                 ],
                 "inventory": inventory,
             }
-    except PaginationScopeRejected as exc:
+    except (PaginationScopeRejected, UrlNotAllowedError) as exc:
         return {"verdict": "REJECTED_SCOPE", "reasons": [str(exc)], "page_count": 0, "item_count": 0}
     except PaginationPreflightInconclusive as exc:
         return {"verdict": INCONCLUSIVE, "reasons": [str(exc)], "page_count": 0, "item_count": 0}
