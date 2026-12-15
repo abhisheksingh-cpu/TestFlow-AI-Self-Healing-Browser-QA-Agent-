@@ -170,4 +170,5 @@ async def test_chromium_does_not_bypass_proxy_for_loopback():
         await runtime.close()
         server.close()
         await server.wait_closed()
-    assert hits == 0, "Chromium bypassed the egress proxy for a loopback destination"
+    assert runtime._egress.denied_destinations >= 1, "The proxy did not record a loopback destination denial"
+    assert hits == 0, "A loopback request reached the origin despite proxy enforcement"
