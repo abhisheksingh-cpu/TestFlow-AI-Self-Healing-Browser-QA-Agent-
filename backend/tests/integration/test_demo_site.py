@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.agent.evidence import verify_catalogue_inventory_report
+from app.agent.evidence import verify_catalogue_inventory_report, verify_table_inventory_report
 from app.browser.dom import COVER_JS
 from app.browser.playwright_browser import PlaywrightRuntime
 from app.config import Settings
@@ -15,6 +15,7 @@ pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
 DEMO = (ROOT / "demo-site" / "index.html").as_uri()
 CATALOGUE = (ROOT / "demo-site" / "fixtures" / "catalogue.html").as_uri()
+TABLE_FIXTURE = (ROOT / "demo-site" / "fixtures" / "table-inventory.html").as_uri()
 
 
 @pytest.fixture
@@ -130,3 +131,33 @@ async def test_live_catalogue_verifier_rejects_missing_availability(runtime):
         verdict = verify_catalogue_inventory_report(report, observation)
         assert verdict is not None
         assert "missing a readable title, price, or availability" in verdict
+
+
+
+async def test_live_table_structure_and_inventory_verifier(runtime):
+    """Capture real table rows through Playwright and reject omissions/value drift."""
+    valid_report = (
+        "| Region | Orders | Revenue |\\n"
+        "| --- | ---: | ---: |\\n"
+        "| North | 12 | $1,200 |\\n"
+        "| South | 9 | $875 |\\n"
+        "| West | 15 | $1,640 |"
+    )
+    async with runtime.new_session() as browser:
+        await browser.open(TABLE_FIXTURE)
+        observation = await browser.observe(60)
+        tables = [item for item in observation.structures if item.get("kind") == "table"]
+        assert len(tables) == 1
+        assert tables[0]["rows"] == [
+            ["Region", "Orders", "Revenue"],
+            ["North", "12", "$1,200"],
+            ["South", "9", "$875"],
+            ["West", "15", "$1,640"],
+        ]
+        assert verify_table_inventory_report(valid_report, observation) is None
+        assert verify_table_inventory_report(
+            valid_report.replace("| West | 15 | $1,640 |", ""), observation
+        ) is not None
+        assert verify_table_inventory_report(
+            valid_report.replace("| South | 9 | $875 |", "| South | 99 | $875 |"), observation
+        ) is not None
