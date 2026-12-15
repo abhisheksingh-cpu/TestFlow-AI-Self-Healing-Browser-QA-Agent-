@@ -1,0 +1,151 @@
+"""Bounded, deterministic Playwright traversal for explicitly scoped next-link inventories.
+
+This component does not ask an LLM to choose pages or decide completeness. Callers
+must supply the item identity and pagination selectors as part of an explicit
+workflow scope. The resulting ledger is verified separately by pagination.py.
+"""
+from __future__ import annotations
+
+import asyncio
+from urllib.parse import urljoin
+
+from playwright.async_api import Error as PlaywrightError
+
+from app.agent.pagination import item_fingerprint
+
+
+async def _settle(page, timeout_ms: int) -> bool:
+    """Wait for a stable document boundary; return whether the page settled."""
+    try:
+        await page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
+        try:
+            await page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 1500))
+        except PlaywrightError:
+            # Some sites keep long-polling connections open. DOM readiness is
+            # still useful, but the caller must treat this as weaker evidence.
+            pass
+        return await page.evaluate("document.readyState === 'complete'")
+    except PlaywrightError:
+        return False
+
+
+async def _item_keys(page, selector: str, attribute: str) -> list[str] | None:
+    try:
+        values = await page.locator(selector).evaluate_all(
+            "(elements, attribute) => elements.map(element => element.getAttribute(attribute))",
+            attribute,
+        )
+    except PlaywrightError:
+        return None
+    if any(not isinstance(value, str) or not value.strip() for value in values):
+        return None
+    return [value.strip() for value in values]
+
+
+async def _terminal_witness(page, selector: str) -> dict | None:
+    try:
+        locator = page.locator(selector)
+        if await locator.count() == 0:
+            return None
+        element = locator.first
+        aria_disabled = await element.get_attribute("aria-disabled")
+        disabled = await element.get_attribute("disabled")
+        if aria_disabled == "true" or disabled is not None:
+            return {"kind": "disabled_next", "value": True}
+    except PlaywrightError:
+        return None
+    return None
+
+
+async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
+    """Visit a bounded sequence of rel=next pages and return ledger + fresh bookend.
+
+    Required spec fields:
+      entry_url, max_pages, max_items, item_selector, item_key_attribute,
+      terminal_selector.
+
+    The next target is discovered only from the configured next_selector
+    (default: a[rel='next']). This deliberately does not guess numbered-page
+    links, buttons, infinite scroll, or site-specific pagination controls.
+    """
+    entry_url = spec.get("entry_url")
+    max_pages = spec.get("max_pages")
+    max_items = spec.get("max_items")
+    item_selector = spec.get("item_selector")
+    item_key_attribute = spec.get("item_key_attribute")
+    terminal_selector = spec.get("terminal_selector")
+    next_selector = spec.get("next_selector", "a[rel='next']")
+    timeout_ms = spec.get("settle_timeout_ms", 5000)
+
+    if not isinstance(entry_url, str) or not entry_url.strip():
+        raise ValueError("entry_url is required")
+    if not isinstance(max_pages, int) or max_pages < 1:
+        raise ValueError("max_pages must be a positive integer")
+    if not isinstance(max_items, int) or max_items < 1:
+        raise ValueError("max_items must be a positive integer")
+    if not all(isinstance(value, str) and value.strip() for value in (
+        item_selector, item_key_attribute, terminal_selector, next_selector
+    )):
+        raise ValueError("Explicit item identity and pagination selectors are required")
+    if not isinstance(timeout_ms, int) or not 100 <= timeout_ms <= 30000:
+        raise ValueError("settle_timeout_ms must be between 100 and 30000")
+
+    ledger: list[dict] = []
+    requested_url = entry_url
+
+    for ordinal in range(1, max_pages + 1):
+        try:
+            await page.goto(requested_url, wait_until="domcontentloaded", timeout=timeout_ms)
+        except PlaywrightError:
+            break
+
+        settled = await _settle(page, timeout_ms)
+        final_url = page.url
+        keys = await _item_keys(page, item_selector, item_key_attribute)
+        if keys is None:
+            keys = []
+
+        next_url = None
+        terminal = await _terminal_witness(page, terminal_selector)
+        try:
+            next_link = page.locator(next_selector).first
+            if await page.locator(next_selector).count() > 0:
+                href = await next_link.get_attribute("href")
+                is_enabled = await next_link.is_enabled()
+                if href and is_enabled:
+                    next_url = urljoin(final_url, href)
+                elif not terminal:
+                    terminal = None
+        except PlaywrightError:
+            next_url = None
+
+        ledger.append({
+            "ordinal": ordinal,
+            "requested_url": requested_url,
+            "final_url": final_url,
+            "next_url": next_url,
+            "item_keys": keys,
+            "fingerprint": item_fingerprint(keys),
+            "settled": settled and keys is not None,
+            "terminal_witness": terminal if next_url is None else None,
+        })
+
+        if next_url is None:
+            break
+        requested_url = next_url
+
+    # Revisit the declared entry URL to obtain a fresh first-page bookend.
+    # This is intentionally outside the traversal ledger and is independently
+    # visible to the fixture server's request log.
+    try:
+        await page.goto(entry_url, wait_until="domcontentloaded", timeout=timeout_ms)
+        bookend_settled = await _settle(page, timeout_ms)
+        bookend_keys = await _item_keys(page, item_selector, item_key_attribute)
+    except PlaywrightError:
+        bookend_settled = False
+        bookend_keys = None
+
+    final_observation = {}
+    if bookend_settled and bookend_keys is not None:
+        final_observation["entry_fingerprint"] = item_fingerprint(bookend_keys)
+    return ledger, final_observation
