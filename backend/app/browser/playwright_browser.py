@@ -271,6 +271,7 @@ class PlaywrightRuntime:
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
         self._egress = EgressProxy(allow_private=settings.allow_private_urls)
+        self._proxy_username: str | None = None
 
     async def start(self) -> None:
         if self._settings.browser_engine != "chromium":
@@ -278,8 +279,18 @@ class PlaywrightRuntime:
         self._playwright = await async_playwright().start()
         try:
             await self._egress.start()
+            self._proxy_username, proxy_password = self._egress.issue_credentials()
             engine = getattr(self._playwright, self._settings.browser_engine)
-            launch_options = {"headless": self._settings.headless, "proxy": {"server": self._egress.url, "bypass": "<-loopback>"}}
+            # A single launch-level proxy avoids per-context bypass configuration drift.
+            launch_options = {
+                "headless": self._settings.headless,
+                "proxy": {
+                    "server": self._egress.url,
+                    "username": self._proxy_username,
+                    "password": proxy_password,
+                    "bypass": "<-loopback>",
+                },
+            }
             if self._settings.browser_engine == "chromium":
                 launch_options["channel"] = self._settings.browser_channel or None
                 launch_options["args"] = [
@@ -294,13 +305,13 @@ class PlaywrightRuntime:
                     "--disable-gpu",
                     "--disable-quic",
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                    "--proxy-bypass-list=<-loopback>",
                 ]
                 if self._settings.browser_no_sandbox:
                     launch_options["args"].append("--no-sandbox")
             self._browser = await engine.launch(**launch_options)
         except Exception:
             await self._egress.close()
+            self._proxy_username = None
             await self._playwright.stop()  # do not leave the Playwright driver process running
             raise
 
@@ -310,25 +321,15 @@ class PlaywrightRuntime:
         if self._playwright:
             await self._playwright.stop()
         await self._egress.close()
+        self._proxy_username = None
 
     @asynccontextmanager
     async def new_session(self) -> AsyncIterator[PlaywrightSession]:
         assert self._browser is not None, "runtime.start() was not called"
-        username, password = self._egress.issue_credentials()
-        context = None
+        # Every context inherits the browser's authenticated launch-level proxy.
+        context = await self._browser.new_context(viewport={"width": 1280, "height": 720})
         try:
-            context = await self._browser.new_context(
-                viewport={"width": 1280, "height": 720},
-                proxy={
-                    "server": self._egress.url,
-                    "username": username,
-                    "password": password,
-                    "bypass": "<-loopback>",
-                },
-            )
             page = await context.new_page()
             yield PlaywrightSession(page, self._settings)
         finally:
-            if context is not None:
-                await context.close()  # always release cookies, tabs and memory
-            self._egress.revoke_credentials(username)
+            await context.close()  # always release cookies, tabs and memory
