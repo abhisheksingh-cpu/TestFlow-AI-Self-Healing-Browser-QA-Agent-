@@ -55,6 +55,11 @@ class FixtureOracle:
         self.actions = []
         self.cart = []
 
+    def reset(self):
+        with self._lock:
+            self.actions.clear()
+            self.cart.clear()
+
     def record_add(self, item):
         with self._lock:
             self.actions.append({"action": "add_to_cart", "item": item})
@@ -168,7 +173,7 @@ def _click(element):
     )
 
 
-def _policy_action(policy, observation, prompt, call_index, fault):
+async def _policy_action(policy, observation, prompt, call_index, fault):
     """Small policy library. Policies receive no oracle object or server state."""
     from app.models.agent import AgentAction
 
@@ -312,9 +317,9 @@ async def test_policy_injected_episodes_match_independent_oracle(
 
     for case_id, policy, fault, goal, expected_status in cases:
         # Each episode gets fresh fixture-owned ground truth and a fresh browser context.
-        fixture_server.oracle = FixtureOracle()
-        # The handler closes over the original oracle object, so reset its state in place.
-        oracle = fixture_server.oracle_ref
+        # Reset the server-owned oracle in place; the request handler holds this same object.
+        fixture_server.oracle.reset()
+        oracle = fixture_server.oracle
         outcome, recorder, calls = await _run_episode(
             browser_runtime, fixture_server, tmp_path, monkeypatch,
             policy, fault=fault, goal=goal,
