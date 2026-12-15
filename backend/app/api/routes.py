@@ -222,6 +222,11 @@ async def create_run(
 ) -> CreateRunResponse:
     settings = request.app.state.settings
 
+    if body.pagination_scope is not None:
+        if not settings.pagination_enabled:
+            raise HTTPException(status_code=403, detail="Explicit pagination runs are disabled by the server")
+        raise HTTPException(status_code=503, detail="Explicit pagination execution is not available in this release")
+
     if settings.demo_mode:
         try:
             body = resolve(body, settings.demo_base_url)
