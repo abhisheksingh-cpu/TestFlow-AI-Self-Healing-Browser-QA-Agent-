@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     run_timeout_seconds: int = 180
     max_heal_attempts: int = 2
     max_concurrent_runs: int = 1
+    pagination_enabled: bool = False  # opt-in production pagination; disabled until graph integration is deployed
 
     # Week 2: agent engine, human approval, tracing, cost
     agent_engine: Literal["loop", "graph"] = "loop"  # "graph" = LangGraph version
