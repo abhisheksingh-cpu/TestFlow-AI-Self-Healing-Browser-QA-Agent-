@@ -27,7 +27,7 @@ class PaginationVerification:
 
 def item_fingerprint(item_keys: list[str] | tuple[str, ...]) -> str:
     """Stable SHA-256 fingerprint for an ordered page inventory."""
-    payload = "\\n".join(str(key) for key in item_keys).encode("utf-8")
+    payload = chr(10).join(str(key) for key in item_keys).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 
