@@ -173,11 +173,21 @@ STRUCTURE_JS = r"""
     })).filter(x => x.text || x.label);
   const tables = [...document.querySelectorAll("table,[role='table'],[role='grid']")]
     .filter(visible).slice(0, 8).map(table => {
-      const rows = [...table.querySelectorAll("tr,[role='row']")].slice(0, 30).map(row =>
+      const allRows = [...table.querySelectorAll("tr,[role='row']")];
+      const rows = allRows.slice(0, 30).map(row =>
         [...row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']")]
           .slice(0, 16).map(cell => clean(cell.innerText, 120))
       ).filter(row => row.length);
-      return {kind:"table", label:clean(table.getAttribute("aria-label") || table.querySelector("caption")?.innerText), rows};
+      const hasWideRow = allRows.some(row =>
+        row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']").length > 16
+      );
+      return {
+        kind:"table",
+        label:clean(table.getAttribute("aria-label") || table.querySelector("caption")?.innerText),
+        rows,
+        row_count:allRows.length,
+        truncated:allRows.length > 30 || hasWideRow
+      };
     });
   const lists = [...document.querySelectorAll("ul,ol,[role='list']")]
     .filter(visible).slice(0, 10).map(list => ({
