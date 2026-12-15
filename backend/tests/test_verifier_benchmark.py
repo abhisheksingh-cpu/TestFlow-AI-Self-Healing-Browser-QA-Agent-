@@ -15,6 +15,8 @@ from app.agent.evidence import (
     verify_catalogue_inventory_report,
     verify_product_report,
     verify_read_only_report,
+    is_table_inventory_goal,
+    verify_table_inventory_report,
 )
 from app.models.agent import Observation, PageElement
 
@@ -139,6 +141,69 @@ def _product_report(
     )
 
 
+
+
+TABLE_ROWS = [
+    ["Region", "Orders", "Revenue"],
+    ["North", "12", "$1,200"],
+    ["South", "9", "$875"],
+    ["West", "15", "$1,640"],
+]
+TABLE_REPORT = (
+    "| Region | Orders | Revenue |\n"
+    "| --- | ---: | ---: |\n"
+    "| North | 12 | $1,200 |\n"
+    "| South | 9 | $875 |\n"
+    "| West | 15 | $1,640 |"
+)
+TABLE_GOAL = "Inspect the table and report every row and every cell exactly as displayed."
+
+
+def _table_result(summary: str, rows: list[list[str]] | None = None, table_count: int = 1) -> str | None:
+    observation = Observation(
+        url="https://shop.test/reports/",
+        title="Regional report",
+        elements=[],
+        structures=[
+            {"kind": "table", "label": "Regional sales", "rows": TABLE_ROWS if rows is None else rows, "has_header": True}
+            for _ in range(table_count)
+        ],
+    )
+    return verify_table_inventory_report(summary, observation)
+
+
+def test_table_inventory_goal_requires_explicit_complete_scope():
+    assert is_table_inventory_goal(TABLE_GOAL)
+    assert not is_table_inventory_goal("Read the first row of the table.")
+    assert not is_table_inventory_goal("Inspect the page and report every button.")
+    assert not is_table_inventory_goal("Inspect the table and delete every row.")
+
+
+def test_table_inventory_verifier_rejects_ambiguous_or_unstructured_tables():
+    assert "No visible table" in verify_table_inventory_report(
+        TABLE_REPORT, Observation(url="https://shop.test", title="x", elements=[], structures=[])
+    )
+    assert "exactly one visible table" in _table_result(TABLE_REPORT, table_count=2)
+    no_header = Observation(
+        url="https://shop.test", title="x", elements=[],
+        structures=[{"kind": "table", "rows": TABLE_ROWS, "has_header": False}],
+    )
+    assert "no explicit header row" in verify_table_inventory_report(TABLE_REPORT, no_header)
+    assert "inconsistent column counts" in _table_result(
+        TABLE_REPORT, rows=[["A", "B"], ["1"]]
+    )
+
+    truncated = Observation(
+        url="https://shop.test",
+        title="x",
+        elements=[],
+        structures=[{"kind": "table", "rows": TABLE_ROWS, "row_count": 31, "has_header": True, "truncated": True}],
+    )
+    assert "exceeds the supported row or column limit" in verify_table_inventory_report(
+        TABLE_REPORT, truncated
+    )
+
+
 def build_cases() -> list[EvaluationCase]:
     """Return named positive and negative cases with known expected verdicts."""
     cases = [
@@ -257,6 +322,15 @@ def build_cases() -> list[EvaluationCase]:
             else None,
         ),
     ]
+    cases.extend([
+        EvaluationCase("table.complete_exact_inventory", True, lambda: _table_result(TABLE_REPORT)),
+        EvaluationCase("table.omitted_row", False, lambda: _table_result(TABLE_REPORT.replace("| West | 15 | $1,640 |", ""))),
+        EvaluationCase("table.incorrect_cell_value", False, lambda: _table_result(TABLE_REPORT.replace("| South | 9 | $875 |", "| South | 99 | $875 |"))),
+        EvaluationCase("table.invented_row", False, lambda: _table_result(TABLE_REPORT + "\n| East | 4 | $300 |")),
+        EvaluationCase("table.incorrect_column_header", False, lambda: _table_result(TABLE_REPORT.replace("Revenue", "Profit"))),
+        EvaluationCase("table.incorrect_cell_case", False, lambda: _table_result(TABLE_REPORT.replace("North", "north"))),
+        EvaluationCase("table.missing_cell", False, lambda: _table_result(TABLE_REPORT.replace("| West | 15 | $1,640 |", "| West | 15 |"))),
+    ])
     return cases
 
 
