@@ -118,7 +118,7 @@ def build_prompt(
     error_block = f"\nLAST ACTION FAILED: {last_error}\n" if last_error else ""
     retrieval_goal = bool(re.search(r"\b(find|search|browse|list|look up|identify|compare|research|report|extract|verify|check|confirm|inspect|explore|details?|titles?|prices?|availability|stock|rating|description|balance|amount|status|count|date|time|address|email|phone|name|number|total|result|value|field|books?|jobs?|roles?|openings|articles?|products?|orders?|accounts?)\b", goal, re.IGNORECASE))
     page_content = observation.visible_text[:5000] if retrieval_goal else "(omitted for non-retrieval tasks)"
-    catalogue_inventory = bool(re.search(r"\\b(?:every|each|all)\\b.{0,160}\\b(?:visible\\s+)?(?:book|product)\\s+cards?\\b", goal, re.IGNORECASE | re.DOTALL))
+    catalogue_inventory = bool(re.search(r"\b(?:every|each|all)\b.{0,160}\b(?:visible\s+)?(?:book|product)\s+cards?\b", goal, re.IGNORECASE | re.DOTALL))
     if catalogue_inventory:
         card_regions = [item for item in observation.structures if item.get("kind") == "card"]
         structure_content = json.dumps(card_regions, ensure_ascii=False)[:14000] if card_regions else "(no product cards detected)"
