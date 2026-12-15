@@ -93,6 +93,39 @@ async def test_catalogue_inventory_does_not_require_product_url_or_model_evidenc
     assert recorder.steps[-1].evidence == "A Light in the Attic"
 
 
+async def test_catalogue_inventory_accepts_full_dom_title_when_visible_text_is_clipped(tmp_path):
+    visible = "A Light in the ... £51.77 In stock (22 available) Tipping the Velvet £53.74 In stock (20 available)"
+    cards = [
+        {
+            "kind": "card",
+            "label": "A Light in the ...",
+            "text": "A Light in the ... £51.77 In stock (22 available)",
+            "title_candidates": ["A Light in the Attic"],
+            "links": [{"text": "A Light in the ...", "title": "A Light in the Attic", "href": "https://books.test/book-1"}],
+        },
+        {
+            "kind": "card",
+            "label": "Tipping the Velvet",
+            "text": "Tipping the Velvet £53.74 In stock (20 available)",
+            "title_candidates": ["Tipping the Velvet"],
+            "links": [{"text": "Tipping the Velvet", "title": "Tipping the Velvet", "href": "https://books.test/book-2"}],
+        },
+    ]
+    observation = make_obs("A Light in the ...", "Tipping the Velvet").model_copy(
+        update={"visible_text": visible, "structures": cards}
+    )
+    browser = FakeBrowser([observation], page_texts=["Books to Scrape", visible])
+    goal = "Inspect every visible book card on the first catalogue page. Report each book's exact title, displayed price, and availability status. Do not open individual books or navigate to another page."
+    summary = (
+        "1. A Light in the Attic — £51.77 — In stock (22 available)\n"
+        "2. Tipping the Velvet — £53.74 — In stock (20 available)"
+    )
+    agent, browser, recorder, _ = build(tmp_path, [reply(action="done", summary=summary)], browser)
+    outcome = await agent.run(browser=browser, start_url="http://demo.test/", goal=goal, credentials={}, max_steps=3)
+    assert outcome.status == "passed", outcome.summary
+    assert recorder.steps[-1].evidence == "A Light in the Attic"
+
+
 async def test_agent_heals_after_a_failed_action(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
     outcome = await run(agent, browser)

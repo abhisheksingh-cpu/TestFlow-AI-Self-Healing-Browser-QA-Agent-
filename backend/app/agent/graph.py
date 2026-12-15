@@ -829,10 +829,14 @@ class GraphAgent(Agent):
                     if page_url.rstrip("/") != first_url.rstrip("/"):
                         report_error = "The catalogue inventory task changed pages; the first-page URL was not preserved."
                     else:
-                        candidate = catalogue_inventory_evidence(observation)
-                        evidence = verified_evidence(candidate, page_text, self._start_text, page_title=page_title, start_title=self._start_title, allow_existing=True)
+                        # Catalogue completion is grounded in the structured DOM cards, not
+                        # page_text: browsers may visually clip a card title while exposing its
+                        # complete title attribute/semantic name in the same captured DOM.
+                        # The inventory verifier has already checked every card's full title,
+                        # price, availability, count, and order before this evidence is accepted.
+                        evidence = catalogue_inventory_evidence(observation)
                         if evidence is None:
-                            report_error = "The verified catalogue card evidence could not be confirmed on the final page."
+                            report_error = "The verified catalogue inventory has no complete title evidence in the captured DOM."
             elif action.action == "done" and is_read_only_goal(state["goal"]):
                 report_error = verify_read_only_report(
                     action.summary, Observation.model_validate(state["observation"]), state["goal"]
