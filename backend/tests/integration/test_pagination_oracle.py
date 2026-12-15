@@ -1,4 +1,4 @@
-"""Server-owned ground truth for deterministic multi-page pagination tests.
+"""Server-owned ground truth and browser-level pagination fault injection.
 
 The oracle records pages served by the fixture HTTP server. It never reads a
 TestFlow traversal ledger, browser observation, or LLM report.
@@ -16,8 +16,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "demo-site" / "fixtures" / "paginated-oracle-shop.html"
 
-# This mapping is the oracle's source of truth. It is deliberately separate
-# from the HTML rendered to the browser and from any agent-produced evidence.
 GROUND_TRUTH = {
     1: (
         {"id": "book-001", "title": "Reliable Systems", "price": "£12.50", "availability": "In stock"},
@@ -54,6 +52,7 @@ class PaginationOracleServer:
                 parsed = urlsplit(self.path)
                 params = parse_qs(parsed.query)
                 session = params.get("session", [""])[0]
+                fault = params.get("fault", [""])[0]
                 if not session or len(session) > 80:
                     self.send_error(400)
                     return
@@ -70,25 +69,37 @@ class PaginationOracleServer:
                     with oracle._lock:
                         oracle._served_pages.setdefault(session, []).append(page_number)
 
+                    content_page = page_number
+                    if fault == "stale_middle" and page_number == 2:
+                        content_page = 1
                     cards = []
-                    for item in GROUND_TRUTH[page_number]:
-                        cards.append(
-                            '<article data-item-id="{id}">'
-                            '<h2>{title}</h2><p>{price}</p><p>{availability}</p>'
-                            '</article>'.format(**item)
-                        )
-                    previous = (
-                        '<a rel="prev" href="/paginated-shop?{query}">Previous</a>'.format(
-                            query=urlencode({"session": session, "page": page_number - 1})
-                        )
-                        if page_number > 1 else ""
-                    )
+                    if not (fault == "empty_middle" and page_number == 2):
+                        for item in GROUND_TRUTH[content_page]:
+                            cards.append(
+                                '<article data-item-id="{id}">'
+                                '<h2>{title}</h2><p>{price}</p><p>{availability}</p>'
+                                '</article>'.format(**item)
+                            )
+
+                    next_page = page_number + 1
+                    if fault == "skip_middle" and page_number == 1:
+                        next_page = 3
+                    elif fault == "repeat_link" and page_number == 2:
+                        next_page = 1
+                    suppress_next = fault == "premature_stop" and page_number == 1
+                    has_next = not suppress_next and next_page in GROUND_TRUTH
                     next_link = (
                         '<a rel="next" href="/paginated-shop?{query}">Next</a>'.format(
-                            query=urlencode({"session": session, "page": page_number + 1})
+                            query=urlencode({"session": session, "page": next_page, "fault": fault})
                         )
-                        if page_number < len(GROUND_TRUTH) else
+                        if has_next else
                         '<span id="next-disabled" aria-disabled="true">No next page</span>'
+                    )
+                    previous = (
+                        '<a rel="prev" href="/paginated-shop?{query}">Previous</a>'.format(
+                            query=urlencode({"session": session, "page": page_number - 1, "fault": fault})
+                        )
+                        if page_number > 1 else ""
                     )
                     body = (
                         template.replace("{{PAGE}}", str(page_number))
@@ -159,6 +170,47 @@ def _oracle(server, session):
     return _get_json(f"{server.url}/oracle/pagination?{query}")
 
 
+async def _run_browser_traversal(server, session, fault, tmp_path):
+    from app.agent.pagination_traversal import traverse_next_link_pages
+    from app.browser.playwright_browser import PlaywrightRuntime
+    from app.config import Settings
+
+    query = {"session": session, "page": 1, "fault": fault}
+    entry_url = f"{server.url}/paginated-shop?{urlencode(query)}"
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        allow_private_urls=True,
+        page_timeout_ms=5000,
+        action_timeout_ms=1200,
+    )
+    runtime = PlaywrightRuntime(settings)
+    try:
+        await runtime.start()
+    except Exception as exc:
+        pytest.skip(f"Chromium unavailable for pagination traversal: {exc}")
+
+    try:
+        async with runtime.new_session() as browser:
+            ledger, bookend = await traverse_next_link_pages(
+                browser._page,
+                {
+                    "entry_url": entry_url,
+                    "max_pages": 5,
+                    "max_items": 10,
+                    "expected_total": 6,
+                    "item_selector": "article[data-item-id]",
+                    "item_key_attribute": "data-item-id",
+                    "next_selector": "a[rel='next']",
+                    "terminal_selector": "#next-disabled",
+                    "settle_timeout_ms": 5000,
+                },
+            )
+    finally:
+        await runtime.close()
+    return entry_url, ledger, bookend
+
+
 def test_oracle_exposes_ground_truth_and_server_owned_page_log(pagination_oracle_server):
     session = "complete-crawl"
     pages = [_visit(pagination_oracle_server, session, number) for number in (1, 2, 3)]
@@ -198,61 +250,18 @@ def test_oracle_logs_are_isolated_by_session(pagination_oracle_server):
     assert _oracle(pagination_oracle_server, "session-b")["served_pages"] == [2]
 
 
-
 @pytest.mark.asyncio
 async def test_playwright_traversal_is_scored_by_independent_oracle(
     pagination_oracle_server, tmp_path
 ):
-    """Real Chromium collects its own ledger; fixture-owned truth scores it."""
     from app.agent.pagination import PASS, verify_pagination_ledger
-    from app.agent.pagination_traversal import traverse_next_link_pages
-    from app.browser.playwright_browser import PlaywrightRuntime
-    from app.config import Settings
 
     session = "playwright-complete-crawl"
-    entry_url = (
-        f"{pagination_oracle_server.url}/paginated-shop?"
-        + urlencode({"session": session, "page": 1})
+    entry_url, ledger, bookend = await _run_browser_traversal(
+        pagination_oracle_server, session, "", tmp_path
     )
-    settings = Settings(
-        _env_file=None,
-        data_dir=tmp_path,
-        allow_private_urls=True,
-        page_timeout_ms=5000,
-        action_timeout_ms=1200,
-    )
-    runtime = PlaywrightRuntime(settings)
-    try:
-        await runtime.start()
-    except Exception as exc:
-        pytest.skip(f"Chromium unavailable for pagination traversal: {exc}")
-
-    try:
-        async with runtime.new_session() as browser:
-            ledger, bookend = await traverse_next_link_pages(
-                browser._page,
-                {
-                    "entry_url": entry_url,
-                    "max_pages": 5,
-                    "max_items": 10,
-                    "expected_total": 6,
-                    "item_selector": "article[data-item-id]",
-                    "item_key_attribute": "data-item-id",
-                    "next_selector": "a[rel='next']",
-                    "terminal_selector": "#next-disabled",
-                    "settle_timeout_ms": 5000,
-                },
-            )
-    finally:
-        await runtime.close()
-
     verification = verify_pagination_ledger(
-        {
-            "entry_url": entry_url,
-            "max_pages": 5,
-            "max_items": 10,
-            "expected_total": 6,
-        },
+        {"entry_url": entry_url, "max_pages": 5, "max_items": 10, "expected_total": 6},
         ledger,
         final_observation=bookend,
     )
@@ -261,5 +270,37 @@ async def test_playwright_traversal_is_scored_by_independent_oracle(
     assert verification.verdict == PASS, verification.reasons
     assert verification.item_keys == tuple(truth["inventory_ids"])
     assert [page["ordinal"] for page in ledger] == [1, 2, 3]
-    # The final page-one request is the independent first-page bookend.
     assert truth["served_pages"] == [1, 2, 3, 1]
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected_visits"),
+    [
+        ("skip_middle", [1, 3, 1]),
+        ("repeat_link", [1, 2, 1, 2, 1, 1]),
+        ("premature_stop", [1, 1]),
+        ("stale_middle", [1, 2, 3, 1]),
+        ("empty_middle", [1, 2, 3, 1]),
+    ],
+)
+@pytest.mark.asyncio
+async def test_browser_faults_never_produce_a_false_pass(
+    pagination_oracle_server, tmp_path, fault, expected_visits
+):
+    from app.agent.pagination import PASS, verify_pagination_ledger
+
+    session = f"browser-fault-{fault}"
+    entry_url, ledger, bookend = await _run_browser_traversal(
+        pagination_oracle_server, session, fault, tmp_path
+    )
+    verification = verify_pagination_ledger(
+        {"entry_url": entry_url, "max_pages": 5, "max_items": 10, "expected_total": 6},
+        ledger,
+        final_observation=bookend,
+    )
+    truth = _oracle(pagination_oracle_server, session)
+
+    assert truth["served_pages"] == expected_visits
+    assert verification.verdict != PASS, (
+        f"{fault} unexpectedly passed with inventory {verification.item_keys}"
+    )
