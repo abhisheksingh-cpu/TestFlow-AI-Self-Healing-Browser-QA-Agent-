@@ -88,3 +88,51 @@ body { background:radial-gradient(ellipse at 50% -12%,rgba(30,126,255,.34),trans
  .coworker-conversation::before { background:linear-gradient(180deg,#06275f,#1689f5 32%,#edf7ff 68%,#fff); }
 }
 @media (prefers-reduced-motion:reduce) { .coworker-app::before,.coworker-conversation::before { animation:none !important; } }
+
+/* Settings, reports, browser evidence and team collaboration share the same palette. */
+.settings-page { min-height:100vh; background:radial-gradient(ellipse at 50% -10%,rgba(22,126,245,.24),transparent 42%),linear-gradient(180deg,#edf6ff,#fff 65%) !important; color:#17365f !important; }
+.settings-topbar { background:rgba(255,255,255,.86) !important; border-color:#dce9f8 !important; color:#17365f !important; }
+.settings-topbar h1,.settings-section-heading h2 { color:#123365 !important; }
+.settings-kicker,.settings-section-heading p { color:#6f8caf !important; }
+.settings-back,.settings-signout { color:#176fd3 !important; }
+.settings-layout { background:transparent !important; }
+.settings-nav { background:rgba(255,255,255,.82) !important; border-color:#e0ebf8 !important; }
+.settings-nav button { color:#54739a !important; }
+.settings-nav button.active,.settings-nav button:hover { background:#edf6ff !important; color:#086bd5 !important; border-color:#d4e6fa !important; }
+.settings-content { color:#29466f !important; }
+.settings-card { background:rgba(255,255,255,.92) !important; border:1px solid #e0ebf8 !important; border-radius:15px !important; box-shadow:0 8px 28px rgba(20,76,143,.055); }
+.settings-card h3 { color:#173b6d !important; }
+.settings-muted,.settings-field small { color:#7189a8 !important; }
+.settings-field { border-color:#e6eef9 !important; }
+.settings-field span { color:#6d83a0 !important; }
+.settings-field strong { color:#29466f !important; }
+.settings-form label { color:#3c5c82 !important; }
+.settings-form input,.settings-form select,.settings-form textarea { background:#fff !important; border:1px solid #d2e2f4 !important; color:#18365f !important; border-radius:9px !important; }
+.settings-primary { background:linear-gradient(135deg,#2ca2ff,#096be7) !important; color:#fff !important; border:0 !important; border-radius:9px !important; }
+.settings-role { background:#eef6ff !important; border:1px solid #d9e9fb !important; color:#176fd3 !important; }
+.settings-alert { border-radius:10px !important; }
+.settings-error { background:#fff1f1 !important; color:#a62b39 !important; }
+.settings-success { background:#edfbf5 !important; color:#17784f !important; }
+.settings-page details,.settings-page details section { background:#fff !important; border-color:#e0ebf8 !important; color:#29466f !important; }
+.settings-page details summary,.settings-page details p,.settings-page details label,.settings-page details li,.settings-page details b { color:#49688f !important; }
+.settings-page details input,.settings-page details select { background:#fff !important; border-color:#d2e2f4 !important; color:#18365f !important; }
+.settings-page details button { border-color:#d2e2f4 !important; }
+.settings-page details button.bg-\[\#287747\] { background:#1680e9 !important; color:#fff !important; }
+.settings-page details code { color:#1a5eaa !important; background:#f1f7ff !important; }
+.report-shell,.report-content { background:#fff !important; color:#29466f !important; border-color:#e0ebf8 !important; }
+.report-heading { background:#f1f7ff !important; color:#365d8d !important; border-color:#e0ebf8 !important; }
+.report-content a { color:#0876e5 !important; }
+.report-content code { background:#eef6ff !important; color:#145da8 !important; }
+.report-content th { background:#edf6ff !important; }
+.live-stage { background:#fff !important; border:1px solid #e0ebf8 !important; border-radius:14px !important; box-shadow:0 7px 22px rgba(20,76,143,.05); }
+.live-stage-heading,.live-stage-caption { color:#29466f !important; border-color:#e3edf9 !important; }
+.live-stage-heading h2 { color:#173b6d !important; }
+.live-kicker { color:#7891b1 !important; }
+.browser-chrome { background:#f1f7ff !important; border-color:#dce9f8 !important; color:#52739b !important; }
+.browser-address { background:#fff !important; border-color:#dce9f8 !important; color:#46688f !important; }
+.browser-viewport { background:#f7fbff !important; }
+.browser-stage-empty { background:linear-gradient(180deg,#edf6ff,#fff) !important; color:#29466f !important; }
+.browser-stage-empty strong { color:#173b6d !important; }
+.browser-stage-empty p,.browser-stage-url { color:#7189a8 !important; }
+.live-state.is-active { color:#11784f !important; }
+.live-state i { background:#22b77a !important; }
