@@ -211,9 +211,9 @@ async def _policy_action(policy, observation, prompt, call_index, fault):
         return _click(_button(observation, "Add Target Book"))
 
     if policy == "overlay-recovery":
-        if "LAST ACTION FAILED" in prompt:
+        if call_index == 1:
             return AgentAction(
-                action="press_key", value="Escape", reasoning="Dismiss the blocking cookie overlay."
+                action="press_key", value="Escape", reasoning="Dismiss the blocking cookie overlay after the first blocked click."
             )
         if has_target:
             return _done("Target Book was added.", "Cart contains: Target Book")
