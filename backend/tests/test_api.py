@@ -78,7 +78,7 @@ def test_explicit_pagination_is_rejected_while_feature_flag_is_off(tmp_path):
     assert "disabled" in response.json()["detail"]
 
 
-def test_explicit_pagination_fails_closed_until_graph_integration(tmp_path):
+def test_explicit_pagination_is_accepted_when_feature_flag_is_on(tmp_path):
     payload = {
         "url": "http://demo.test/catalogue",
         "goal": "Inspect all products in the catalogue",
@@ -96,8 +96,12 @@ def test_explicit_pagination_fails_closed_until_graph_integration(tmp_path):
     }
     with api(tmp_path, [], pagination_enabled=True) as client:
         response = client.post("/api/runs", json=payload)
-    assert response.status_code == 503
-    assert "not available" in response.json()["detail"]
+        assert response.status_code == 202
+        run = wait_until_finished(client, response.json()["run_id"])
+        # FakeRuntime intentionally has no Playwright page; this confirms routing
+        # reaches the executor instead of being rejected by the API feature gate.
+        assert run["status"] == "error"
+        assert "does not expose a Playwright page" in run["summary"]
 
 
 def test_health(tmp_path):
