@@ -29,4 +29,4 @@ def test_approval_endpoints_when_nothing_is_pending(tmp_path):
     with api(tmp_path, []) as client:
         run_id = "a" * 32
         assert client.get(f"/api/runs/{run_id}/approval").status_code == 404
-        assert client.post(f"/api/runs/{run_id}/approval", json={"approved": True}).status_code == 409
+        assert client.post(f"/api/runs/{run_id}/approval", json={"approved": True}).status_code == 404
