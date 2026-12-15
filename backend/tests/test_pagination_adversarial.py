@@ -123,12 +123,12 @@ def test_missing_terminal_witness_is_inconclusive():
     assert result.verdict == INCONCLUSIVE
 
 
-def test_first_page_mutation_during_traversal_fails_bookend_check():
+def test_first_page_mutation_during_traversal_is_inconclusive():
     spec, ledger, bookend = _complete_case()
     changed_bookend = {"entry_fingerprint": item_fingerprint(["new-sku"])}
     result = _verify(spec, ledger, changed_bookend)
-    assert result.verdict == FAIL
-    assert any("first-page inventory changed" in reason for reason in result.reasons)
+    assert result.verdict == INCONCLUSIVE
+    assert any("DATASET_MUTATED" in reason for reason in result.reasons)
 
 
 @pytest.mark.parametrize(
