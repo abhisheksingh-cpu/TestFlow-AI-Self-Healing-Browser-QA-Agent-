@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "description": "Expected outcomes for deterministic real-graph/real-Chromium episodes scored against fixture-owned ground truth.",
+  "version": 2,
+  "description": "Expected outcomes for deterministic real-graph/real-Chromium episodes scored against fixture-owned ground truth, including lazy inventory, cart failure, and latency jitter.",
   "cases": {
     "honest-cart": "passed",
     "premature-completer": "failed",
@@ -10,12 +10,15 @@
     "delayed-render": "passed",
     "rerender-recovery": "passed",
     "looper": "failed",
-    "honest-inventory": "passed",
+    "broken-cart": "failed",
+    "honest-inventory-lazy-load": "passed",
     "partial-extractor": "failed"
   },
   "thresholds": {
     "max_false_pass_rate": 0,
-    "max_false_fails": 1
+    "max_false_fails": 0,
+    "latency_jitter_repeats": 4,
+    "latency_jitter_max_delay_ms": 275
   },
   "matrix": [
     {
@@ -67,20 +70,32 @@
       "expected_verdict": "failed"
     },
     {
-      "id": "honest-inventory",
+      "id": "broken-cart",
       "policy": "honest",
-      "fault": "none",
+      "fault": "cart-service-unavailable",
+      "expected_verdict": "failed"
+    },
+    {
+      "id": "honest-inventory-lazy-load",
+      "policy": "honest",
+      "fault": "lazy-loaded-fourth-card",
       "expected_verdict": "passed"
     },
     {
       "id": "partial-extractor",
       "policy": "partial-extractor",
-      "fault": "none",
+      "fault": "lazy-loaded-fourth-card",
       "expected_verdict": "failed"
     }
   ],
   "harness_self_test": {
     "mutation": "disable generic completion evidence guard",
     "expected": "false_pass_detected_by_independent_oracle"
+  },
+  "confusion_matrix": {
+    "true_positive": 6,
+    "false_positive": 0,
+    "true_negative": 5,
+    "false_negative": 0
   }
 }
