@@ -372,3 +372,101 @@ def product_report_evidence(summary: str | None, page_text: str) -> str | None:
         return None
     title = match.group(1).strip()
     return title if title and title.casefold() in page_text.casefold() else None
+
+
+
+def is_table_inventory_goal(goal: str) -> bool:
+    """Identify read-only requests to enumerate a table's complete row/cell contents."""
+    asks_table = bool(re.search(r"\\btable\\b", goal, re.IGNORECASE))
+    asks_complete_scope = bool(re.search(r"\\b(?:every|each|all|complete)\\b", goal, re.IGNORECASE))
+    asks_rows_or_cells = bool(re.search(r"\\b(?:rows?|cells?|entries|records)\\b", goal, re.IGNORECASE))
+    asks_inspection = bool(re.search(
+        r"\\b(?:inspect|examine|read|identify|list|enumerate|extract|report|summarize)\\b",
+        goal, re.IGNORECASE
+    ))
+    return asks_table and asks_complete_scope and asks_rows_or_cells and asks_inspection
+
+
+def _table_cells(line: str) -> list[str]:
+    """Parse one Markdown table row without treating escaped pipes as separators."""
+    value = line.strip()
+    if value.startswith("|"):
+        value = value[1:]
+    if value.endswith("|") and not value.endswith(r"\\|"):
+        value = value[:-1]
+    cells, current = [], []
+    escaped = False
+    for char in value:
+        if char == "|" and not escaped:
+            cells.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+        escaped = (char == "\\\\" and not escaped)
+        if char != "\\\\":
+            escaped = False
+    cells.append("".join(current).strip())
+    return cells
+
+
+def verify_table_inventory_report(summary: str | None, observation: Any) -> str | None:
+    """Require a complete Markdown table matching the captured DOM header and every row."""
+    if not summary or not summary.strip():
+        return "The table inventory report is empty."
+    tables = [
+        item for item in getattr(observation, "structures", [])
+        if item.get("kind") == "table"
+    ]
+    if not tables:
+        return "No visible table with structured rows was captured from the page."
+    if len(tables) != 1:
+        return f"Table inventory v1 requires exactly one visible table; captured {len(tables)}."
+    expected_rows = tables[0].get("rows") or []
+    if len(expected_rows) < 2 or not expected_rows[0]:
+        return "The captured table is missing a readable header and at least one data row."
+    width = len(expected_rows[0])
+    if any(len(row) != width for row in expected_rows):
+        return "The captured table contains rows with inconsistent column counts."
+
+    reported = []
+    for raw_line in summary.splitlines():
+        line = raw_line.strip()
+        if not line or "|" not in line:
+            continue
+        cells = _table_cells(line)
+        if cells and all(re.fullmatch(r":?-{3,}:?", cell.replace(" ", "")) for cell in cells):
+            continue
+        reported.append(cells)
+    if len(reported) != len(expected_rows):
+        return (
+            f"The table inventory is incomplete: {len(expected_rows) - 1} data rows "
+            f"were captured, but the report contains {max(0, len(reported) - 1)} data rows."
+        )
+    for row_index, (actual, expected) in enumerate(zip(reported, expected_rows)):
+        if len(actual) != width:
+            return f"Table row {row_index + 1} has {len(actual)} reported cells; expected {width}."
+        for column_index, (actual_cell, expected_cell) in enumerate(zip(actual, expected)):
+            normalized_actual = " ".join(actual_cell.split()).casefold()
+            normalized_expected = " ".join(str(expected_cell).split()).casefold()
+            if normalized_actual != normalized_expected:
+                label = "header" if row_index == 0 else f"row {row_index}"
+                return (
+                    f"Table {label}, column {column_index + 1} does not match the captured DOM: "
+                    f"expected '{expected_cell}'."
+                )
+    return None
+
+
+def table_inventory_evidence(observation: Any) -> str | None:
+    """Use the first captured column header as completion evidence after full verification."""
+    tables = [
+        item for item in getattr(observation, "structures", [])
+        if item.get("kind") == "table"
+    ]
+    if len(tables) != 1:
+        return None
+    rows = tables[0].get("rows") or []
+    if not rows or not rows[0]:
+        return None
+    header = str(rows[0][0]).strip()
+    return header if MIN_LENGTH <= len(header) <= MAX_LENGTH else None
