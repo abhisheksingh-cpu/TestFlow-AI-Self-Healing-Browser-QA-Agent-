@@ -88,7 +88,7 @@ def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str
 
 
 class DbRecorder:
-    """Implements the agent's Recorder interface by writing to the database and disk."""
+    """Implements the agent Recorder interface with durable database-backed evidence."""
 
     def __init__(self, repo: RunRepository, run_id: str, data_dir: Path | None = None) -> None:
         self._repo = repo
