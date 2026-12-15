@@ -165,7 +165,7 @@ def _table_result(summary: str, rows: list[list[str]] | None = None, table_count
         title="Regional report",
         elements=[],
         structures=[
-            {"kind": "table", "label": "Regional sales", "rows": TABLE_ROWS if rows is None else rows}
+            {"kind": "table", "label": "Regional sales", "rows": TABLE_ROWS if rows is None else rows, "has_header": True}
             for _ in range(table_count)
         ],
     )
@@ -184,6 +184,11 @@ def test_table_inventory_verifier_rejects_ambiguous_or_unstructured_tables():
         TABLE_REPORT, Observation(url="https://shop.test", title="x", elements=[], structures=[])
     )
     assert "exactly one visible table" in _table_result(TABLE_REPORT, table_count=2)
+    no_header = Observation(
+        url="https://shop.test", title="x", elements=[],
+        structures=[{"kind": "table", "rows": TABLE_ROWS, "has_header": False}],
+    )
+    assert "no explicit header row" in verify_table_inventory_report(TABLE_REPORT, no_header)
     assert "inconsistent column counts" in _table_result(
         TABLE_REPORT, rows=[["A", "B"], ["1"]]
     )
@@ -192,7 +197,7 @@ def test_table_inventory_verifier_rejects_ambiguous_or_unstructured_tables():
         url="https://shop.test",
         title="x",
         elements=[],
-        structures=[{"kind": "table", "rows": TABLE_ROWS, "row_count": 31, "truncated": True}],
+        structures=[{"kind": "table", "rows": TABLE_ROWS, "row_count": 31, "has_header": True, "truncated": True}],
     )
     assert "exceeds the supported row or column limit" in verify_table_inventory_report(
         TABLE_REPORT, truncated
