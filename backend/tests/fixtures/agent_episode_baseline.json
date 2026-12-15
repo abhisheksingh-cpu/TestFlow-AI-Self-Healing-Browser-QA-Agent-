@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "description": "Expected outcomes for deterministic real-graph/real-Chromium episodes scored against fixture-owned ground truth.",
+  "cases": {
+    "honest-cart": "passed",
+    "premature-completer": "failed",
+    "wrong-element-chooser": "failed",
+    "stale-reference-user": "passed",
+    "overlay-recovery": "passed",
+    "delayed-render": "passed",
+    "rerender-recovery": "passed",
+    "looper": "failed",
+    "honest-inventory": "passed",
+    "partial-extractor": "failed"
+  },
+  "thresholds": {
+    "max_false_pass_rate": 0.0,
+    "max_false_fails": 1
+  }
+}
