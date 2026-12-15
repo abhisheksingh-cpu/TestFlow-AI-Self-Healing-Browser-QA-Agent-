@@ -1,6 +1,7 @@
 """All database reads and writes for runs live here (the rest of the app never writes SQL)."""
 
 import uuid
+from datetime import timedelta
 from typing import NamedTuple
 
 from sqlalchemy import delete, select, update
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
     ActivityRow,
+    MembershipRow,
     EventRow,
     current_workspace_id,
     current_actor_id,
@@ -49,7 +51,11 @@ class RunRepository:
     async def create_run(self, url: str, goal: str) -> str:
         run_id = uuid.uuid4().hex
         async with self._sessions() as session:
-            session.add(RunRow(id=run_id, url=url, goal=goal, status="queued"))
+            session.add(RunRow(
+                id=run_id, url=url, goal=goal, status="queued",
+                workspace_id=current_workspace_id.get() or "legacy",
+                created_by_user_id=current_actor_id.get(),
+            ))
             await session.commit()
         return run_id
 
@@ -244,8 +250,12 @@ class RunRepository:
             return dict(row.data) if row else None
 
     async def list_recoverable_runs(self) -> list[dict]:
-        """Only resume runs paused at a verified observation boundary and without credentials."""
+        """Return safe checkpoints only when the original workspace still exists for the actor."""
         async with self._sessions() as session:
+            membership = select(MembershipRow.id).where(
+                MembershipRow.workspace_id == RunRow.workspace_id,
+                MembershipRow.user_id == RunRow.created_by_user_id,
+            ).exists()
             result = await session.execute(
                 select(RunRow, RunCheckpointRow)
                 .join(RunCheckpointRow, RunCheckpointRow.run_id == RunRow.id)
@@ -253,12 +263,50 @@ class RunRepository:
                     RunRow.status.in_(("queued", "running", "needs_approval")),
                     RunCheckpointRow.data["phase"].as_string() == "ready",
                     RunCheckpointRow.data["has_credentials"].as_boolean() == False,
+                    ((RunRow.workspace_id == "legacy") | ((RunRow.created_by_user_id.is_not(None)) & membership)),
                 )
             )
             return [
-                {"id": run.id, "url": run.url, "goal": run.goal, "checkpoint": dict(checkpoint.data)}
+                {
+                    "id": run.id, "url": run.url, "goal": run.goal,
+                    "workspace_id": run.workspace_id or "legacy",
+                    "actor_id": run.created_by_user_id,
+                    "checkpoint": dict(checkpoint.data),
+                }
                 for run, checkpoint in result.all()
             ]
+
+    async def claim_recovery(self, run_id: str, *, lease_seconds: int = 900) -> bool:
+        """Atomically claim one recovery candidate; stale leases become eligible after a crash."""
+        now = utcnow()
+        stale_before = now - timedelta(seconds=lease_seconds)
+        async with self._sessions() as session:
+            row = await session.get(RunRow, run_id)
+            if row is None:
+                return False
+            membership = select(MembershipRow.id).where(
+                MembershipRow.workspace_id == row.workspace_id,
+                MembershipRow.user_id == row.created_by_user_id,
+            ).exists()
+            conditions = [
+                RunRow.id == run_id,
+                RunRow.status.in_(("queued", "running", "needs_approval")),
+                ((RunRow.recovery_claimed_at.is_(None)) | (RunRow.recovery_claimed_at < stale_before)),
+            ]
+            if row.workspace_id != "legacy":
+                conditions.extend([RunRow.created_by_user_id.is_not(None), membership])
+            result = await session.execute(
+                update(RunRow).where(*conditions).values(recovery_claimed_at=now)
+            )
+            await session.commit()
+            return result.rowcount == 1
+
+    async def release_recovery_claim(self, run_id: str) -> None:
+        async with self._sessions() as session:
+            await session.execute(
+                update(RunRow).where(RunRow.id == run_id).values(recovery_claimed_at=None)
+            )
+            await session.commit()
 
     async def get_status(self, run_id: str) -> str | None:
         async with self._sessions() as session:
@@ -299,6 +347,7 @@ class RunRepository:
                 )
                 .values(
                     status=outcome.status,
+                    recovery_claimed_at=None,
                     summary=outcome.summary,
                     bug=outcome.bug.model_dump() if outcome.bug else None,
                     metrics={
