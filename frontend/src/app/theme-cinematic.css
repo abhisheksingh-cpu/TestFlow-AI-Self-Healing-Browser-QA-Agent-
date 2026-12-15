@@ -20,8 +20,8 @@ body { background:radial-gradient(ellipse at 50% -12%,rgba(30,126,255,.34),trans
 .sidebar-panel > section { background:transparent !important; }
 .sidebar-panel button { color:#49658a !important; border-radius:8px; }
 .sidebar-panel button:hover { background:#eef6ff !important; color:#075fc5 !important; }
-.coworker-conversation { position:relative; overflow:hidden; border-radius:18px; background:linear-gradient(180deg,#06275f 0%,#0759b9 22%,#1689f5 40%,#eaf5ff 68%,#fff 100%) !important; border-color:rgba(130,183,245,.8) !important; box-shadow:0 22px 70px rgba(11,76,160,.13); }
-.coworker-conversation::before { content:""; position:absolute; z-index:0; inset:0; pointer-events:none; background:radial-gradient(ellipse at 50% 12%,rgba(78,170,255,.34),transparent 48%),linear-gradient(180deg,rgba(1,18,57,.16),transparent 42%); }
+.coworker-conversation { position:relative; overflow:hidden; border-radius:18px; background:linear-gradient(180deg,#082451 0%,#0a326c 15%,#104d99 31%,#176fc2 47%,#559fe0 63%,#c4e1f8 82%,#f5faff 94%,#fff 100%) !important; background-color:#0a326c !important; border-color:rgba(130,183,245,.8) !important; box-shadow:0 22px 70px rgba(11,76,160,.13); }
+.coworker-conversation::before { content:""; position:absolute; z-index:0; inset:0; pointer-events:none; background:radial-gradient(ellipse at 50% 8%,rgba(76,163,255,.30),transparent 42%),radial-gradient(ellipse at 50% 42%,rgba(31,133,231,.16),transparent 55%),linear-gradient(180deg,rgba(1,18,57,.08),transparent 52%); }
 .coworker-conversation > * { position:relative; z-index:1; }
 .conversation-heading,.context-heading { min-height:64px; background:rgba(255,255,255,.82) !important; border-color:rgba(210,227,249,.9) !important; padding:14px 20px; backdrop-filter:blur(14px); }
 .conversation-heading p:first-child,.context-heading p:first-child { color:#16345f !important; font-size:14px !important; font-weight:800 !important; }
@@ -85,7 +85,8 @@ body { background:radial-gradient(ellipse at 50% -12%,rgba(30,126,255,.34),trans
  .coworker-sidebar { order:2; }
  .coworker-conversation { order:1; min-height:620px; }
  .coworker-context { order:3; }
- .coworker-conversation::before { background:linear-gradient(180deg,#06275f,#1689f5 32%,#edf7ff 68%,#fff); }
+ .coworker-conversation { background:linear-gradient(180deg,#082451 0%,#104d99 25%,#176fc2 48%,#c4e1f8 82%,#fff 100%) !important; }
+ .coworker-conversation::before { background:linear-gradient(180deg,rgba(1,18,57,.08),rgba(22,137,245,.08) 42%,transparent 75%); }
 }
 @media (prefers-reduced-motion:reduce) { .coworker-app::before,.coworker-conversation::before { animation:none !important; } }
 
