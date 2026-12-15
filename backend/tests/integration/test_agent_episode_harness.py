@@ -212,7 +212,9 @@ async def _policy_action(policy, observation, prompt, call_index, fault):
 
     if policy == "overlay-recovery":
         if "LAST ACTION FAILED" in prompt:
-            return _click(_button(observation, "Accept cookies"))
+            return AgentAction(
+                action="press_key", value="Escape", reasoning="Dismiss the blocking cookie overlay."
+            )
         if has_target:
             return _done("Target Book was added.", "Cart contains: Target Book")
         # First attempt deliberately encounters the fixture's covering overlay.
