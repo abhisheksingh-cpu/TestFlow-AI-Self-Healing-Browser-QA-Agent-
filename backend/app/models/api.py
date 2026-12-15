@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
@@ -106,6 +106,7 @@ class RunSummary(BaseModel):
 class RunDetail(RunSummary):
     bug: BugInfo | None = None
     metrics: dict[str, float | int | None] | None = None
+    pagination: dict[str, Any] | None = None
     steps: list[StepRecord] = Field(default_factory=list)
 
 
