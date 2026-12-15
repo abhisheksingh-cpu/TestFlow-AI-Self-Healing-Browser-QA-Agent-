@@ -64,6 +64,13 @@ KEEPALIVE_EVERY = 30
 ACTIVE = ("queued", "running", "needs_approval")
 
 
+def _visual_baseline_directory(request: Request):
+    """Keep legacy API-key baselines in their original location; isolate account workspaces."""
+    root = request.app.state.settings.data_dir / "visual-baselines"
+    workspace_id = current_workspace_id.get()
+    return root if workspace_id in (None, "legacy") else root / workspace_id
+
+
 @router.get("/config", response_model=AppConfig)
 async def app_config(request: Request) -> AppConfig:
     """Tells the dashboard whether this is the public demo or a normal install."""
@@ -330,8 +337,7 @@ async def quality_insights(
 
 @router.get("/visual/baselines")
 async def list_visual_baselines(request: Request) -> dict:
-    workspace_id = current_workspace_id.get() or "legacy"
-    folder = request.app.state.settings.data_dir / "visual-baselines" / workspace_id
+    folder = _visual_baseline_directory(request)
     folder.mkdir(parents=True, exist_ok=True)
     return {"baselines": sorted(path.stem for path in folder.glob("*.png") if path.is_file())}
 
@@ -343,8 +349,7 @@ async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
     payload = await request.body()
     if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
         raise HTTPException(status_code=415, detail="Upload a PNG image no larger than 8 MB")
-    workspace_id = current_workspace_id.get() or "legacy"
-    folder = request.app.state.settings.data_dir / "visual-baselines" / workspace_id
+    folder = _visual_baseline_directory(request)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{baseline_key}.png").write_bytes(payload)
     await record_activity(request.app.state.sessions, "visual_baseline_saved", details={"baseline": baseline_key, "bytes": len(payload)})
@@ -358,9 +363,7 @@ async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotate
     run = await _finished_run(repo, run_id)
     if not any(step.index == step_index for step in run.steps):
         raise HTTPException(status_code=404, detail="Run step not found")
-    root = request.app.state.settings.data_dir
-    workspace_id = current_workspace_id.get() or "legacy"
-    baseline_path = root / "visual-baselines" / workspace_id / f"{baseline}.png"
+    baseline_path = _visual_baseline_directory(request) / f"{baseline}.png"
     actual_path = root / "runs" / run_id / f"step_{step_index}.png"
     if not baseline_path.is_file() or not actual_path.is_file():
         raise HTTPException(status_code=404, detail="Baseline or run screenshot is missing")
