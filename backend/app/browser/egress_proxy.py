@@ -10,6 +10,8 @@ import asyncio
 import base64
 import ipaddress
 import logging
+import hmac
+import socket
 import secrets
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -57,12 +59,16 @@ def _authority(value: str, default_port: int) -> tuple[str, int]:
     return parsed.hostname.rstrip(".").lower(), port
 
 
+class _AuthError(Exception):
+    pass
+
+
 class EgressProxy:
     """A bounded local proxy. Unknown/missing credentials are always denied."""
 
     def __init__(self, *, allow_private: bool = False, max_connections: int = _MAX_CONNECTIONS) -> None:
         self._default_policy = _Policy(allow_private=allow_private)
-        self._policies: dict[str, _Policy] = {}
+        self._policies: dict[str, tuple[str, _Policy]] = {}
         self._server: asyncio.Server | None = None
         self._semaphore = asyncio.Semaphore(max_connections)
         self._port = 0
@@ -89,7 +95,7 @@ class EgressProxy:
     def issue_credentials(self) -> tuple[str, str]:
         username = secrets.token_urlsafe(24)
         password = secrets.token_urlsafe(32)
-        self._policies[username] = self._default_policy
+        self._policies[username] = (password, self._default_policy)
         return username, password
 
     def revoke_credentials(self, username: str) -> None:
@@ -131,23 +137,26 @@ class EgressProxy:
                     raise ValueError("Malformed HTTP header")
                 headers.append((name, value))
             if sum(1 for name, _ in headers if name == "proxy-authorization") != 1:
-                raise PermissionError("Proxy authentication required")
+                raise _AuthError("Proxy authentication required")
             auth = next(value for name, value in headers if name == "proxy-authorization")
             if not auth.lower().startswith("basic "):
                 raise PermissionError("Proxy authentication required")
             decoded = base64.b64decode(auth[6:], validate=True).decode("utf-8")
             username, separator, password = decoded.partition(":")
-            policy = self._policies.get(username)
-            if not separator or not password or policy is None:
-                raise PermissionError("Proxy authentication failed")
+            stored = self._policies.get(username)
+            if not separator or not password or stored is None or not hmac.compare_digest(password, stored[0]):
+                raise _AuthError("Proxy authentication failed")
+            policy = stored[1]
             if method.upper() == "CONNECT":
                 host, port = _authority(target, 443)
                 await self._tunnel(host, port, policy, reader, writer)
                 return
-            await self._http_request(method, target, version, headers, policy, writer)
-        except PermissionError:
+            await self._http_request(method, target, version, headers, policy, reader, writer)
+        except _AuthError:
             writer.write(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"TestFlow egress\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             await writer.drain()
+        except PermissionError:
+            await self._respond(writer, 403, "Forbidden")
         except (ValueError, UnicodeError, base64.binascii.Error):
             await self._respond(writer, 400, "Bad Request")
         except PermissionError:
@@ -155,11 +164,13 @@ class EgressProxy:
 
     async def _resolve(self, host: str, port: int, policy: _Policy) -> list[tuple[str, int]]:
         loop = asyncio.get_running_loop()
-        infos = await asyncio.wait_for(loop.getaddrinfo(host, port, type=__import__("socket").SOCK_STREAM), _CONNECT_TIMEOUT)
+        infos = await asyncio.wait_for(loop.getaddrinfo(host, port, type=socket.SOCK_STREAM), _CONNECT_TIMEOUT)
         addresses: list[tuple[str, int]] = []
         seen: set[str] = set()
         for family, _kind, _proto, _canon, sockaddr in infos:
             ip = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
+            if ip.is_loopback and port == self._port:
+                raise PermissionError("Proxy self-target is prohibited")
             if _blocked(ip, policy.allow_private):
                 raise PermissionError("Destination resolves to a prohibited address")
             normalized = str(ip)
@@ -190,7 +201,7 @@ class EgressProxy:
         await client_writer.drain()
         await self._relay(client_reader, client_writer, upstream_reader, upstream_writer)
 
-    async def _http_request(self, method, target, version, headers, policy, writer) -> None:
+    async def _http_request(self, method, target, version, headers, policy, reader, writer) -> None:
         parsed = urlsplit(target)
         if parsed.scheme != "http" or not parsed.hostname or parsed.username is not None or parsed.password is not None:
             raise ValueError("Only absolute-form HTTP URLs are supported")
@@ -203,11 +214,15 @@ class EgressProxy:
         header_host, header_port = _authority(host_values[0], 80)
         if (host, port) != (header_host, header_port):
             raise ValueError("Request target and Host header disagree")
-        if any(name in {"content-length", "transfer-encoding"} for name, _ in headers):
-            lengths = [v for n, v in headers if n == "content-length"]
-            transfers = [v for n, v in headers if n == "transfer-encoding"]
-            if transfers or len(lengths) > 1:
-                raise ValueError("Ambiguous request framing is not supported")
+        lengths = [v for n, v in headers if n == "content-length"]
+        transfers = [v for n, v in headers if n == "transfer-encoding"]
+        if transfers or len(lengths) > 1:
+            raise ValueError("Ambiguous request framing is not supported")
+        body_length = 0
+        if lengths:
+            if not lengths[0].isdigit() or int(lengths[0]) > 8 * 1024 * 1024:
+                raise ValueError("Invalid or oversized request body")
+            body_length = int(lengths[0])
         if any(name == "upgrade" for name, _ in headers):
             raise ValueError("HTTP protocol upgrades are not supported")
         if host in {"localhost", "localhost.localdomain"} and not policy.allow_private:
@@ -222,6 +237,10 @@ class EgressProxy:
             upstream_writer.write(f"{name}: {value}\r\n".encode("iso-8859-1"))
         upstream_writer.write(b"Connection: close\r\n\r\n")
         await upstream_writer.drain()
+        if body_length:
+            body = await asyncio.wait_for(reader.readexactly(body_length), _HEADER_TIMEOUT)
+            upstream_writer.write(body)
+            await upstream_writer.drain()
         await self._relay_body(writer, upstream_reader)
         upstream_writer.close()
         try:
