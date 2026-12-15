@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import "./theme-cinematic.css";
 
 export const metadata: Metadata = {
   title: "TestFlow — Your AI QA Teammate",
