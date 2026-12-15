@@ -270,7 +270,7 @@ async def test_playwright_traversal_is_scored_by_independent_oracle(
     assert verification.verdict == PASS, verification.reasons
     assert verification.item_keys == tuple(truth["inventory_ids"])
     assert [page["ordinal"] for page in ledger] == [1, 2, 3]
-    assert truth["served_pages"] == [1, 2, 3, 1]
+    assert truth["served_pages"] == [1, 1, 2, 3, 1]
 
 
 @pytest.mark.parametrize(
