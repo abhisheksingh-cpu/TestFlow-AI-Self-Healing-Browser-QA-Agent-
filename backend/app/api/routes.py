@@ -330,7 +330,8 @@ async def quality_insights(
 
 @router.get("/visual/baselines")
 async def list_visual_baselines(request: Request) -> dict:
-    folder = request.app.state.settings.data_dir / "visual-baselines"
+    workspace_id = current_workspace_id.get() or "legacy"
+    folder = request.app.state.settings.data_dir / "visual-baselines" / workspace_id
     folder.mkdir(parents=True, exist_ok=True)
     return {"baselines": sorted(path.stem for path in folder.glob("*.png") if path.is_file())}
 
@@ -342,7 +343,8 @@ async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
     payload = await request.body()
     if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
         raise HTTPException(status_code=415, detail="Upload a PNG image no larger than 8 MB")
-    folder = request.app.state.settings.data_dir / "visual-baselines"
+    workspace_id = current_workspace_id.get() or "legacy"
+    folder = request.app.state.settings.data_dir / "visual-baselines" / workspace_id
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{baseline_key}.png").write_bytes(payload)
     await record_activity(request.app.state.sessions, "visual_baseline_saved", details={"baseline": baseline_key, "bytes": len(payload)})
@@ -357,7 +359,8 @@ async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotate
     if not any(step.index == step_index for step in run.steps):
         raise HTTPException(status_code=404, detail="Run step not found")
     root = request.app.state.settings.data_dir
-    baseline_path = root / "visual-baselines" / f"{baseline}.png"
+    workspace_id = current_workspace_id.get() or "legacy"
+    baseline_path = root / "visual-baselines" / workspace_id / f"{baseline}.png"
     actual_path = root / "runs" / run_id / f"step_{step_index}.png"
     if not baseline_path.is_file() or not actual_path.is_file():
         raise HTTPException(status_code=404, detail="Baseline or run screenshot is missing")
@@ -430,7 +433,9 @@ async def get_run(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> Run
 
 
 @router.post("/runs/{run_id}/cancel")
-async def cancel_run(run_id: RunId, request: Request, manager: RunManager = Depends(get_manager)) -> dict:
+async def cancel_run(run_id: RunId, request: Request, manager: RunManager = Depends(get_manager), repo: RunRepository = Depends(get_repo)) -> dict:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
     if not await manager.cancel(run_id):
         raise HTTPException(status_code=409, detail="Run is not active")
     await record_activity(request.app.state.sessions, "run_cancelled", details={"run_id": run_id})
@@ -438,7 +443,9 @@ async def cancel_run(run_id: RunId, request: Request, manager: RunManager = Depe
 
 
 @router.get("/runs/{run_id}/approval", response_model=PendingApproval)
-async def get_approval(run_id: RunId, gate: ApprovalGate = Depends(get_gate)) -> PendingApproval:
+async def get_approval(run_id: RunId, gate: ApprovalGate = Depends(get_gate), repo: RunRepository = Depends(get_repo)) -> PendingApproval:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
     info = gate.pending(run_id)
     if info is None:
         raise HTTPException(status_code=404, detail="No approval pending for this run")
@@ -446,7 +453,9 @@ async def get_approval(run_id: RunId, gate: ApprovalGate = Depends(get_gate)) ->
 
 
 @router.post("/runs/{run_id}/approval")
-async def decide_approval(run_id: RunId, body: ApprovalDecision, request: Request, gate: ApprovalGate = Depends(get_gate)) -> dict:
+async def decide_approval(run_id: RunId, body: ApprovalDecision, request: Request, gate: ApprovalGate = Depends(get_gate), repo: RunRepository = Depends(get_repo)) -> dict:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
     if not gate.resolve(run_id, body.approved):
         raise HTTPException(status_code=409, detail="No approval pending for this run")
     await record_activity(request.app.state.sessions, "run_action_approval", details={"run_id": run_id, "approved": body.approved})
@@ -500,7 +509,9 @@ async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunReposito
 
 
 @router.get("/runs/{run_id}/steps/{index}/screenshot")
-async def step_screenshot(run_id: RunId, index: int, request: Request) -> FileResponse:
+async def step_screenshot(run_id: RunId, index: int, request: Request, repo: RunRepository = Depends(get_repo)) -> FileResponse:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
     path = request.app.state.settings.data_dir / "runs" / run_id / f"step_{index}.png"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Screenshot not found")
