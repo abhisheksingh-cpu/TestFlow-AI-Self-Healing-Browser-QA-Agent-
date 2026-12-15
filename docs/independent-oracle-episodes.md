@@ -52,7 +52,11 @@ oracle is not injected into the policy or the graph.
 - **Recovery:** stale references, overlays, and re-rendered controls must end
   with a verified PASS; overlay and re-render cases must record a healed action.
 
-The expected per-episode verdicts and thresholds live in
+A mutation check deliberately bypasses the generic completion-evidence guard and proves
+that the independent oracle flags the resulting false PASS. This verifies that the
+harness can detect a seeded failure rather than merely report green results.
+
+The expected per-episode verdicts, policy/fault matrix, and thresholds live in
 `tests/fixtures/agent_episode_baseline.json`. CI compares every episode with
 that baseline and fails on verdict or threshold regressions.
 
