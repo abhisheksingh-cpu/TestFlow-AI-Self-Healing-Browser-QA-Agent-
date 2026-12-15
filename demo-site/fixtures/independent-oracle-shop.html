@@ -61,6 +61,9 @@
     document.querySelector("#accept-cookies").addEventListener("click", () => {
       overlay.hidden = true;
     });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") overlay.hidden = true;
+    });
     document.querySelectorAll("article button").forEach(button => {
       button.addEventListener("click", async () => {
         const response = await fetch("/oracle/action", {
