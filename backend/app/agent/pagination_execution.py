@@ -9,7 +9,7 @@ import asyncio
 from typing import Any
 from urllib.parse import urlsplit
 
-from app.agent.pagination import FAIL, INCONCLUSIVE, PASS, verify_pagination_ledger
+from app.agent.pagination import INCONCLUSIVE, verify_pagination_ledger
 from app.agent.pagination_preflight import (
     PaginationPreflightInconclusive,
     PaginationScopeRejected,
@@ -70,6 +70,13 @@ async def execute_pagination_scope(
                     "url_validator": validate_target,
                 },
             )
+            if blocked_navigation:
+                return {
+                    "verdict": "REJECTED_SCOPE",
+                    "reasons": blocked_navigation,
+                    "page_count": len(ledger),
+                    "item_count": sum(len(record.get("item_keys", [])) for record in ledger),
+                }
             verification = verify_pagination_ledger(
                 {
                     "entry_url": normalized["entry_url"],
