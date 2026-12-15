@@ -121,6 +121,9 @@ def verify_pagination_ledger(
         if page.get("settled") is not True:
             observation_incomplete = True
             unknowns.append(f"Page {ordinal} has no trusted settled-state confirmation.")
+        if page.get("budget_exhausted") is True:
+            observation_incomplete = True
+            unknowns.append("The declared item budget was reached before the current page inventory could be captured.")
 
         keys = page.get("item_keys")
         page_keys_valid = isinstance(keys, list) and not any(not isinstance(key, str) or not key.strip() for key in keys)
