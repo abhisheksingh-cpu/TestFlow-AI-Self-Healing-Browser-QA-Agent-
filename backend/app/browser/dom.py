@@ -183,7 +183,7 @@ STRUCTURE_JS = r"""
       );
       const hasLongCell = allRows.some(row =>
         [...row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']")]
-          .some(cell => (cell.innerText || "").replace(/\\s+/g, " ").trim().length > 120)
+          .some(cell => (cell.innerText || "").replace(/\s+/g, " ").trim().length > 120)
       );
       return {
         kind:"table",
