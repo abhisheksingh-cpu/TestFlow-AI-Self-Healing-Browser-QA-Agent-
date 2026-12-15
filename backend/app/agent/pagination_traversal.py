@@ -17,12 +17,9 @@ async def _settle(page, timeout_ms: int) -> bool:
     """Wait for a stable document boundary; return whether the page settled."""
     try:
         await page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
-        try:
-            await page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 1500))
-        except PlaywrightError:
-            # Some sites keep long-polling connections open. DOM readiness is
-            # still useful, but the caller must treat this as weaker evidence.
-            pass
+        # Do not treat DOMContentLoaded alone as settled evidence. If the page
+        # keeps mutating/networking, completeness remains inconclusive.
+        await page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 1500))
         return await page.evaluate("document.readyState === 'complete'")
     except PlaywrightError:
         return False
