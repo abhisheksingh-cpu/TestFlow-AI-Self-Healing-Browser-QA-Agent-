@@ -2,7 +2,7 @@
 
 Why this matters: users give us a URL and our SERVER visits it. Without a guard, someone could
 point us at http://169.254.169.254 (cloud metadata) or an internal admin panel.
-Known limit: DNS rebinding can still race the check; we re-validate whenever the host changes.
+The Playwright egress proxy is the enforcement boundary: it resolves and validates every destination, then connects to the exact validated IP. This helper remains an early rejection check.
 """
 
 import asyncio
