@@ -347,7 +347,7 @@ async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", baseline_key):
         raise HTTPException(status_code=422, detail="Baseline key must be 1-64 letters, digits, _ or -")
     payload = await request.body()
-    if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(status_code=415, detail="Upload a PNG image no larger than 8 MB")
     folder = _visual_baseline_directory(request)
     folder.mkdir(parents=True, exist_ok=True)
