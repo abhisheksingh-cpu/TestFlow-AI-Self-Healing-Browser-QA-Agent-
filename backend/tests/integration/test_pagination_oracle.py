@@ -401,6 +401,15 @@ async def test_production_pagination_executor_never_passes_browser_faults(
 
     assert report["verdict"] in {"FAIL", "INCONCLUSIVE", "REJECTED_SCOPE"}
     assert report["verdict"] != "PASS"
+    truth = _oracle(pagination_oracle_server, session)
+    expected_visits = {
+        "skip_middle": [1, 1, 3, 1],
+        "repeat_link": [1, 1, 2, 1, 2, 1, 1],
+        "premature_stop": [1],
+        "stale_middle": [1, 1, 2, 3, 1],
+        "empty_middle": [1, 1, 2, 3, 1],
+    }
+    assert truth["served_pages"] == expected_visits[fault]
 
 
 @pytest.mark.asyncio
