@@ -108,7 +108,7 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
 
         owner_path = tmp_path / "visual-baselines" / owner.json()["workspace"]["id"] / "homepage.png"
         client.cookies.clear()
-        client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/")
+        client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/", secure=True)
         saved = client.put(
             "/api/visual/baselines/homepage",
             content=image_payload,
@@ -145,7 +145,7 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         # A different workspace gets an independent baseline namespace, even
         # when it uses the same baseline key.
         client.cookies.clear()
-        client.cookies.set("testflow_session", other_cookie, domain="testserver", path="/")
+        client.cookies.set("testflow_session", other_cookie, domain="testserver", path="/", secure=True)
         assert client.get("/api/auth/me").json()["workspace"]["id"] == other.json()["workspace"]["id"]
         assert client.get("/api/visual/baselines").json()["baselines"] == []
         other_image = io.BytesIO()
@@ -160,7 +160,7 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
 
         # Restore the owner's session and confirm its baseline was not replaced.
         client.cookies.clear()
-        client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/")
+        client.cookies.set("testflow_session", owner_cookie, domain="testserver", path="/", secure=True)
         assert client.get("/api/auth/me").json()["workspace"]["id"] == owner.json()["workspace"]["id"]
         assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
         assert owner_path.read_bytes() == image_payload
