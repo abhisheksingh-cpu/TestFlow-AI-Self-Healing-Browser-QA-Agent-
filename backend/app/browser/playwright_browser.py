@@ -11,6 +11,7 @@ from playwright.async_api import Error as PlaywrightError
 from app.browser.base import ActionError, ActionResult
 from app.browser.dom import COVER_JS, EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.config import Settings
+from app.browser.egress_proxy import EgressProxy
 from app.models.agent import AgentAction, Observation, PageElement
 
 
@@ -269,12 +270,14 @@ class PlaywrightRuntime:
         self._settings = settings
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
+        self._egress = EgressProxy(allow_private=settings.allow_private_urls)
 
     async def start(self) -> None:
         self._playwright = await async_playwright().start()
         try:
+            await self._egress.start()
             engine = getattr(self._playwright, self._settings.browser_engine)
-            launch_options = {"headless": self._settings.headless}
+            launch_options = {"headless": self._settings.headless, "proxy": {"server": self._egress.url, "bypass": "<-loopback>"}}
             if self._settings.browser_engine == "chromium":
                 launch_options["channel"] = self._settings.browser_channel or None
                 launch_options["args"] = [
@@ -287,11 +290,15 @@ class PlaywrightRuntime:
                     "--no-first-run",
                     "--mute-audio",
                     "--disable-gpu",
+                    "--disable-quic",
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                    "--proxy-bypass-list=<-loopback>",
                 ]
                 if self._settings.browser_no_sandbox:
                     launch_options["args"].append("--no-sandbox")
             self._browser = await engine.launch(**launch_options)
         except Exception:
+            await self._egress.close()
             await self._playwright.stop()  # do not leave the Playwright driver process running
             raise
 
@@ -300,13 +307,24 @@ class PlaywrightRuntime:
             await self._browser.close()
         if self._playwright:
             await self._playwright.stop()
+        await self._egress.close()
 
     @asynccontextmanager
     async def new_session(self) -> AsyncIterator[PlaywrightSession]:
         assert self._browser is not None, "runtime.start() was not called"
-        context = await self._browser.new_context(viewport={"width": 1280, "height": 720})
+        username, password = self._egress.issue_credentials()
+        context = await self._browser.new_context(
+            viewport={"width": 1280, "height": 720},
+            proxy={
+                "server": self._egress.url,
+                "username": username,
+                "password": password,
+                "bypass": "<-loopback>",
+            },
+        )
         try:
             page = await context.new_page()
             yield PlaywrightSession(page, self._settings)
         finally:
             await context.close()  # always release cookies, tabs and memory
+            self._egress.revoke_credentials(username)
