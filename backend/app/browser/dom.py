@@ -181,12 +181,17 @@ STRUCTURE_JS = r"""
       const hasWideRow = allRows.some(row =>
         row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']").length > 16
       );
+      const hasLongCell = allRows.some(row =>
+        [...row.querySelectorAll("th,td,[role='columnheader'],[role='gridcell'],[role='rowheader']")]
+          .some(cell => (cell.innerText || "").replace(/\\s+/g, " ").trim().length > 120)
+      );
       return {
         kind:"table",
         label:clean(table.getAttribute("aria-label") || table.querySelector("caption")?.innerText),
         rows,
         row_count:allRows.length,
-        truncated:allRows.length > 30 || hasWideRow
+        has_header:Boolean(table.querySelector("thead,th,[role='columnheader']")),
+        truncated:allRows.length > 30 || hasWideRow || hasLongCell
       };
     });
   const lists = [...document.querySelectorAll("ul,ol,[role='list']")]
