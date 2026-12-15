@@ -397,7 +397,7 @@ def test_catalogue_inventory_prefers_full_title_metadata_over_truncated_visible_
         {"text": "A Light in the ...", "title": "A Light in the Attic", "href": "https://shop.test/book-1"}
     ]
     report = (
-        "1. A Light in the Attic — £51.77 — In stock (22 available)\\n"
+        "1. A Light in the Attic — £51.77 — In stock (22 available)\n"
         "2. Tipping the Velvet — £53.74 — In stock (20 available)"
     )
     assert verify_catalogue_inventory_report(report, observation) is None
@@ -408,7 +408,7 @@ def test_catalogue_inventory_rejects_ellipsized_report_even_when_card_has_full_t
     observation = _catalogue_observation()
     observation.structures[0]["title_candidates"] = ["A Light in the Attic"]
     report = (
-        "1. A Light in the ... — £51.77 — In stock (22 available)\\n"
+        "1. A Light in the ... — £51.77 — In stock (22 available)\n"
         "2. Tipping the Velvet — £53.74 — In stock (20 available)"
     )
     error = verify_catalogue_inventory_report(report, observation)
@@ -422,7 +422,7 @@ def test_catalogue_inventory_does_not_accept_truncated_dom_title_without_full_me
         {"text": "A Light in the ...", "href": "https://shop.test/book-1"}
     ]
     error = verify_catalogue_inventory_report(
-        "1. A Light in the ... — £51.77 — In stock (22 available)\\n"
+        "1. A Light in the ... — £51.77 — In stock (22 available)\n"
         "2. Tipping the Velvet — £53.74 — In stock (20 available)",
         observation,
     )
