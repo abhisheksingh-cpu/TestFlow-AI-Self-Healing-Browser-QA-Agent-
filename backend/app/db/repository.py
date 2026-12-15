@@ -301,7 +301,11 @@ class RunRepository:
                     status=outcome.status,
                     summary=outcome.summary,
                     bug=outcome.bug.model_dump() if outcome.bug else None,
-                    metrics=outcome.model_dump(exclude={"status", "summary", "bug"}),
+                    metrics={
+                        key: value
+                        for key, value in outcome.model_dump(exclude={"status", "summary", "bug"}).items()
+                        if key != "pagination" or value is not None
+                    },
                     finished_at=utcnow(),
                 )
             )
