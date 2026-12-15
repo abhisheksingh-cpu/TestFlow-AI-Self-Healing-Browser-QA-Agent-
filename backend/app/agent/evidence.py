@@ -375,38 +375,23 @@ def product_report_evidence(summary: str | None, page_text: str) -> str | None:
 
 
 
+
 def is_table_inventory_goal(goal: str) -> bool:
     """Identify read-only requests to enumerate a table's complete row/cell contents."""
-    asks_table = bool(re.search(r"\\btable\\b", goal, re.IGNORECASE))
-    asks_complete_scope = bool(re.search(r"\\b(?:every|each|all|complete)\\b", goal, re.IGNORECASE))
-    asks_rows_or_cells = bool(re.search(r"\\b(?:rows?|cells?|entries|records)\\b", goal, re.IGNORECASE))
+    asks_table = bool(re.search(r"\btable\b", goal, re.IGNORECASE))
+    asks_complete_scope = bool(re.search(r"\b(?:every|each|all|complete)\b", goal, re.IGNORECASE))
+    asks_rows_or_cells = bool(re.search(r"\b(?:rows?|cells?|entries|records)\b", goal, re.IGNORECASE))
     asks_inspection = bool(re.search(
-        r"\\b(?:inspect|examine|read|identify|list|enumerate|extract|report|summarize)\\b",
+        r"\b(?:inspect|examine|read|identify|list|enumerate|extract|report|summarize)\b",
         goal, re.IGNORECASE
     ))
     return asks_table and asks_complete_scope and asks_rows_or_cells and asks_inspection
 
 
 def _table_cells(line: str) -> list[str]:
-    """Parse one Markdown table row without treating escaped pipes as separators."""
-    value = line.strip()
-    if value.startswith("|"):
-        value = value[1:]
-    if value.endswith("|") and not value.endswith(r"\\|"):
-        value = value[:-1]
-    cells, current = [], []
-    escaped = False
-    for char in value:
-        if char == "|" and not escaped:
-            cells.append("".join(current).strip())
-            current = []
-        else:
-            current.append(char)
-        escaped = (char == "\\\\" and not escaped)
-        if char != "\\\\":
-            escaped = False
-    cells.append("".join(current).strip())
-    return cells
+    """Parse one Markdown table row; escaped pipe characters are outside v1 scope."""
+    value = line.strip().strip("|")
+    return [cell.strip() for cell in value.split("|")]
 
 
 def verify_table_inventory_report(summary: str | None, observation: Any) -> str | None:
