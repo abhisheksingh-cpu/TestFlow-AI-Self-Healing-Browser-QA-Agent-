@@ -363,6 +363,7 @@ async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotate
     run = await _finished_run(repo, run_id)
     if not any(step.index == step_index for step in run.steps):
         raise HTTPException(status_code=404, detail="Run step not found")
+    root = request.app.state.settings.data_dir
     baseline_path = _visual_baseline_directory(request) / f"{baseline}.png"
     actual_path = root / "runs" / run_id / f"step_{step_index}.png"
     if not baseline_path.is_file() or not actual_path.is_file():
