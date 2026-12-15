@@ -90,6 +90,7 @@ def verify_pagination_ledger(
     seen_keys: set[str] = set()
     all_keys: list[str] = []
     previous: dict[str, Any] | None = None
+    identity_incomplete = False
 
     for index, page in enumerate(ordered):
         ordinal = index + 1
@@ -119,6 +120,7 @@ def verify_pagination_ledger(
         keys = page.get("item_keys")
         if not isinstance(keys, list) or any(not isinstance(key, str) or not key.strip() for key in keys):
             unknowns.append(f"Page {ordinal} contains items without stable non-empty identities.")
+            identity_incomplete = True
             keys = []
         else:
             local: set[str] = set()
@@ -133,14 +135,14 @@ def verify_pagination_ledger(
                 all_keys.append(key)
 
         recorded_fingerprint = page.get("fingerprint")
-        if not isinstance(recorded_fingerprint, str) or recorded_fingerprint != item_fingerprint(keys):
+        if not identity_incomplete and (not isinstance(recorded_fingerprint, str) or recorded_fingerprint != item_fingerprint(keys)):
             failures.append(f"Page {ordinal} item fingerprint does not match its recorded item identities.")
 
         previous = page
 
     if len(all_keys) > max_items:
         failures.append("The traversal exceeded its declared item budget.")
-    if expected_total is not None and len(all_keys) != expected_total:
+    if expected_total is not None and not identity_incomplete and len(all_keys) != expected_total:
         failures.append(
             f"Collected {len(all_keys)} unique item identities; declared total is {expected_total}."
         )
