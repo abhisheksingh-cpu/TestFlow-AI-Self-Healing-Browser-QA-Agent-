@@ -245,15 +245,15 @@ def build_cases() -> list[EvaluationCase]:
         EvaluationCase(
             "evidence.hallucinated_signal",
             False,
-            lambda: "Unexpectedly accepted."
-            if verified_evidence("Payment received", "Order confirmed", "Checkout") is not None
+            lambda: "Evidence was rejected as expected."
+            if verified_evidence("Payment received", "Order confirmed", "Checkout") is None
             else None,
         ),
         EvaluationCase(
             "evidence.preexisting_signal_does_not_prove_mutation",
             False,
-            lambda: "Unexpectedly accepted."
-            if verified_evidence("Order confirmed", "Order confirmed", "Order confirmed") is not None
+            lambda: "Evidence was rejected as expected."
+            if verified_evidence("Order confirmed", "Order confirmed", "Order confirmed") is None
             else None,
         ),
     ]
