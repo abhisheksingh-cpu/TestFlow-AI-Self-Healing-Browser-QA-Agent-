@@ -1,6 +1,6 @@
 # TestFlow reliability evaluation
 
-## Current layer: deterministic verifier benchmark
+## Layer 1: deterministic verifier benchmark
 
 Run from the `backend` directory:
 
@@ -8,46 +8,46 @@ Run from the `backend` directory:
 python -m pytest -q -s tests/test_verifier_benchmark.py
 ```
 
-The benchmark uses synthetic, known-ground-truth observations and invokes the
-same deterministic verification functions used by the agent. It currently
-covers:
+This offline benchmark uses synthetic, known-ground-truth observations and
+invokes the deterministic verification functions used by the agent. It covers
+catalogue completeness and fields, read-only form inventories, product reports,
+and generic completion evidence. It reports TP/TN/FP/FN; CI requires zero
+false PASS and false FAIL across the known-case set.
 
-- Catalogue inventories: completeness, exact titles, clipped visible titles
-  with full DOM metadata, prices, availability, and missing card evidence.
-- Read-only form inventories: omitted controls and incorrect input types.
-- Product reports: required fields and page-grounded title, price, availability,
-  and URL.
-- Generic completion evidence: invented evidence and evidence already present
-  before a state-changing task.
+## Layer 2: local Playwright fixture integration
 
-The output reports a confusion matrix:
+Run from `backend` after installing Chromium:
 
-- **TP**: a valid report was accepted.
-- **TN**: an invalid report was rejected.
-- **FP**: an invalid report was accepted (false PASS).
-- **FN**: a valid report was rejected (false FAIL).
+```powershell
+python -m playwright install chromium
+python -m pytest -q -m integration tests/integration
+```
 
-The CI test requires zero false PASS and zero false FAIL across the current
-known-case set. Add a positive and a negative case whenever a verifier changes.
-A new negative case should represent a plausible incorrect report, not merely
-an empty or malformed string.
+The integration suite uses only bundled local HTML. It exercises the real
+Playwright runtime, semantic DOM extraction, browser actions, locator fallback,
+overlay detection, catalogue-card extraction, and the deterministic catalogue
+verifier against the same live browser observation. It includes both a valid
+catalogue and a deliberately incomplete DOM state. It does not call Gemini or
+depend on public websites.
 
-## What this benchmark does not claim
+The backend CI workflow installs Chromium before running the full test suite,
+so these integration tests execute in CI instead of being silently skipped
+because the browser binary is absent. Local runs still skip the integration
+fixture if Chromium is unavailable.
 
-This is the first evaluation layer, not an end-to-end browser-agent score. It
-does not measure Gemini planning quality, Playwright interaction success,
-recovery behavior, timing, or reliability on unfamiliar websites. Its cases
-are deterministic and do not consume LLM quota.
+## What these layers do not claim
+
+These tests do not measure Gemini planning quality, full agent-loop success,
+recovery decisions made by the LLM, timing under production load, or reliability
+on unfamiliar websites. They establish deterministic evidence about the
+browser adapter and verifier boundary.
 
 ## Next evaluation layer
 
-The next step is a local Playwright fixture suite with controlled HTML pages and
-known outcomes. It should exercise the real DOM extraction and browser action
-pipeline without depending on public websites or Gemini. Seeded conditions
-should include DOM replacement (stale references), delayed content, overlays,
-missing catalogue records, and incorrect cart/form states.
-
-Only after that layer is stable should we add a small, manually triggered set
-of public-site smoke scenarios. Public-site results should be tracked separately
-from deterministic CI because network changes, site redesigns, rate limits, and
-LLM availability can make them flaky.
+After this browser/verifier layer is stable, add an agent-loop evaluation
+harness with a scripted planner and known goals. It should test whether the
+agent observes, chooses actions, handles failures, and stops only when
+independent verification supports completion. Keep a small, manually triggered
+set of public-site smoke scenarios separate from deterministic CI because
+network changes, redesigns, rate limits, and model availability make them
+flaky.
