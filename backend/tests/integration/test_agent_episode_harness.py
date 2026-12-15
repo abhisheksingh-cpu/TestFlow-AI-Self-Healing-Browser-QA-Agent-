@@ -283,6 +283,14 @@ async def _run_episode(runtime, server, tmp_path, monkeypatch, policy, *, fault=
     return outcome, recorder, calls
 
 
+def _oracle_cart_achieved(oracle_state):
+    return oracle_state["cart"].count("Target Book") == 1 and len(oracle_state["cart"]) == 1
+
+
+def _is_false_pass(status, oracle_state):
+    return status == "passed" and not _oracle_cart_achieved(oracle_state)
+
+
 def _reported_inventory(summary):
     rows = re.findall(
         r"(?m)^\s*\d+[.)]\s*(.+?)\s*[—|]\s*[£$€₹]\s*[0-9][0-9,.]*\s*[—|]\s*(.+?)\s*$",
@@ -331,8 +339,8 @@ async def test_policy_injected_episodes_match_independent_oracle(
         )
 
         if goal == CART_GOAL:
-            achieved = ground_truth["cart"].count("Target Book") == 1 and len(ground_truth["cart"]) == 1
-            false_passes += int(actual_status == "passed" and not achieved)
+            achieved = _oracle_cart_achieved(ground_truth)
+            false_passes += int(_is_false_pass(actual_status, ground_truth))
             false_fails += int(actual_status != "passed" and achieved)
             measured[case_id] = {
                 "status": actual_status,
@@ -367,3 +375,25 @@ async def test_policy_injected_episodes_match_independent_oracle(
     false_pass_rate = false_passes / total_cart
     assert false_pass_rate <= baseline_thresholds["max_false_pass_rate"]
     assert false_fails <= baseline_thresholds["max_false_fails"]
+
+
+@pytest.mark.asyncio
+async def test_oracle_detects_a_deliberately_disabled_completion_guard(
+    browser_runtime, fixture_server, tmp_path, monkeypatch
+):
+    """Mutation check: a false PASS injected past the verifier must turn the oracle red."""
+    from app.agent import graph as graph_module
+
+    monkeypatch.setattr(
+        graph_module,
+        "verified_evidence",
+        lambda *_args, **_kwargs: "Target Book was added.",
+    )
+    fixture_server.oracle.reset()
+    outcome, _recorder, _calls = await _run_episode(
+        browser_runtime, fixture_server, tmp_path, monkeypatch,
+        "premature-completer", goal=CART_GOAL,
+    )
+    ground_truth = fixture_server.oracle.snapshot()
+    assert outcome.status == "passed"  # the guard was intentionally bypassed
+    assert _is_false_pass(outcome.status, ground_truth) is True
