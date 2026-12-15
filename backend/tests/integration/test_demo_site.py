@@ -137,10 +137,10 @@ async def test_live_catalogue_verifier_rejects_missing_availability(runtime):
 async def test_live_table_structure_and_inventory_verifier(runtime):
     """Capture real table rows through Playwright and reject omissions/value drift."""
     valid_report = (
-        "| Region | Orders | Revenue |\\n"
-        "| --- | ---: | ---: |\\n"
-        "| North | 12 | $1,200 |\\n"
-        "| South | 9 | $875 |\\n"
+        "| Region | Orders | Revenue |\n"
+        "| --- | ---: | ---: |\n"
+        "| North | 12 | $1,200 |\n"
+        "| South | 9 | $875 |\n"
         "| West | 15 | $1,640 |"
     )
     async with runtime.new_session() as browser:
