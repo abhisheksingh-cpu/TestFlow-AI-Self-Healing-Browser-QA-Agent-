@@ -50,6 +50,38 @@ _FIRST_PRODUCT_GOAL = re.compile(r"\bfirst\s+(?:book|product)\b", re.IGNORECASE)
 _COMPARISON_GOAL = re.compile(r"\b(?:highest|most\s+expensive|lowest|cheapest)\b", re.IGNORECASE)
 _PRICE_PATTERN = re.compile(r"(?<![\w])(?:£|\$|€|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)")
 
+def _is_single_product_report_goal(goal: str) -> bool:
+    """Apply the detail-page verifier only when the goal targets one selected product."""
+    has_product_fields = bool(
+        re.search(r"\b(?:book|product)\b", goal, re.IGNORECASE)
+        and re.search(r"\b(?:title|price|availability|stock)\b", goal, re.IGNORECASE)
+    )
+    if not has_product_fields:
+        return False
+
+    # Collection inventories are listing-page tasks, not single-product reports.
+    collection_inventory = re.search(
+        r"\b(?:every|each|all)\b.{0,120}\b(?:books?|products?|cards?|items?)\b",
+        goal,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if collection_inventory:
+        return False
+
+    single_product_target = (
+        _FIRST_PRODUCT_GOAL.search(goal)
+        or _COMPARISON_GOAL.search(goal)
+        or re.search(
+            r"\b(?:product|book)\s+(?:detail\s+)?url\b"
+            r"|\bproduct\s+detail\s+page\b"
+            r"|\bselected\s+(?:book|product)\b",
+            goal,
+            re.IGNORECASE,
+        )
+    )
+    return bool(single_product_target)
+
+
 
 def _comparison_selection(observation: Observation, goal: str):
     """Select a price winner only when every product link has a matching visible price."""
@@ -766,10 +798,7 @@ class GraphAgent(Agent):
                     allow_existing=read_only,
                 )
             report_error = None
-            product_retrieval = bool(
-                re.search(r"\b(?:book|product)\b", state["goal"], re.IGNORECASE)
-                and re.search(r"\b(?:title|price|availability|stock)\b", state["goal"], re.IGNORECASE)
-            )
+            product_retrieval = _is_single_product_report_goal(state["goal"])
             if action.action == "done" and product_retrieval:
                 listing_texts = [
                     item.get("text", "") for item in state.get("page_evidence", [])
