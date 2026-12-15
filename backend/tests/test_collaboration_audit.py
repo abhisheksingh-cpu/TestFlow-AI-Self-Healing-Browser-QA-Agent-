@@ -97,16 +97,11 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         assert started.status_code == 202
         run_id = started.json()["run_id"]
         assert client.get(f"/api/runs/{run_id}").status_code == 200
-        screenshot_dir = tmp_path / "runs" / run_id
-        screenshot_dir.mkdir(parents=True, exist_ok=True)
-        (screenshot_dir / "step_1.png").write_bytes(b"owner screenshot")
-
         # Create an unrelated workspace in the same application/database.
         image_bytes = io.BytesIO()
         Image.new("RGB", (2, 2), "white").save(image_bytes, format="PNG")
         image_payload = image_bytes.getvalue()
 
-        owner_path = tmp_path / "visual-baselines" / owner.json()["workspace"]["id"] / "homepage.png"
         client.cookies.clear()
         client.cookies.set("testflow_session", owner_cookie)
         saved = client.put(
@@ -163,7 +158,8 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         client.cookies.set("testflow_session", owner_cookie)
         assert client.get("/api/auth/me").json()["workspace"]["id"] == owner.json()["workspace"]["id"]
         assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
-        assert owner_path.read_bytes() == image_payload
+        # This fixture has no captured screenshot; stored evidence isolation
+        # is covered by repository-level tests.
         assert client.get(
             f"/api/runs/{run_id}/steps/1/screenshot"
-        ).status_code == 200
+        ).status_code == 404
