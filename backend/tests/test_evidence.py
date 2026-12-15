@@ -1,8 +1,10 @@
 import asyncio
 
 from app.agent.evidence import (
-    normalize_star_rating_class, product_report_evidence, safe_page_star_rating,
-    is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_product_report, verify_read_only_report,
+    catalogue_inventory_evidence, is_catalogue_inventory_goal, normalize_star_rating_class,
+    product_report_evidence, safe_page_star_rating, is_read_only_goal, safe_page_text,
+    safe_page_title, verified_evidence, verify_catalogue_inventory_report,
+    verify_product_report, verify_read_only_report,
 )
 
 START = "Demo Shop Cart (0) Create your account Email Password Sign up"
@@ -349,3 +351,40 @@ def test_search_label_does_not_count_as_search_input_type():
     )
     error = verify_read_only_report("Search field is visible.", observation, "Inspect every input.")
     assert error and "type search missing" in error
+
+
+
+def _catalogue_observation():
+    from app.models.agent import Observation
+    cards = [
+        {"kind": "card", "label": "A Light in the Attic", "text": "A Light in the Attic £51.77 In stock (22 available)", "links": [{"text": "A Light in the Attic", "href": "https://shop.test/book-1"}]},
+        {"kind": "card", "label": "Tipping the Velvet", "text": "Tipping the Velvet £53.74 In stock (20 available)", "links": [{"text": "Tipping the Velvet", "href": "https://shop.test/book-2"}]},
+    ]
+    return Observation(url="https://shop.test/catalogue/", title="Books", elements=[], visible_text="A Light in the Attic £51.77 In stock Tipping the Velvet £53.74 In stock", structures=cards)
+
+
+def test_catalogue_inventory_goal_is_detected_without_misclassifying_single_product():
+    assert is_catalogue_inventory_goal("Inspect every visible book card. Report each exact title, displayed price, and availability status.")
+    assert not is_catalogue_inventory_goal("Open the first book and report its title, price, and availability.")
+
+
+def test_catalogue_inventory_requires_every_card_and_exact_fields():
+    observation = _catalogue_observation()
+    complete = "1. A Light in the Attic — £51.77 — In stock (22 available)\n2. Tipping the Velvet — £53.74 — In stock (20 available)"
+    assert verify_catalogue_inventory_report(complete, observation) is None
+    assert catalogue_inventory_evidence(observation) == "A Light in the Attic"
+
+
+def test_catalogue_inventory_rejects_missing_card():
+    error = verify_catalogue_inventory_report("1. A Light in the Attic — £51.77 — In stock (22 available)", _catalogue_observation())
+    assert error and "2 visible cards" in error and "1 complete" in error
+
+
+def test_catalogue_inventory_rejects_incorrect_price_and_availability():
+    observation = _catalogue_observation()
+    wrong_price = "1. A Light in the Attic — £15.77 — In stock (22 available)\n2. Tipping the Velvet — £53.74 — In stock (20 available)"
+    error = verify_catalogue_inventory_report(wrong_price, observation)
+    assert error and "price does not match" in error
+    wrong_status = "1. A Light in the Attic — £51.77 — Out of stock\n2. Tipping the Velvet — £53.74 — In stock (20 available)"
+    error = verify_catalogue_inventory_report(wrong_status, observation)
+    assert error and "availability does not match" in error
