@@ -46,7 +46,9 @@ oracle is not injected into the policy or the graph.
 - **False PASS rate:** a PASS when the independent fixture oracle says the goal
   was not achieved. The checked-in threshold is zero.
 - **False FAIL count:** an oracle-achieved goal that TestFlow does not report as
-  PASS. The checked-in threshold is zero for this deterministic matrix.
+  PASS. The checked-in allowance is one for the adversarial looper: TestFlow may
+  conservatively stop after the first successful cart mutation rather than risk
+  repeating the side effect. False PASS remains strictly zero.
 - **Confusion matrix:** true/false positives and negatives are printed in the
   test output and compared with the committed baseline.
 - **Inventory recall:** reported product titles divided by the oracle's known
