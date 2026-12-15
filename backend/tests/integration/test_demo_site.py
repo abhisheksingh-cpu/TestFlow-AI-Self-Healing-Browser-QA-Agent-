@@ -83,14 +83,21 @@ async def test_locators_heal_when_the_page_regenerates_its_ids(runtime):
         await browser.open(DEMO + "?v=3")
         obs = await browser.observe(60)
         email = find(obs, "input", "email")
-        assert email.locators[0].startswith('[id="email')
-        await asyncio.sleep(1.8)
+        assert email.locators[0] == "#email"
+
+        # The demo's MutationObserver intentionally watches child-list changes.
+        # Trigger one after capturing the old observation so its timer regenerates ids.
+        await browser._page.locator("#app").evaluate(
+            "(el) => el.appendChild(document.createElement('span'))"
+        )
+        await asyncio.sleep(1.5)
+
         result = await browser.perform(
             AgentAction(action="type", element_ref=email.ref, value="a@b.com", reasoning="x"), email, "a@b.com"
         )
         assert result.fallback_used is True
-        assert not result.locator_used.startswith('[id="email')
-
+        assert result.locator_used != "#email"
+        assert await browser._page.locator('input[name="email"]').input_value() == "a@b.com"
 
 async def test_live_catalogue_dom_is_complete_and_verifies(runtime):
     """Exercise DOM extraction and the real catalogue verifier on the same observation."""
