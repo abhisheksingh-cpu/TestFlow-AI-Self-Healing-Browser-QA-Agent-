@@ -100,6 +100,7 @@ async def execute_pagination_scope(
             return {
                 "verdict": verification.verdict,
                 "reasons": list(verification.reasons),
+                "scope": normalized,
                 "scope_hash": provenance["scope_hash"],
                 "scope_source": provenance["scope_source"],
                 "provenance": provenance["preflight"],
