@@ -92,6 +92,7 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
 
     ledger: list[dict] = []
     requested_url = entry_url
+    collected_count = 0
 
     for ordinal in range(1, max_pages + 1):
         try:
@@ -106,10 +107,20 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
 
         settled = await _settle(page, timeout_ms)
         final_url = page.url
-        keys = await _item_keys(page, item_selector, item_key_attribute)
+        try:
+            observed_item_count = await page.locator(item_selector).count()
+        except PlaywrightError:
+            observed_item_count = None
+        budget_exhausted = (
+            observed_item_count is not None
+            and observed_item_count > max_items - collected_count
+        )
+        keys = None if budget_exhausted else await _item_keys(page, item_selector, item_key_attribute)
         identity_valid = keys is not None
         if keys is None:
             keys = []
+        else:
+            collected_count += len(keys)
 
         next_url = None
         terminal = await _terminal_witness(page, terminal_selector)
@@ -150,10 +161,11 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
             "item_keys": keys,
             "fingerprint": item_fingerprint(keys),
             "settled": settled and identity_valid and controls_valid,
+            "budget_exhausted": budget_exhausted,
             "terminal_witness": terminal if next_url is None else None,
         })
 
-        if next_url is None:
+        if budget_exhausted or next_url is None:
             break
         requested_url = next_url
 
