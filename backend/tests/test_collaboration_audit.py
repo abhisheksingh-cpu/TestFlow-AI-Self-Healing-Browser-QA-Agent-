@@ -74,3 +74,96 @@ def test_audit_metadata_redacts_secret_fields():
     assert result["api_key"] == "[redacted]"
     assert result["nested"]["password"] == "[redacted]"
     assert result["nested"]["status"] == "passed"
+
+
+
+def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_path):
+    import io
+    from PIL import Image
+
+    with _client(tmp_path, "shared.db") as client:
+        owner = client.post("/api/auth/register", json={
+            "email": "owner-isolation@example.com",
+            "password": "correct-horse-battery-staple",
+            "workspace_name": "Owner workspace",
+        })
+        assert owner.status_code == 201
+        owner_cookie = owner.cookies["testflow_session"]
+
+        started = client.post("/api/runs", json={
+            "url": "http://demo.test/",
+            "goal": "Inspect the home page",
+        })
+        assert started.status_code == 202
+        run_id = started.json()["run_id"]
+        assert client.get(f"/api/runs/{run_id}").status_code == 200
+        screenshot_dir = tmp_path / "runs" / run_id
+        screenshot_dir.mkdir(parents=True, exist_ok=True)
+        (screenshot_dir / "step_1.png").write_bytes(b"owner screenshot")
+
+        # Create an unrelated workspace in the same application/database.
+        image_bytes = io.BytesIO()
+        Image.new("RGB", (2, 2), "white").save(image_bytes, format="PNG")
+        image_payload = image_bytes.getvalue()
+
+        owner_path = tmp_path / "visual-baselines" / owner.json()["workspace"]["id"] / "homepage.png"
+        client.cookies.clear()
+        client.cookies.set("testflow_session", owner_cookie)
+        saved = client.put(
+            "/api/visual/baselines/homepage",
+            content=image_payload,
+            headers={"Content-Type": "image/png"},
+        )
+        assert saved.status_code == 200
+        assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
+
+        other = client.post("/api/auth/register", json={
+            "email": "other-isolation@example.com",
+            "password": "another-correct-horse-battery",
+            "workspace_name": "Other workspace",
+        })
+        assert other.status_code == 201
+        other_cookie = other.cookies["testflow_session"]
+
+        # The second workspace cannot fetch the first workspace's screenshot,
+        # cancel its run, or inspect/resolve its pending approval.
+        assert client.get(
+            f"/api/runs/{run_id}/steps/1/screenshot"
+        ).status_code == 404
+        assert client.post(f"/api/runs/{run_id}/cancel").status_code == 404
+
+        client.app.state.gate._pending[run_id] = (
+            {"action": "click", "element_label": "Place order"},
+            None,
+        )
+        client.app.state.gate.resolve = lambda _run_id, _approved: True
+        assert client.get(f"/api/runs/{run_id}/approval").status_code == 404
+        assert client.post(
+            f"/api/runs/{run_id}/approval", json={"approved": True}
+        ).status_code == 404
+
+        # A different workspace gets an independent baseline namespace, even
+        # when it uses the same baseline key.
+        client.cookies.clear()
+        client.cookies.set("testflow_session", other_cookie)
+        assert client.get("/api/auth/me").json()["workspace"]["id"] == other.json()["workspace"]["id"]
+        assert client.get("/api/visual/baselines").json()["baselines"] == []
+        other_image = io.BytesIO()
+        Image.new("RGB", (2, 2), "black").save(other_image, format="PNG")
+        other_saved = client.put(
+            "/api/visual/baselines/homepage",
+            content=other_image.getvalue(),
+            headers={"Content-Type": "image/png"},
+        )
+        assert other_saved.status_code == 200
+        assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
+
+        # Restore the owner's session and confirm its baseline was not replaced.
+        client.cookies.clear()
+        client.cookies.set("testflow_session", owner_cookie)
+        assert client.get("/api/auth/me").json()["workspace"]["id"] == owner.json()["workspace"]["id"]
+        assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
+        assert owner_path.read_bytes() == image_payload
+        assert client.get(
+            f"/api/runs/{run_id}/steps/1/screenshot"
+        ).status_code == 200
