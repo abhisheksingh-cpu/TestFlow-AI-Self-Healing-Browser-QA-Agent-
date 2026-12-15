@@ -15,12 +15,51 @@ SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error",
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 
+class PaginationScopeRequest(BaseModel):
+    """Explicit user-owned scope for bounded next-link inventory traversal."""
+
+    entry_url: HttpUrl
+    item_selector: str = Field(min_length=1, max_length=256)
+    item_key_attribute: str = Field(min_length=1, max_length=64)
+    next_selector: str = Field(default="a[rel='next']", min_length=1, max_length=256)
+    terminal_selector: str = Field(min_length=1, max_length=256)
+    expected_total: int = Field(ge=1, le=10000)
+    max_pages: int = Field(default=10, ge=2, le=50)
+    max_items: int = Field(default=500, ge=1, le=10000)
+    time_budget_seconds: int = Field(default=45, ge=5, le=120)
+
+    @field_validator("item_selector", "next_selector", "terminal_selector")
+    @classmethod
+    def css_selector_only(cls, value: str) -> str:
+        value = value.strip()
+        lowered = value.lower()
+        if (
+            not value
+            or "xpath" in lowered
+            or lowered.startswith(("//", "text=", "css="))
+            or ">>" in value
+            or ":has-text(" in lowered
+            or ":text(" in lowered
+            or any(char in value for char in "{};")
+        ):
+            raise ValueError("Selectors must be plain CSS selectors; XPath and Playwright selector extensions are not supported")
+        return value
+
+    @field_validator("item_key_attribute")
+    @classmethod
+    def valid_identity_attribute(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", value.strip()):
+            raise ValueError("item_key_attribute must be a valid HTML attribute name")
+        return value.strip()
+
+
 class CreateRunRequest(BaseModel):
     url: HttpUrl | None = None
     goal: str | None = Field(default=None, min_length=10, max_length=GOAL_MAX_LENGTH)
     credentials: dict[str, str] | None = None
     max_steps: int | None = Field(default=None, ge=1, le=30)
     scenario: str | None = Field(default=None, max_length=40)
+    pagination_scope: PaginationScopeRequest | None = None
 
     @model_validator(mode="after")
     def need_a_target(self) -> "CreateRunRequest":
