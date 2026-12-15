@@ -273,6 +273,8 @@ class PlaywrightRuntime:
         self._egress = EgressProxy(allow_private=settings.allow_private_urls)
 
     async def start(self) -> None:
+        if self._settings.browser_engine != "chromium":
+            raise RuntimeError("The enforced egress proxy currently supports Chromium only.")
         self._playwright = await async_playwright().start()
         try:
             await self._egress.start()
@@ -313,18 +315,20 @@ class PlaywrightRuntime:
     async def new_session(self) -> AsyncIterator[PlaywrightSession]:
         assert self._browser is not None, "runtime.start() was not called"
         username, password = self._egress.issue_credentials()
-        context = await self._browser.new_context(
-            viewport={"width": 1280, "height": 720},
-            proxy={
-                "server": self._egress.url,
-                "username": username,
-                "password": password,
-                "bypass": "<-loopback>",
-            },
-        )
+        context = None
         try:
+            context = await self._browser.new_context(
+                viewport={"width": 1280, "height": 720},
+                proxy={
+                    "server": self._egress.url,
+                    "username": username,
+                    "password": password,
+                    "bypass": "<-loopback>",
+                },
+            )
             page = await context.new_page()
             yield PlaywrightSession(page, self._settings)
         finally:
-            await context.close()  # always release cookies, tabs and memory
+            if context is not None:
+                await context.close()  # always release cookies, tabs and memory
             self._egress.revoke_credentials(username)
