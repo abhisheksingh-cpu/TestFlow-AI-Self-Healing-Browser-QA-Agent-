@@ -65,6 +65,11 @@ class CreateRunRequest(BaseModel):
     def need_a_target(self) -> "CreateRunRequest":
         if self.scenario is None and (self.url is None or self.goal is None):
             raise ValueError("Send a url and a goal, or a scenario")
+        if self.pagination_scope is not None:
+            if self.scenario is not None or self.url is None:
+                raise ValueError("Pagination scope requires a direct URL run")
+            if str(self.pagination_scope.entry_url).rstrip("/") != str(self.url).rstrip("/"):
+                raise ValueError("Pagination scope entry_url must match the run URL exactly")
         return self
 
     @field_validator("credentials")
