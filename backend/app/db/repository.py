@@ -256,7 +256,7 @@ class RunRepository:
                 )
             )
             return [
-                {"id": run.id, "url": run.url, "goal": run.goal, "checkpoint": dict(checkpoint.data)}
+                {"id": run.id, "url": run.url, "goal": run.goal, "workspace_id": run.workspace_id, "checkpoint": dict(checkpoint.data)}
                 for run, checkpoint in result.all()
             ]
 
