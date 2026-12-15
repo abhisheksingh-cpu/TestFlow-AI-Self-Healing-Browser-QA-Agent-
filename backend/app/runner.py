@@ -13,6 +13,7 @@ from app.browser.base import ActionError, BrowserRuntime
 from app.cache import Cache
 from app.config import Settings
 from app.db.repository import RunRepository
+from app.db.tables import current_workspace_id, current_actor_id
 from app.llm.base import LLMClient, LLMError
 from app.memory_probe import log_memory
 from app.models.agent import Outcome, StepRecord
@@ -169,6 +170,8 @@ class RunManager:
             self._execute(
                 run_id, url, request.goal, dict(request.credentials or {}), max_steps,
                 pagination_scope=pagination_scope,
+                workspace_id=current_workspace_id.get(),
+                actor_id=current_actor_id.get(),
             )
         )
         self._tasks[run_id] = task
@@ -188,6 +191,28 @@ class RunManager:
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
     async def _execute(
+        self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
+        resume_checkpoint: dict | None = None,
+        pagination_scope: dict | None = None,
+        workspace_id: str | None = None,
+        actor_id: str | None = None,
+    ) -> None:
+        # Background tasks must not depend on whichever request context happened
+        # to create them. Recovery runs are created during startup, where no
+        # request context exists, so restore the persisted workspace explicitly.
+        workspace_token = current_workspace_id.set(workspace_id)
+        actor_token = current_actor_id.set(actor_id)
+        try:
+            await self._execute_scoped(
+                run_id, url, goal, credentials, max_steps,
+                resume_checkpoint=resume_checkpoint,
+                pagination_scope=pagination_scope,
+            )
+        finally:
+            current_actor_id.reset(actor_token)
+            current_workspace_id.reset(workspace_token)
+
+    async def _execute_scoped(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
         resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
