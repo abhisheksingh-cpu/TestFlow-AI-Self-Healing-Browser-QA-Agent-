@@ -73,12 +73,17 @@ class EgressProxy:
         self._server: asyncio.Server | None = None
         self._semaphore = asyncio.Semaphore(max_connections)
         self._port = 0
+        self._denied_destinations = 0
 
     @property
     def url(self) -> str:
         if not self._port:
             raise RuntimeError("Egress proxy is not started")
         return f"http://127.0.0.1:{self._port}"
+
+    @property
+    def denied_destinations(self) -> int:
+        return self._denied_destinations
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0, limit=_MAX_HEADER + 1)
@@ -172,6 +177,8 @@ class EgressProxy:
             if ip.is_loopback and port == self._port:
                 raise PermissionError("Proxy self-target is prohibited")
             if _blocked(ip, policy.allow_private):
+                self._denied_destinations += 1
+                log.warning("SSRF egress denied destination host=%s ip=%s port=%s", host, ip, port)
                 raise PermissionError("Destination resolves to a prohibited address")
             normalized = str(ip)
             if normalized not in seen:
@@ -193,6 +200,8 @@ class EgressProxy:
 
     async def _tunnel(self, host: str, port: int, policy: _Policy, client_reader, client_writer) -> None:
         if host in {"localhost", "localhost.localdomain"} and not policy.allow_private:
+            self._denied_destinations += 1
+            log.warning("SSRF egress denied loopback hostname=%s", host)
             raise PermissionError("Loopback destination is prohibited")
         if host in {"127.0.0.1", "::1"} and port == self._port:
             raise PermissionError("Proxy self-target is prohibited")
