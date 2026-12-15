@@ -6,7 +6,7 @@ workflow scope. The resulting ledger is verified separately by pagination.py.
 """
 from __future__ import annotations
 
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from playwright.async_api import Error as PlaywrightError
 
@@ -44,9 +44,11 @@ async def _item_keys(page, selector: str, attribute: str) -> list[str] | None:
 async def _terminal_witness(page, selector: str) -> dict | None:
     try:
         locator = page.locator(selector)
-        if await locator.count() == 0:
+        if await locator.count() != 1:
             return None
         element = locator.first
+        if not await element.is_visible():
+            return None
         aria_disabled = await element.get_attribute("aria-disabled")
         disabled = await element.get_attribute("disabled")
         if aria_disabled == "true" or disabled is not None:
@@ -75,6 +77,8 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
     terminal_selector = spec.get("terminal_selector")
     next_selector = spec.get("next_selector", "a[rel='next']")
     timeout_ms = spec.get("settle_timeout_ms", 5000)
+    url_validator = spec.get("url_validator")
+    entry_origin = (urlsplit(entry_url).scheme.lower(), urlsplit(entry_url).netloc.lower()) if isinstance(entry_url, str) else None
 
     if not isinstance(entry_url, str) or not entry_url.strip():
         raise ValueError("entry_url is required")
@@ -94,6 +98,11 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
 
     for ordinal in range(1, max_pages + 1):
         try:
+            target_parts = urlsplit(requested_url)
+            if (target_parts.scheme.lower(), target_parts.netloc.lower()) != entry_origin:
+                break
+            if callable(url_validator):
+                await url_validator(requested_url)
             await page.goto(requested_url, wait_until="domcontentloaded", timeout=timeout_ms)
         except PlaywrightError:
             break
@@ -107,17 +116,34 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
 
         next_url = None
         terminal = await _terminal_witness(page, terminal_selector)
+        controls_valid = True
         try:
-            next_link = page.locator(next_selector).first
-            if await page.locator(next_selector).count() > 0:
+            next_locator = page.locator(next_selector)
+            next_count = await next_locator.count()
+            if next_count > 1:
+                controls_valid = False
+            elif next_count == 1:
+                next_link = next_locator.first
                 href = await next_link.get_attribute("href")
+                is_visible = await next_link.is_visible()
                 is_enabled = await next_link.is_enabled()
-                if href and is_enabled:
-                    next_url = urljoin(final_url, href)
-                elif not terminal:
+                if href and is_visible and is_enabled:
+                    candidate = urljoin(final_url, href)
+                    candidate_parts = urlsplit(candidate)
+                    if (candidate_parts.scheme.lower(), candidate_parts.netloc.lower()) == entry_origin:
+                        next_url = candidate
+                        terminal = None
+                    else:
+                        controls_valid = False
+                else:
+                    controls_valid = False
                     terminal = None
+            elif terminal is None:
+                controls_valid = False
         except PlaywrightError:
+            controls_valid = False
             next_url = None
+            terminal = None
 
         ledger.append({
             "ordinal": ordinal,
@@ -126,7 +152,7 @@ async def traverse_next_link_pages(page, spec: dict) -> tuple[list[dict], dict]:
             "next_url": next_url,
             "item_keys": keys,
             "fingerprint": item_fingerprint(keys),
-            "settled": settled and identity_valid,
+            "settled": settled and identity_valid and controls_valid,
             "terminal_witness": terminal if next_url is None else None,
         })
 
