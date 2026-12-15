@@ -73,3 +73,8 @@ async def init_db(engine: AsyncEngine) -> None:
             if "workspace_id" not in columns:
                 await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN workspace_id VARCHAR(32)")
             await conn.exec_driver_sql(f"UPDATE {table} SET workspace_id = 'legacy' WHERE workspace_id IS NULL")
+        run_columns = await conn.run_sync(lambda c: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns("runs")})
+        if "created_by_user_id" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN created_by_user_id VARCHAR(32)")
+        if "recovery_claimed_at" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_claimed_at TIMESTAMP")
