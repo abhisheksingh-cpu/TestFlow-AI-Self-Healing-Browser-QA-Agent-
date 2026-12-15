@@ -328,6 +328,7 @@ def build_cases() -> list[EvaluationCase]:
         EvaluationCase("table.incorrect_cell_value", False, lambda: _table_result(TABLE_REPORT.replace("| South | 9 | $875 |", "| South | 99 | $875 |"))),
         EvaluationCase("table.invented_row", False, lambda: _table_result(TABLE_REPORT + "\n| East | 4 | $300 |")),
         EvaluationCase("table.incorrect_column_header", False, lambda: _table_result(TABLE_REPORT.replace("Revenue", "Profit"))),
+        EvaluationCase("table.incorrect_cell_case", False, lambda: _table_result(TABLE_REPORT.replace("North", "north"))),
         EvaluationCase("table.missing_cell", False, lambda: _table_result(TABLE_REPORT.replace("| West | 15 | $1,640 |", "| West | 15 |"))),
     ])
     return cases
