@@ -176,6 +176,7 @@ def test_table_inventory_goal_requires_explicit_complete_scope():
     assert is_table_inventory_goal(TABLE_GOAL)
     assert not is_table_inventory_goal("Read the first row of the table.")
     assert not is_table_inventory_goal("Inspect the page and report every button.")
+    assert not is_table_inventory_goal("Inspect the table and delete every row.")
 
 
 def test_table_inventory_verifier_rejects_ambiguous_or_unstructured_tables():
@@ -185,6 +186,16 @@ def test_table_inventory_verifier_rejects_ambiguous_or_unstructured_tables():
     assert "exactly one visible table" in _table_result(TABLE_REPORT, table_count=2)
     assert "inconsistent column counts" in _table_result(
         TABLE_REPORT, rows=[["A", "B"], ["1"]]
+    )
+
+    truncated = Observation(
+        url="https://shop.test",
+        title="x",
+        elements=[],
+        structures=[{"kind": "table", "rows": TABLE_ROWS, "row_count": 31, "truncated": True}],
+    )
+    assert "exceeds the supported row or column limit" in verify_table_inventory_report(
+        TABLE_REPORT, truncated
     )
 
 
