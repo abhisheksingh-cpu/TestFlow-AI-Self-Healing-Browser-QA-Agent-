@@ -73,6 +73,12 @@ class _Locator:
     async def evaluate(self, _script):
         return self._tag
 
+    async def is_visible(self):
+        return True
+
+    async def is_enabled(self):
+        return True
+
     async def get_attribute(self, name):
         return self._attributes.get(name)
 
@@ -91,7 +97,9 @@ class _Page:
     async def wait_for_load_state(self, *_args, **_kwargs):
         return None
 
-    async def evaluate(self, script):
+    async def evaluate(self, script, argument=None):
+        if "querySelectorAll" in script:
+            return [None for _ in argument]
         if "navigator.userAgent" in script:
             return {
                 "user_agent": "test-agent",
