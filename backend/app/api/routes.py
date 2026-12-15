@@ -480,10 +480,14 @@ async def run_report(run_id: RunId, repo: RunRepository = Depends(get_repo), for
 async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> Response:
     run = await _finished_run(repo, run_id)
     data_dir = request.app.state.settings.data_dir
+    events = await repo.get_events_after(run_id, 0, limit=100)
+    inventory_event = next((event for event in events if event.type == "pagination_inventory"), None)
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("report.md", markdown_report(run))
         bundle.writestr("run.json", run.model_dump_json(indent=2))
+        if inventory_event is not None:
+            bundle.writestr("pagination-inventory.json", json.dumps(inventory_event.data, indent=2))
         screenshot_dir = data_dir / "runs" / run_id
         for step in run.steps:
             if step.screenshot_url:
