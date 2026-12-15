@@ -338,7 +338,8 @@ class RunRepository:
                 summary=row.summary,
                 duration_seconds=(row.metrics or {}).get("duration_seconds"),
                 bug=row.bug,
-                metrics=row.metrics,
+                metrics={key: value for key, value in (row.metrics or {}).items() if key != "pagination"},
+                pagination=(row.metrics or {}).get("pagination"),
                 steps=steps,
             )
 
