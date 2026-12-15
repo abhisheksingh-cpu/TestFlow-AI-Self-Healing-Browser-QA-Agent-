@@ -407,6 +407,8 @@ def verify_table_inventory_report(summary: str | None, observation: Any) -> str 
     if len(tables) != 1:
         return f"Table inventory v1 requires exactly one visible table; captured {len(tables)}."
     expected_rows = tables[0].get("rows") or []
+    if tables[0].get("has_header") is not True:
+        return "The captured table has no explicit header row; refusing to infer column meanings."
     if tables[0].get("truncated") or tables[0].get("row_count", len(expected_rows)) != len(expected_rows):
         return "The captured table exceeds the supported row or column limit; refusing to verify a partial inventory."
     if len(expected_rows) < 2 or not expected_rows[0]:
