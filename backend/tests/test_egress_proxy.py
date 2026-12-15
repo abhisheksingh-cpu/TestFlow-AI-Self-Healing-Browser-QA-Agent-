@@ -141,3 +141,33 @@ async def test_proxy_connect_tunnels_opaque_bytes():
         await proxy.close()
         server.close()
         await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_chromium_does_not_bypass_proxy_for_loopback():
+    from app.browser.playwright_browser import PlaywrightRuntime
+    from app.config import Settings
+
+    hits = 0
+
+    async def origin(reader, writer):
+        nonlocal hits
+        hits += 1
+        writer.write(b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nOK")
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(origin, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    runtime = PlaywrightRuntime(Settings(browser_engine="chromium", headless=True, allow_private_urls=False))
+    try:
+        await runtime.start()
+        async with runtime.new_session() as session:
+            with pytest.raises(Exception):
+                await session.page.goto(f"http://127.0.0.1:{port}/", timeout=4000)
+    finally:
+        await runtime.close()
+        server.close()
+        await server.wait_closed()
+    assert hits == 0, "Chromium bypassed the egress proxy for a loopback destination"
