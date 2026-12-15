@@ -164,8 +164,9 @@ async def test_chromium_does_not_bypass_proxy_for_loopback():
     try:
         await runtime.start()
         async with runtime.new_session() as session:
-            with pytest.raises(Exception):
-                await session.page.goto(f"http://127.0.0.1:{port}/", timeout=4000)
+            response = await session.page.goto(f"http://127.0.0.1:{port}/", timeout=4000)
+            assert response is not None
+            assert response.status == 403
     finally:
         await runtime.close()
         server.close()
