@@ -1,17 +1,20 @@
-"""Real Chromium against the bundled demo shop. Skipped automatically if Chromium is missing."""
+"""Real Chromium against bundled local fixtures. Skipped if Chromium is unavailable."""
 
 import asyncio
 from pathlib import Path
 
 import pytest
 
+from app.agent.evidence import verify_catalogue_inventory_report
 from app.browser.dom import COVER_JS
 from app.browser.playwright_browser import PlaywrightRuntime
 from app.config import Settings
 from app.models.agent import AgentAction
 
 pytestmark = pytest.mark.integration
-DEMO = (Path(__file__).resolve().parents[3] / "demo-site" / "index.html").as_uri()
+ROOT = Path(__file__).resolve().parents[3]
+DEMO = (ROOT / "demo-site" / "index.html").as_uri()
+CATALOGUE = (ROOT / "demo-site" / "fixtures" / "catalogue.html").as_uri()
 
 
 @pytest.fixture
@@ -51,8 +54,7 @@ async def test_sign_up_moves_to_products(runtime):
 
 
 async def test_cookie_banner_is_detected_as_covering_the_button(runtime):
-    """Our code's job is to NAME what covers a target. Whether a covered click is then blocked or let
-    through is up to Playwright and the browser version (it differed between machines), so it is not tested here."""
+    """The extractor must identify the actual overlay, not merely a failed click."""
     async with runtime.new_session() as browser:
         await browser.open(DEMO + "?v=2")
         cover = await browser._page.locator('[id="register-btn"]').first.evaluate(COVER_JS)
@@ -76,14 +78,48 @@ async def test_accepting_the_banner_unblocks_the_page(runtime):
 
 
 async def test_locators_heal_when_the_page_regenerates_its_ids(runtime):
-    """?v=3 changes every id 1.2 s after a render. The first locator then fails and the next one is used."""
+    """A stale id must fall through to a semantic locator from the same observation."""
     async with runtime.new_session() as browser:
         await browser.open(DEMO + "?v=3")
         obs = await browser.observe(60)
         email = find(obs, "input", "email")
-        assert email.locators[0].startswith('[id="email')  # what the agent saw
-        await asyncio.sleep(1.8)  # the agent is "thinking"; the page shuffles its ids meanwhile
+        assert email.locators[0].startswith('[id="email')
+        await asyncio.sleep(1.8)
         result = await browser.perform(
             AgentAction(action="type", element_ref=email.ref, value="a@b.com", reasoning="x"), email, "a@b.com"
         )
-        assert result.fallback_used is True and not result.locator_used.startswith('[id="email')
+        assert result.fallback_used is True
+        assert not result.locator_used.startswith('[id="email')
+
+
+async def test_live_catalogue_dom_is_complete_and_verifies(runtime):
+    """Exercise DOM extraction and the real catalogue verifier on the same observation."""
+    report = (
+        "1. A Light in the Attic — £51.77 — In stock\n"
+        "2. Tipping the Velvet — £53.74 — In stock\n"
+        "3. Soumission — £50.10 — Out of stock"
+    )
+    async with runtime.new_session() as browser:
+        await browser.open(CATALOGUE)
+        observation = await browser.observe(60)
+        cards = [item for item in observation.structures if item.get("kind") == "card"]
+        assert len(cards) == 3
+        assert cards[0]["links"][0]["text"] == "A Light in the ..."
+        assert cards[0]["links"][0]["title"] == "A Light in the Attic"
+        assert verify_catalogue_inventory_report(report, observation) is None
+
+
+async def test_live_catalogue_verifier_rejects_missing_availability(runtime):
+    """A report must not pass when the browser snapshot lacks a card's availability."""
+    report = (
+        "1. A Light in the Attic — £51.77 — In stock\n"
+        "2. Tipping the Velvet — £53.74 — In stock\n"
+        "3. Soumission — £50.10 — Out of stock"
+    )
+    async with runtime.new_session() as browser:
+        await browser.open(CATALOGUE)
+        await browser._page.locator("#book-3 .availability").evaluate("(el) => el.remove()")
+        observation = await browser.observe(60)
+        verdict = verify_catalogue_inventory_report(report, observation)
+        assert verdict is not None
+        assert "missing a readable title, price, or availability" in verdict
