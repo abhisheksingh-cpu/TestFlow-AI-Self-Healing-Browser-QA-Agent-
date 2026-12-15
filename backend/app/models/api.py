@@ -35,8 +35,7 @@ class PaginationScopeRequest(BaseModel):
         lowered = value.lower()
         if (
             not value
-            or "xpath" in lowered
-            or lowered.startswith(("//", "text=", "css="))
+            or lowered.startswith(("//", "xpath=", "text=", "css="))
             or ">>" in value
             or ":has-text(" in lowered
             or ":text(" in lowered
@@ -51,6 +50,12 @@ class PaginationScopeRequest(BaseModel):
         if not re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_.:-]*", value.strip()):
             raise ValueError("item_key_attribute must be a valid HTML attribute name")
         return value.strip()
+
+    @model_validator(mode="after")
+    def budgets_cover_declared_inventory(self) -> "PaginationScopeRequest":
+        if self.max_items < self.expected_total:
+            raise ValueError("max_items must be at least expected_total")
+        return self
 
 
 class CreateRunRequest(BaseModel):
