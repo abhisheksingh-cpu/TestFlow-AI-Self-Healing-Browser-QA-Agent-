@@ -180,6 +180,66 @@ def verify_read_only_report(summary: str | None, observation: Any, goal: str) ->
     return None
 
 
+
+def is_catalogue_inventory_goal(goal: str) -> bool:
+    """Identify read-only requests to inventory every visible product/book card."""
+    collection = re.search(r"\b(?:every|each|all)\b.{0,160}\b(?:visible\s+)?(?:book|product)\s+cards?\b", goal, re.IGNORECASE | re.DOTALL)
+    fields = all(re.search(pattern, goal, re.IGNORECASE) for pattern in (r"\btitle\b", r"\bprice\b", r"\bavailability\b"))
+    return bool(collection and fields)
+
+
+def verify_catalogue_inventory_report(summary: str | None, observation: Any) -> str | None:
+    """Verify a numbered, complete card inventory against captured visible DOM cards."""
+    if not summary or not summary.strip():
+        return "The catalogue inventory report is empty."
+    cards = [item for item in getattr(observation, "structures", []) if item.get("kind") == "card" and (item.get("text") or "").strip()]
+    if not cards:
+        return "No visible product-card inventory was captured from the page."
+    rows = []
+    for line in summary.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        match = re.match(r"^\s*\d+[.)]\s*(.+?)\s*(?:—|\||\s+-\s+)\s*([£$€₹]\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:—|\||\s+-\s+)\s*(.+?)\s*$", line)
+        if match:
+            rows.append({"title": match.group(1).strip(), "price": re.sub(r"\s+", "", match.group(2)), "availability": match.group(3).strip()})
+    if len(rows) != len(cards):
+        return f"The catalogue inventory is incomplete: {len(cards)} visible cards were captured, but {len(rows)} complete numbered card records were reported."
+    def card_facts(card: dict) -> tuple[str, str, str] | None:
+        text = " ".join((card.get("text") or "").split())
+        links = card.get("links") or []
+        title = (card.get("label") or "").strip() or next((link.get("text", "").strip() for link in links if link.get("text")), "")
+        price = re.search(r"[£$€₹]\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?", text)
+        availability = re.search(r"\b(?:out\s+of\s+stock|in\s+stock|sold\s+out|unavailable|available)\b", text, re.IGNORECASE)
+        if not title or not price or not availability:
+            return None
+        return title, re.sub(r"\s+", "", price.group(0)), " ".join(availability.group(0).split()).casefold()
+    expected = [card_facts(card) for card in cards]
+    if any(facts is None for facts in expected):
+        return "At least one visible product card is missing a readable title, price, or availability status."
+    for index, (row, facts) in enumerate(zip(rows, expected), start=1):
+        title, price, availability = facts
+        if row["title"].casefold() != title.casefold():
+            return f"Catalogue card {index} title does not match the visible card: expected '{title}'."
+        if row["price"].casefold() != price.casefold():
+            return f"Catalogue card {index} price does not match the visible card: expected '{price}'."
+        reported_status = re.search(
+            r"\b(?:out\s+of\s+stock|in\s+stock|sold\s+out|unavailable|available)\b",
+            row["availability"], re.IGNORECASE,
+        )
+        if not reported_status or " ".join(reported_status.group(0).split()).casefold() != availability:
+            return f"Catalogue card {index} availability does not match the visible card: expected '{availability}'."
+    return None
+
+
+def catalogue_inventory_evidence(observation: Any) -> str | None:
+    """Use a captured card title as evidence only after the complete inventory verifies."""
+    cards = [item for item in getattr(observation, "structures", []) if item.get("kind") == "card" and (item.get("text") or "").strip()]
+    if not cards:
+        return None
+    title = (cards[0].get("label") or "").strip() or next((link.get("text", "").strip() for link in cards[0].get("links", []) if link.get("text")), "")
+    return title if MIN_LENGTH <= len(title) <= MAX_LENGTH else None
+
 def normalize_star_rating_class(class_name: str | None) -> str | None:
     """Convert Books to Scrape's CSS rating class into a human-readable rating."""
     if not class_name:

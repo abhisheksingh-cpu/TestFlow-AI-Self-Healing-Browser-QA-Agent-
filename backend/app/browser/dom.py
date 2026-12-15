@@ -187,7 +187,7 @@ STRUCTURE_JS = r"""
         .slice(0, 30).map(item => clean(item.innerText, 220)).filter(Boolean)
     })).filter(x => x.items.length);
   const cards = [...document.querySelectorAll("article,[itemtype*='Product'],[role='article']")]
-    .filter(visible).slice(0, 16).map(card => ({
+    .filter(visible).slice(0, 30).map(card => ({
       kind:"card",
       label:clean(card.getAttribute("aria-label") || card.querySelector("h1,h2,h3,h4")?.innerText),
       text:clean(card.innerText, 500),
@@ -198,7 +198,7 @@ STRUCTURE_JS = r"""
   const headings = take("h1,h2,h3,h4,h5,h6,[role='heading']", "heading", 24);
   const landmarks = take("main,nav,header,footer,aside,[role='main'],[role='navigation'],[role='complementary'],[role='contentinfo']", "landmark", 10);
   const dialogs = take("dialog,[role='dialog'],[role='alertdialog']", "dialog", 5);
-  return [...headings, ...landmarks, ...dialogs, ...tables, ...lists, ...cards].slice(0, 60);
+  return [...headings, ...landmarks, ...dialogs, ...tables, ...lists, ...cards].slice(0, 80);
 }
 """
 
