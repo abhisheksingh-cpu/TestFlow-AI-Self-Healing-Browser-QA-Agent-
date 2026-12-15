@@ -113,3 +113,39 @@ def test_unlimited_v2_falls_through_to_v1(tmp_path):
 def test_multiple_spaces_in_stat_line_are_supported(tmp_path):
     write_v2(tmp_path, 800 * MB, 1000 * MB, f"inactive_file    {100 * MB}\n")
     assert memory_percent(tmp_path) == pytest.approx(70.0)
+
+
+async def test_background_execution_restores_and_resets_workspace_context(monkeypatch):
+    from app.config import Settings
+    from app.db.tables import current_actor_id, current_workspace_id
+    from app.runner import RunManager
+
+    manager = RunManager(
+        repo=None, runtime=None, llm=None, cache=None, settings=Settings()
+    )
+    observed = {}
+
+    async def capture_context(*args, **kwargs):
+        observed["workspace_id"] = current_workspace_id.get()
+        observed["actor_id"] = current_actor_id.get()
+
+    monkeypatch.setattr(manager, "_execute_scoped", capture_context)
+
+    inherited_workspace = current_workspace_id.set("unrelated-request-workspace")
+    try:
+        await manager._execute(
+            "run-id", "https://example.com", "Inspect page", {}, 5,
+            workspace_id="persisted-run-workspace",
+            actor_id="persisted-run-actor",
+        )
+        assert observed == {
+            "workspace_id": "persisted-run-workspace",
+            "actor_id": "persisted-run-actor",
+        }
+        # The caller's context must not be mutated by the background wrapper.
+        assert current_workspace_id.get() == "unrelated-request-workspace"
+    finally:
+        current_workspace_id.reset(inherited_workspace)
+
+    assert current_workspace_id.get() is None
+    assert current_actor_id.get() is None
