@@ -13,7 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-RequirementKind = Literal["precondition", "action", "outcome", "invariant"]
+RequirementKind = Literal["precondition", "action", "outcome", "invariant", "unmapped"]
 RequirementOrigin = Literal["explicit", "inferred", "user_added"]
 SupportState = Literal["supported", "unsupported"]
 
