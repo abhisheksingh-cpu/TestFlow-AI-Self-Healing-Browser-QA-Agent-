@@ -10,8 +10,8 @@ from app.models.agent import BugInfo, StepRecord
 
 GOAL_MAX_LENGTH = 5000
 
-RunStatus = Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
-SuiteExecutionStatus = Literal["queued", "running", "passed", "failed", "error", "cancelled"]
+RunStatus = str  # tolerant reader: unknown terminal values must never be mistaken for success
+SuiteExecutionStatus = str  # tolerate future terminal values
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 
@@ -101,6 +101,9 @@ class RunSummary(BaseModel):
     finished_at: datetime | None = None
     summary: str | None = None
     duration_seconds: float | None = None
+    reason_code: str | None = None
+    verdict_version: int | None = None
+    requirement_results: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class RunDetail(RunSummary):
@@ -173,7 +176,7 @@ class SuiteExecutionResult(BaseModel):
     test_id: str
     test_name: str
     run_id: str | None = None
-    status: Literal["queued", "running", "needs_approval", "passed", "failed", "error", "cancelled"]
+    status: str
     summary: str | None = None
 
 
