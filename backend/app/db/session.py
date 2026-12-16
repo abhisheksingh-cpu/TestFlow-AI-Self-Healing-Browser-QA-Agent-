@@ -262,3 +262,27 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN execution_started_at TIMESTAMP")
         if "cancel_requested" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN cancel_requested BOOLEAN NOT NULL DEFAULT FALSE")
+
+        # Database-level append-only protection also covers direct SQL writes.
+        if conn.dialect.name == "sqlite":
+            for table_name in ("action_intents", "action_outcomes"):
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER IF NOT EXISTS trg_{table_name}_no_update "
+                    f"BEFORE UPDATE ON {table_name} BEGIN SELECT RAISE(ABORT, 'action journal is append-only'); END"
+                )
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER IF NOT EXISTS trg_{table_name}_no_delete "
+                    f"BEFORE DELETE ON {table_name} BEGIN SELECT RAISE(ABORT, 'action journal is append-only'); END"
+                )
+        elif conn.dialect.name == "postgresql":
+            await conn.exec_driver_sql(
+                "CREATE OR REPLACE FUNCTION testflow_reject_action_journal_mutation() RETURNS trigger "
+                "LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'action journal is append-only'; END; $"
+            )
+            for table_name in ("action_intents", "action_outcomes"):
+                await conn.exec_driver_sql(f"DROP TRIGGER IF EXISTS trg_{table_name}_append_only ON {table_name}")
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER trg_{table_name}_append_only BEFORE UPDATE OR DELETE ON {table_name} "
+                    "FOR EACH ROW EXECUTE FUNCTION testflow_reject_action_journal_mutation()"
+                )
+
