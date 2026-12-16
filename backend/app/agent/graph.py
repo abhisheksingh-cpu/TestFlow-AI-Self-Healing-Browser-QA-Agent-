@@ -891,7 +891,7 @@ class GraphAgent(Agent):
                     evidence_ref=evidence_ref,
                 )
                 step = self._step(
-                    state, action, None, "ok" if decision.status == "passed" else "failed",
+                    state, action, None, "ok" if decision.status == "passed" else "inconclusive",
                     evidence=evidence, error=error,
                 )
                 await rec.step(step)
@@ -913,7 +913,7 @@ class GraphAgent(Agent):
 
             bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
             step = self._step(
-                state, action, None, "failed",
+                state, action, None, "inconclusive",
                 error="The agent reported a possible issue; no independent verifier confirmed a violation.",
             )
             await rec.step(step)
