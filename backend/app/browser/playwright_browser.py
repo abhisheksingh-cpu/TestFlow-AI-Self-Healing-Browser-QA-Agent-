@@ -16,6 +16,7 @@ from app.browser.dom import COVER_JS, EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.config import Settings
 from app.browser.egress_proxy import EgressProxy
 from app.models.agent import AgentAction, Observation, PageElement
+from app.observability import record_action_journal
 
 
 def normalize_playwright_key(value: str) -> str:
