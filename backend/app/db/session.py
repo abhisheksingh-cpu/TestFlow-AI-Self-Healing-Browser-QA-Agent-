@@ -217,6 +217,19 @@ async def _migrate_verification_contract_uniqueness(conn) -> None:
 async def init_db(engine: AsyncEngine) -> None:
     """Create schema and attach pre-account records to a legacy workspace."""
     async with engine.begin() as conn:
+        # Existing databases need the referenced composite key before create_all
+        # creates the new action-intent foreign key.
+        existing_tables = await conn.run_sync(lambda c: set(sa_inspect(c).get_table_names()))
+        if "runs" in existing_tables:
+            run_columns = await conn.run_sync(
+                lambda c: {column["name"] for column in sa_inspect(c).get_columns("runs")}
+            )
+            if "workspace_id" not in run_columns:
+                await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN workspace_id VARCHAR(32)")
+            await conn.exec_driver_sql("UPDATE runs SET workspace_id = 'legacy' WHERE workspace_id IS NULL")
+            await conn.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_id_workspace_idx ON runs (id, workspace_id)"
+            )
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
