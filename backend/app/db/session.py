@@ -1,6 +1,6 @@
 """Engine and session factory. One engine per process."""
 
-from sqlalchemy import event, select
+from sqlalchemy import event, select, inspect as sa_inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, with_loader_criteria
 from app.db.tables import (
@@ -75,10 +75,128 @@ def _assign_workspace_on_insert(session, flush_context, instances):
             if isinstance(obj, WorkspaceOwned) and obj.workspace_id is None:
                 obj.workspace_id = workspace_id
 
+async def _migrate_verification_contract_uniqueness(conn) -> None:
+    """Make each run own exactly one immutable contract snapshot.
+
+    The migration is intentionally fail-closed: ambiguous legacy data or an
+    unexpected foreign-key dependency aborts startup rather than rewriting it.
+    """
+    table_name = "verification_contracts"
+    table = Base.metadata.tables[table_name]
+    dialect = conn.dialect.name
+    columns = await conn.run_sync(
+        lambda sync_conn: {column["name"]: column for column in sa_inspect(sync_conn).get_columns(table_name)}
+    )
+    required_columns = {
+        "id", "run_id", "contract_id", "version", "contract_sha256",
+        "data", "created_at", "workspace_id",
+    }
+    if set(columns) != required_columns:
+        raise RuntimeError(
+            "Cannot migrate verification_contracts: unexpected columns; "
+            "manual migration review is required"
+        )
+
+    null_run = (await conn.exec_driver_sql(
+        "SELECT COUNT(*) FROM verification_contracts WHERE run_id IS NULL"
+    )).scalar_one()
+    duplicate_run = (await conn.exec_driver_sql(
+        "SELECT COUNT(*) FROM (SELECT run_id FROM verification_contracts "
+        "GROUP BY run_id HAVING COUNT(*) > 1) AS duplicate_runs"
+    )).scalar_one()
+    if null_run or duplicate_run:
+        raise RuntimeError(
+            "Cannot enforce one verification contract per run: "
+            f"{null_run} null run_id rows and {duplicate_run} duplicate run_id groups"
+        )
+
+    unique_constraints = await conn.run_sync(
+        lambda sync_conn: sa_inspect(sync_conn).get_unique_constraints(table_name)
+    )
+    unique_sets = {tuple(item.get("column_names") or ()) for item in unique_constraints}
+    expected_unique_sets = {("run_id",)}
+
+    if dialect == "sqlite":
+        # SQLite cannot drop a table-level UNIQUE constraint. Rebuild only when
+        # the existing constraint set differs from the desired run_id-only rule.
+        if unique_sets != expected_unique_sets or columns["run_id"].get("nullable", True):
+            foreign_references = await conn.run_sync(
+                lambda sync_conn: [
+                    (other.name, fk.get("name"))
+                    for other in sa_inspect(sync_conn).get_table_names()
+                    if other != table_name
+                    for fk in sa_inspect(sync_conn).get_foreign_keys(other)
+                    if fk.get("referred_table") == table_name
+                ]
+            )
+            if foreign_references:
+                raise RuntimeError(
+                    "Cannot rebuild verification_contracts while other tables reference it: "
+                    f"{foreign_references}"
+                )
+
+            triggers = (await conn.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                "AND tbl_name='verification_contracts' AND sql IS NOT NULL"
+            )).scalars().all()
+            await conn.exec_driver_sql(
+                "CREATE TABLE verification_contracts__new ("
+                "id VARCHAR(64) NOT NULL PRIMARY KEY, "
+                "run_id VARCHAR(32) NOT NULL REFERENCES runs(id), "
+                "contract_id VARCHAR(64) NOT NULL, "
+                "version INTEGER NOT NULL, "
+                "contract_sha256 VARCHAR(64) NOT NULL, "
+                "data JSON NOT NULL, "
+                "created_at DATETIME NOT NULL, "
+                "workspace_id VARCHAR(32), "
+                "CONSTRAINT uq_verification_contracts_run_id UNIQUE (run_id)"
+                ")"
+            )
+            await conn.exec_driver_sql(
+                "INSERT INTO verification_contracts__new "
+                "(id, run_id, contract_id, version, contract_sha256, data, created_at, workspace_id) "
+                "SELECT id, run_id, contract_id, version, contract_sha256, data, created_at, workspace_id "
+                "FROM verification_contracts"
+            )
+            await conn.exec_driver_sql("DROP TABLE verification_contracts")
+            await conn.exec_driver_sql(
+                "ALTER TABLE verification_contracts__new RENAME TO verification_contracts"
+            )
+            for trigger_sql in triggers:
+                await conn.exec_driver_sql(trigger_sql)
+    elif dialect == "postgresql":
+        # PostgreSQL can replace the constraints transactionally in place.
+        for item in unique_constraints:
+            column_set = tuple(item.get("column_names") or ())
+            if column_set != expected_unique_sets and item.get("name"):
+                quoted_name = conn.dialect.identifier_preparer.quote(item["name"])
+                await conn.exec_driver_sql(
+                    f"ALTER TABLE verification_contracts DROP CONSTRAINT {quoted_name}"
+                )
+        if ("run_id",) not in unique_sets:
+            await conn.exec_driver_sql(
+                "ALTER TABLE verification_contracts "
+                "ADD CONSTRAINT uq_verification_contracts_run_id UNIQUE (run_id)"
+            )
+        if columns["run_id"].get("nullable", True):
+            await conn.exec_driver_sql(
+                "ALTER TABLE verification_contracts ALTER COLUMN run_id SET NOT NULL"
+            )
+    else:
+        raise RuntimeError(
+            f"Unsupported database dialect for verification contract migration: {dialect}"
+        )
+
+    # The hash remains indexed for integrity lookups, but is deliberately not unique.
+    for index in table.indexes:
+        await conn.run_sync(lambda sync_conn, index=index: index.create(sync_conn, checkfirst=True))
+
+
 async def init_db(engine: AsyncEngine) -> None:
     """Create schema and attach pre-account records to a legacy workspace."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await _migrate_verification_contract_uniqueness(conn)
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
             await conn.execute(WorkspaceRow.__table__.insert().values(id="legacy", name="Legacy workspace"))
