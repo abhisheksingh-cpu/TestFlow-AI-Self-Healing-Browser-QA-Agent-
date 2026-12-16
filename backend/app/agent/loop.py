@@ -270,7 +270,7 @@ class Agent:
                             allow_existing=read_only,
                         )
                         has_control_scope = bool(re.search(
-                            r"\\b(?:inputs?|text\\s+fields?|form\\s+fields?|form\\s+controls?|buttons?)\\b",
+                            r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
                             goal,
                             re.IGNORECASE,
                         ))
