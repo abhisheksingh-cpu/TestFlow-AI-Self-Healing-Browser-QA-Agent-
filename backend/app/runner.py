@@ -266,6 +266,11 @@ class RunManager:
         execution_grant: dict | None = None,
     ) -> None:
         settings = self._settings
+        # Share the run-scoped browser registry with the lease supervisor in _execute.
+        # Both methods execute in the same task, but have separate local scopes.
+        if not hasattr(self, "_active_browser_sessions"):
+            self._active_browser_sessions = {}
+        active_browser = self._active_browser_sessions
         start_metrics()  # fresh counters for this run (this task's own context)
         recorder = DbRecorder(self._repo, run_id, settings.data_dir, execution_grant)
 
