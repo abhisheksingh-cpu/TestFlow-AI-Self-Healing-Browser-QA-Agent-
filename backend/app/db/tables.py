@@ -194,6 +194,7 @@ class RunIdempotencyRow(WorkspaceOwned, Base):
 
 class RunRow(WorkspaceOwned, Base):
     __tablename__ = "runs"
+    __table_args__ = (UniqueConstraint("id", "workspace_id", name="uq_runs_id_workspace"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     url: Mapped[str] = mapped_column(Text)
