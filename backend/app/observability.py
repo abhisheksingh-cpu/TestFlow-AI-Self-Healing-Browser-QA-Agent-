@@ -86,6 +86,11 @@ def metrics_fields(settings: Any) -> dict:
         "input_tokens": m.input_tokens,
         "output_tokens": m.output_tokens,
         "llm_seconds": round(m.llm_seconds, 2),
+        "action_intents": m.action_intents,
+        "action_succeeded": m.action_succeeded,
+        "action_not_sent": m.action_not_sent,
+        "action_unknown": m.action_unknown,
+        "action_probe_fallbacks": m.action_probe_fallbacks,
         "est_cost_usd": cost,
     }
 
