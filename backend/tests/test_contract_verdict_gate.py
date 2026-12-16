@@ -193,3 +193,14 @@ def test_contract_origin_must_match_the_run_origin():
         evidence_data=evidence,
         assessment_data=assessments,
     ) == ("inconclusive", "contract_origin_mismatch")
+
+
+def test_contract_cannot_pass_with_an_unregistered_verifier_version():
+    contract, evidence, assessments = fixture_records()
+    requirements = list(contract.requirements)
+    requirements[0] = requirements[0].model_copy(
+        update={"check": requirements[0].check.model_copy(update={"verifier_version": "999"})}
+    )
+    changed = contract.model_copy(update={"requirements": tuple(requirements)})
+    changed = changed.model_copy(update={"contract_sha256": calculate_contract_sha256(changed)})
+    assert resolve(changed, evidence, assessments) == ("inconclusive", "unsupported_verifier")
