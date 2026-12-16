@@ -21,7 +21,7 @@ def _fingerprint(url: str, goal: str) -> str:
 def build_quality_insights(runs) -> dict:
     """Group equivalent URL+goal runs and flag mixed outcomes in recent history."""
     groups: dict[str, list] = defaultdict(list)
-    completed = [run for run in runs if run.status in COMPLETED]
+    completed = [run for run in runs if run.status in COMPLETED and run.status != "cancelled"]
     for run in runs:
         groups[_fingerprint(run.url, run.goal)].append(run)
 
@@ -42,11 +42,13 @@ def build_quality_insights(runs) -> dict:
             "url": items[0].url,
             "goal": items[0].goal,
             "total_runs": len(items),
-            "completed_runs": len(finished),
+            "completed_runs": len(non_cancelled),
             "passed": passed,
             "failed": failed,
             "errors": errors,
             "inconclusive": inconclusive,
+            "error_rate": round(errors / len(non_cancelled) * 100, 1) if non_cancelled else None,
+            "inconclusive_rate": round(inconclusive / len(non_cancelled) * 100, 1) if non_cancelled else None,
             "pass_rate": round(passed / len(non_cancelled) * 100, 1) if non_cancelled else None,
             "flaky": "passed" in outcome_kinds and "failed" in outcome_kinds,
             "latest_status": items[0].status,
