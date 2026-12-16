@@ -280,12 +280,9 @@ class ActionOutcomeRow(WorkspaceOwned, Base):
         CheckConstraint("outcome IN ('not_sent', 'succeeded', 'unknown')", name="ck_action_outcome_value"),
         CheckConstraint("recorded_by IN ('worker', 'reaper', 'finalizer')", name="ck_action_outcome_recorder"),
         ForeignKeyConstraint(
-            ["intent_id", "workspace_id"], ["action_intents.id", "action_intents.workspace_id"],
-            name="fk_action_outcome_intent_workspace",
-        ),
-        ForeignKeyConstraint(
-            ["run_id", "workspace_id"], ["runs.id", "runs.workspace_id"],
-            name="fk_action_outcome_run_workspace",
+            ["intent_id", "run_id", "workspace_id"],
+            ["action_intents.id", "action_intents.run_id", "action_intents.workspace_id"],
+            name="fk_action_outcome_intent_run_workspace",
         ),
     )
 
