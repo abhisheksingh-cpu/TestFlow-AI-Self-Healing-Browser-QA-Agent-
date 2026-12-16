@@ -16,6 +16,8 @@ from app.db.tables import (
     VerificationContractRow,
     RunSpecRow,
     RunIdempotencyRow,
+    ActionIntentRow,
+    ActionOutcomeRow,
     ContractReviewDraftRow,
     ContractConfirmationRow,
     RunEvidenceRow,
