@@ -9,7 +9,7 @@ export interface StepRecord {
   evidence?: string | null;
 }
 export interface BugInfo { title: string; expected: string; actual: string; }
-export interface RequirementResult { requirement: string; result: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; resolution?: string | null; }
+export interface RequirementResult { requirement_id: string; requirement: string; verdict: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; explanation?: string; }
 export interface Outcome {
   status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
   duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
