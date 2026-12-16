@@ -1,0 +1,118 @@
+"""Real PostgreSQL concurrency tests for execution leases and action fencing.
+
+These tests intentionally run against PostgreSQL: SQLite ignores SELECT FOR UPDATE
+and cannot prove the row-locking guarantees required by multi-worker deployments.
+"""
+import asyncio
+import os
+import uuid
+
+import pytest
+from sqlalchemy import delete, update
+
+from app.db.repository import RunRepository
+from app.db.session import init_db, make_engine, make_session_factory
+from app.db.tables import (
+    MembershipRow,
+    RunRow,
+    UserRow,
+    WorkspaceRow,
+    current_actor_id,
+    current_workspace_id,
+)
+
+POSTGRES_URL = os.getenv("TEST_POSTGRES_URL", "")
+
+
+@pytest.fixture
+async def postgres_repo():
+    if not POSTGRES_URL:
+        pytest.skip("TEST_POSTGRES_URL is required for real PostgreSQL concurrency tests")
+    engine = make_engine(POSTGRES_URL)
+    await init_db(engine)
+    yield RunRepository(make_session_factory(engine))
+    await engine.dispose()
+
+
+async def _create_actor_run(repo: RunRepository) -> tuple[str, str, str, str]:
+    suffix = uuid.uuid4().hex[:12]
+    actor_id = f"actor-{suffix}"
+    workspace_id = f"workspace-{suffix}"
+    membership_id = f"membership-{suffix}"
+    async with repo._sessions() as session:
+        session.add(UserRow(id=actor_id, email=f"{suffix}@example.test", password_hash="x"))
+        session.add(WorkspaceRow(id=workspace_id, name="Concurrency test"))
+        await session.flush()
+        session.add(MembershipRow(
+            id=membership_id, user_id=actor_id, workspace_id=workspace_id, role="owner"
+        ))
+        await session.commit()
+
+    workspace_token = current_workspace_id.set(workspace_id)
+    actor_token = current_actor_id.set(actor_id)
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+    return run_id, actor_id, workspace_id, membership_id
+
+
+@pytest.mark.asyncio
+async def test_postgres_many_workers_have_exactly_one_recovery_claimant(postgres_repo):
+    run_id, _, _, _ = await _create_actor_run(postgres_repo)
+    barrier = asyncio.Barrier(8)
+
+    async def claim():
+        await barrier.wait()
+        return await postgres_repo.claim_recovery(run_id, principal="system-recovery")
+
+    grants = await asyncio.gather(*(claim() for _ in range(8)))
+    winners = [grant for grant in grants if grant is not None]
+    assert len(winners) == 1
+    assert winners[0]["run_id"] == run_id
+    assert winners[0]["epoch"] == 1
+
+
+@pytest.mark.asyncio
+async def test_postgres_action_authority_fails_after_membership_revocation(postgres_repo):
+    run_id, actor_id, workspace_id, membership_id = await _create_actor_run(postgres_repo)
+    workspace_token = current_workspace_id.set(workspace_id)
+    actor_token = current_actor_id.set(actor_id)
+    try:
+        grant = await postgres_repo.claim_execution_lease(run_id, workspace_id, actor_id)
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+    assert grant is not None
+
+    async with postgres_repo._sessions() as session:
+        await session.execute(delete(MembershipRow).where(MembershipRow.id == membership_id))
+        await session.commit()
+
+    with pytest.raises(PermissionError, match="no longer has permission"):
+        await postgres_repo.assert_execution_authority(grant)
+
+
+@pytest.mark.asyncio
+async def test_postgres_stale_epoch_cannot_authorize_a_browser_action(postgres_repo):
+    run_id, actor_id, workspace_id, _ = await _create_actor_run(postgres_repo)
+    workspace_token = current_workspace_id.set(workspace_id)
+    actor_token = current_actor_id.set(actor_id)
+    try:
+        stale = await postgres_repo.claim_execution_lease(run_id, workspace_id, actor_id)
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+    assert stale is not None
+
+    async with postgres_repo._sessions() as session:
+        await session.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id)
+            .values(recovery_epoch=RunRow.recovery_epoch + 1, recovery_claim_token="new-owner")
+        )
+        await session.commit()
+
+    with pytest.raises(PermissionError, match="lease is no longer valid"):
+        await postgres_repo.assert_execution_authority(stale)
