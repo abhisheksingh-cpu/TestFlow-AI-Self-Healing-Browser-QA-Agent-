@@ -1177,7 +1177,7 @@ async def test_action_intent_rejects_duplicate_step_and_cross_workspace_referenc
     async with repo._sessions() as db:
         db.add(UserRow(id=actor_id, email="journal-fence@example.test", password_hash="x"))
         await db.execute(update(RunRow).where(RunRow.id == run_id).values(
-            dispatch_mode="queued_v1", status="running", created_by_user_id=actor_id,
+            dispatch_mode="queued_v1", status="running", execution_started_at=utcnow(), created_by_user_id=actor_id,
             recovery_epoch=2, recovery_claim_token=token,
             recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
         ))
