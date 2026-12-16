@@ -1,9 +1,9 @@
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
+from app.db.tables import EventRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
