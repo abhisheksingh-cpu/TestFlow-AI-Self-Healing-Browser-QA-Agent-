@@ -525,6 +525,7 @@ class RunRepository:
                 "membership_id": membership_id,
                 "epoch": next_epoch,
                 "token": token,
+                "dispatch_mode": "queued_v1",
             }
 
     async def list_queued_v1_run_ids(self, *, limit: int = 50) -> list[str]:
