@@ -660,3 +660,29 @@ async def test_evidence_payload_must_match_its_persisted_row_metadata(repo):
 
     await repo.finish_run(run_id, Outcome(status="passed", summary="Must remain inconclusive"))
     assert (await repo.get_run(run_id)).status == "inconclusive"
+
+
+async def test_queued_v1_attempts_are_excluded_from_legacy_recovery_and_sweep(repo):
+    from sqlalchemy import update
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(
+                dispatch_mode="queued_v1",
+                status="running",
+            )
+        )
+        await db.commit()
+
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.fail_orphaned_runs() == 0
+    assert (await repo.get_run(run_id)).status == "running"
+
+
+async def test_new_runs_keep_legacy_dispatch_mode_until_queued_dispatch_is_enabled(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        row = await db.get(RunRow, run_id)
+        assert row.dispatch_mode == "legacy"
+        assert row.execution_started_at is None
+        assert row.cancel_requested is False
