@@ -209,7 +209,7 @@ class RunManager:
 
             async def maintain_recovery_lease() -> None:
                 while True:
-                    await asyncio.sleep(60)
+                    await asyncio.sleep(15)
                     alive = await self._repo.heartbeat_recovery_claim(
                         run_id,
                         recovery_grant["workspace_id"],
