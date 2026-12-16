@@ -283,7 +283,7 @@ class Agent:
                             report_error or "Completion was not verified against an independent harness check."
                         )
                         evidence_ref = (
-                            f"run:{self._run_id or 'local'}:step:{step_no}:observation"
+                            f"run:{self._run_id or 'local'}:step:{step_no}:screenshot:{shot_url}"
                             if evidence is not None and report_error is None else None
                         )
                         assessment, decision = assess_completion(
