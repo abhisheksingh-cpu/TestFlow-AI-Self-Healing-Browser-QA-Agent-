@@ -103,13 +103,16 @@ class ContractReviewDraftRow(WorkspaceOwned, Base):
     """Immutable, workspace-owned compiler draft awaiting explicit human review."""
 
     __tablename__ = "contract_review_drafts"
-    __table_args__ = (UniqueConstraint("contract_sha256"),)
+    __table_args__ = (
+        UniqueConstraint("contract_sha256"),
+        UniqueConstraint("supersedes_draft_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
     data: Mapped[dict] = mapped_column(JSON)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    supersedes_draft_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    supersedes_draft_id: Mapped[str | None] = mapped_column(ForeignKey("contract_review_drafts.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
