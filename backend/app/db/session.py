@@ -211,6 +211,11 @@ async def init_db(engine: AsyncEngine) -> None:
     """Create schema and attach pre-account records to a legacy workspace."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Existing installations predate the composite run/workspace key used
+        # by the action journal's tenant-safe foreign keys.
+        await conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_id_workspace_idx ON runs (id, workspace_id)"
+        )
         await _migrate_verification_contract_uniqueness(conn)
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
