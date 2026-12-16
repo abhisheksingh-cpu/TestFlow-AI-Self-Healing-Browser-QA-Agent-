@@ -3,7 +3,7 @@
 import uuid
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
 from sqlalchemy import delete, func, select, update
@@ -57,6 +57,13 @@ class StoredEvent(NamedTuple):
     id: int
     type: str
     data: dict
+
+
+def _utc_datetime(value: datetime) -> datetime:
+    """Normalize database timestamps; SQLite drops timezone offsets on read."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class RunRepository:
@@ -471,7 +478,9 @@ class RunRepository:
                     or not verify_contract_hash(draft_contract)
                     or draft_contract.contract_sha256 != contract.contract_sha256
                     or confirmation.confirmed_by_user_id != contract.confirmed_by
-                    or confirmation.confirmed_at.isoformat() != contract.confirmed_at
+                    or _utc_datetime(confirmation.confirmed_at) != _utc_datetime(
+                        datetime.fromisoformat(contract.confirmed_at)
+                    )
                 ):
                     raise ValueError("queued contract no longer matches its exact human confirmation")
             except (ValueError, TypeError, KeyError) as exc:
