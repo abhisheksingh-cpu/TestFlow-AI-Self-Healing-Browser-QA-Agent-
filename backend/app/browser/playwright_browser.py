@@ -279,6 +279,9 @@ class PlaywrightSession:
             page_origin_path=page_path,
             action_fingerprint=action_fingerprint,
         )
+        record_action_journal("intent")
+        if selected_index > 0:
+            record_action_journal("probe_fallback")
 
         try:
             await self._assert_action_authority()
