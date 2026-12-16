@@ -18,7 +18,7 @@ def _headline(run: RunDetail) -> str:
         return "PASSED"
     if run.status == "failed":
         return "BUG FOUND" if run.bug else "NOT COMPLETED"
-    return {"error": "RUN ERROR", "cancelled": "CANCELLED"}.get(run.status, run.status.upper())
+    return {"error": "RUN ERROR", "cancelled": "CANCELLED", "inconclusive": "INCONCLUSIVE"}.get(run.status, "UNKNOWN STATUS")
 
 
 def _verdict(run: RunDetail) -> str:
@@ -38,11 +38,17 @@ def _verdict(run: RunDetail) -> str:
         return "The agent believes the site has a bug. See the evidence below."
     if run.status == "failed":
         return "The agent could not complete the goal. This does NOT prove the site is broken."
+    if run.status == "inconclusive":
+        reason = getattr(run, "reason_code", None)
+        suffix = f" Reason: {reason.replace(chr(95), chr(32))}." if reason else ""
+        return "Could not verify the requested outcome because the available evidence was incomplete or insufficient." + suffix
     if run.status == "error":
         return "The run hit a technical problem. This is not a verdict on the site."
     if run.status == "cancelled":
         return "The run was cancelled before it finished."
-    return "The run has not finished yet."
+    if run.status in {"queued", "running", "needs_approval"}:
+        return "The run has not finished yet."
+    return "The API returned an unrecognized terminal status. It is not a pass."
 
 
 def _describe(step) -> str:
@@ -76,6 +82,19 @@ def markdown_report(run: RunDetail) -> str:
         (s.evidence for s in run.steps if s.action == "done" and getattr(s, "evidence", None)),
         None,
     )
+    if getattr(run, "reason_code", None):
+        lines += [f"**Reason code:** \`{_cell(run.reason_code)}\`", ""]
+    if getattr(run, "verdict_version", None) is not None:
+        lines += [f"**Verdict version:** {run.verdict_version}", ""]
+    if getattr(run, "requirement_results", None):
+        lines += ["## Requirement verification", "", "| Requirement | Result | Reason | Evidence references | Resolution |", "|---|---|---|---|---|"]
+        for item in run.requirement_results:
+            refs = ", ".join(item.get("evidence_refs") or [])
+            lines.append(
+                f"| {_cell(item.get('requirement'))} | {_cell(item.get('result'))} | "
+                f"{_cell(item.get('reason_code'))} | {_cell(refs)} | {_cell(item.get('resolution'))} |"
+            )
+        lines.append("")
     if proof:
         lines += [f"**Verified on the page:** {_cell(proof)}", ""]
 
