@@ -159,6 +159,35 @@ class RequirementAssessmentRow(WorkspaceOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RunSpecRow(WorkspaceOwned, Base):
+    """Immutable execution inputs committed atomically with a queued-v1 run."""
+
+    __tablename__ = "run_specs"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    spec_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    contract_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    contract_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    contract_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    spec_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RunIdempotencyRow(WorkspaceOwned, Base):
+    """One idempotency key maps to one immutable request and run per workspace."""
+
+    __tablename__ = "run_idempotency_keys"
+    __table_args__ = (UniqueConstraint("workspace_id", "idempotency_key"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RunRow(WorkspaceOwned, Base):
     __tablename__ = "runs"
 
