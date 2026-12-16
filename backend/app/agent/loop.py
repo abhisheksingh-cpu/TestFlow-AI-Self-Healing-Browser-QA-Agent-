@@ -282,13 +282,6 @@ class Agent:
                         error = None if evidence is not None and report_error is None else (
                             report_error or "Completion was not verified against an independent harness check."
                         )
-                        step = self._make_step(
-                            step_no, action, element, observation, shot_url, step_llm_ms,
-                            "ok" if evidence is not None and report_error is None else "failed",
-                            evidence=evidence, error=error
-                        )
-                        history.append(step)
-                        await self._rec.step(step)
                         evidence_ref = (
                             f"run:{self._run_id or 'local'}:step:{step_no}:observation"
                             if evidence is not None and report_error is None else None
@@ -300,6 +293,15 @@ class Agent:
                             verifier_error=report_error,
                             evidence_ref=evidence_ref,
                         )
+                        if decision.status == "inconclusive" and error is None:
+                            error = "The goal could not be independently verified; no pass or failure was established."
+                        step = self._make_step(
+                            step_no, action, element, observation, shot_url, step_llm_ms,
+                            "ok" if decision.status == "passed" else "failed",
+                            evidence=evidence, error=error
+                        )
+                        history.append(step)
+                        await self._rec.step(step)
                         summary = action.summary or "Goal achieved"
                         if decision.status == "inconclusive":
                             summary = error or (
