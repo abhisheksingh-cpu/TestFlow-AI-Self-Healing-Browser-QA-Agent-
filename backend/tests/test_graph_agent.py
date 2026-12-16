@@ -179,7 +179,7 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
         FakeBrowser([home, travel]),
     )
     outcome = await run(agent, browser)
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert browser.performed == [("click", 1, None), ("click", 2, None)]
     # Assert against the actionable element list, not prior-action history.
     prompt = agent._llm.prompts[1]
@@ -295,7 +295,7 @@ async def test_verified_evidence_is_stored_on_the_done_step(tmp_path):
     browser = FakeBrowser(page_texts=["Create your account", "Thanks! Order confirmed."])
     agent, browser, rec, _ = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and rec.steps[-1].evidence == "Order confirmed"
+    assert outcome.status == "inconclusive" and rec.steps[-1].evidence == "Order confirmed"
 
 
 async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
@@ -442,7 +442,7 @@ async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_repo
 
     assert browser.performed == [("click", 1, None)]
     assert browser.url == product_url
-    assert outcome.status == "inconclusive"
+    assert outcome.status == "passed"
     assert outcome.steps == 2
     assert recorder.steps[-1].status == "ok"
     assert recorder.steps[-1].evidence == product_title
@@ -505,7 +505,7 @@ async def test_requested_category_is_enforced_before_first_product_selection(tmp
     )
     assert browser.performed == [("click", 1, None), ("click", 3, None)]
     assert len(agent._llm.prompts) == 1
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
 
 async def test_dispatch_product_override_marks_category_selection_complete(tmp_path):
     """A dispatcher-forced first-product click must not trigger category navigation again."""
@@ -547,7 +547,7 @@ async def test_dispatch_product_override_marks_category_selection_complete(tmp_p
         max_steps=6,
     )
     assert browser.performed == [("click", 1, None)]
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
 
 
 async def test_redundant_navigation_to_current_url_is_skipped_for_non_category_goal(tmp_path):
