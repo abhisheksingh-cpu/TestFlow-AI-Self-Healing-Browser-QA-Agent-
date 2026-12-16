@@ -30,7 +30,7 @@ def compiler_reply(goal):
     })
 
 
-def make_client(tmp_path, replies, *, api_key="test-api-key"):
+def make_client(tmp_path, replies, *, api_key="test-api-key", database_path=None):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
