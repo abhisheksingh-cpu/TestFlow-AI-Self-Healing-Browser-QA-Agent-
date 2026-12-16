@@ -351,53 +351,6 @@ class RunRepository:
             if lease_grant is not None:
                 await self._require_execution_lease(session, lease_grant)
 
-            run_row = await session.get(RunRow, run_id)
-            if run_row is not None and run_row.verification_required:
-                contract_row = (await session.execute(
-                    select(VerificationContractRow)
-                    .where(VerificationContractRow.run_id == run_id)
-                    .order_by(VerificationContractRow.version.desc())
-                    .limit(1)
-                )).scalar_one_or_none()
-                evidence_rows = (await session.execute(
-                    select(RunEvidenceRow).where(
-                        RunEvidenceRow.run_id == run_id,
-                        RunEvidenceRow.attempt_id == run_row.verification_attempt_id,
-                    )
-                )).scalars().all()
-                assessment_rows = (await session.execute(
-                    select(RequirementAssessmentRow).where(
-                        RequirementAssessmentRow.run_id == run_id,
-                        RequirementAssessmentRow.attempt_id == run_row.verification_attempt_id,
-                    )
-                )).scalars().all()
-                from app.agent.contract_gate import validate_contract_result
-                gate_status, gate_reason = validate_contract_result(
-                    contract_data=contract_row.data if contract_row else None,
-                    stored_contract_sha256=contract_row.contract_sha256 if contract_row else None,
-                    run_id=run_id,
-                    run_url=run_row.url,
-                    attempt_id=run_row.verification_attempt_id,
-                    evidence_data=[row.data for row in evidence_rows],
-                    assessment_data=[row.data for row in assessment_rows],
-                )
-                if outcome.status == "cancelled":
-                    pass
-                elif gate_status == "failed":
-                    outcome = outcome.model_copy(update={
-                        "status": "failed",
-                        "reason_code": gate_reason,
-                        "summary": "A confirmed acceptance requirement was contradicted by matching, complete run evidence.",
-                    })
-                elif outcome.status != "error":
-                    outcome = outcome.model_copy(update={
-                        "status": gate_status,
-                        "reason_code": gate_reason,
-                        "summary": (
-                            outcome.summary if gate_status == "passed"
-                            else "The run did not establish a contract-backed verdict: " + str(gate_reason) + "."
-                        ),
-                    })
 
             result = await session.execute(
                 update(RunRow)
@@ -728,6 +681,55 @@ class RunRepository:
         async with self._sessions() as session:
             if lease_grant is not None:
                 await self._require_execution_lease(session, lease_grant)
+
+            run_row = await session.get(RunRow, run_id)
+            if run_row is not None and run_row.verification_required:
+                contract_row = (await session.execute(
+                    select(VerificationContractRow)
+                    .where(VerificationContractRow.run_id == run_id)
+                    .order_by(VerificationContractRow.version.desc())
+                    .limit(1)
+                )).scalar_one_or_none()
+                evidence_rows = (await session.execute(
+                    select(RunEvidenceRow).where(
+                        RunEvidenceRow.run_id == run_id,
+                        RunEvidenceRow.attempt_id == run_row.verification_attempt_id,
+                    )
+                )).scalars().all()
+                assessment_rows = (await session.execute(
+                    select(RequirementAssessmentRow).where(
+                        RequirementAssessmentRow.run_id == run_id,
+                        RequirementAssessmentRow.attempt_id == run_row.verification_attempt_id,
+                    )
+                )).scalars().all()
+                from app.agent.contract_gate import validate_contract_result
+                gate_status, gate_reason = validate_contract_result(
+                    contract_data=contract_row.data if contract_row else None,
+                    stored_contract_sha256=contract_row.contract_sha256 if contract_row else None,
+                    run_id=run_id,
+                    run_url=run_row.url,
+                    attempt_id=run_row.verification_attempt_id,
+                    evidence_data=[row.data for row in evidence_rows],
+                    assessment_data=[row.data for row in assessment_rows],
+                )
+                if outcome.status == "cancelled":
+                    pass
+                elif gate_status == "failed":
+                    outcome = outcome.model_copy(update={
+                        "status": "failed",
+                        "reason_code": gate_reason,
+                        "summary": "A confirmed acceptance requirement was contradicted by matching, complete run evidence.",
+                    })
+                elif outcome.status != "error":
+                    outcome = outcome.model_copy(update={
+                        "status": gate_status,
+                        "reason_code": gate_reason,
+                        "summary": (
+                            outcome.summary if gate_status == "passed"
+                            else "The run did not establish a contract-backed verdict: " + str(gate_reason) + "."
+                        ),
+                    })
+
             result = await session.execute(
                 update(RunRow)
                 .where(
