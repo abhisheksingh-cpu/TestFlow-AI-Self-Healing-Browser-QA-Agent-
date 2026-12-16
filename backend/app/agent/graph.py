@@ -880,7 +880,7 @@ class GraphAgent(Agent):
                 elif evidence is None:
                     error = "Completion was not verified against an independent harness check."
                 evidence_ref = (
-                    f"run:{self._run_id or 'local'}:step:{state['step_index']}:observation"
+                    f"run:{self._run_id or 'local'}:step:{state['step_index']}:screenshot:{state['screenshot_url']}"
                     if verifier_applicable and report_error is None and evidence is not None else None
                 )
                 assessment, decision = assess_completion(
