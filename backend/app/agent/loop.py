@@ -12,7 +12,7 @@ from typing import Protocol
 from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.verdict import assess_completion
+from app.agent.verdict import assess_completion, resolve_verdict
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -27,6 +27,7 @@ from app.models.agent import (
     Outcome,
     PageElement,
     StepRecord,
+    RequirementAssessment,
 )
 from app.observability import metrics_fields
 from app.security import (
@@ -372,7 +373,21 @@ class Agent:
 
                 # Loop detection: do not repeat a successful target from the same source page.
                 if self._is_repeating(history, action, element, observation.url):
-                    return outcome("failed", "Stopped: the agent kept repeating the same action")
+                    assessment = RequirementAssessment(
+                        requirement_id="goal:completion",
+                        requirement=goal,
+                        verdict="undetermined",
+                        reason_code="budget_exhausted",
+                        explanation="The agent exhausted its loop guard without establishing the requested outcome.",
+                    )
+                    decision = resolve_verdict([assessment])
+                    return outcome(
+                        decision.status,
+                        "Stopped: the agent kept repeating the same action. The requirement remains unverified.",
+                        reason_code=decision.reason_code,
+                        requirement_results=[assessment],
+                        verdict_version=1,
+                    )
 
                 # Persist intent before touching the page. If the process dies during
                 # this action, startup will refuse automatic replay because its outcome is unknown.
