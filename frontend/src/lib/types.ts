@@ -10,6 +10,7 @@ export interface StepRecord {
 }
 export interface BugInfo { title: string; expected: string; actual: string; }
 export interface RequirementResult { requirement: string; result: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; resolution?: string | null; }
+export interface RequirementResult { requirement: string; result: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; resolution?: string | null; }
 export interface Outcome {
   status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
   duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
@@ -18,6 +19,7 @@ export interface Outcome {
 export interface RunSummary {
   id: string; url: string; goal: string; status: RunStatus; created_at: string;
   finished_at: string | null; summary?: string | null; duration_seconds?: number | null;
+  reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
   reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface PendingApproval { index: number; action: string; element_label: string; reasoning: string; }
@@ -75,6 +77,7 @@ export interface QualityTestSignal {
   passed: number;
   failed: number;
   errors: number;
+  inconclusive: number;
   pass_rate: number | null;
   flaky: boolean;
   latest_status: RunStatus;
