@@ -448,12 +448,19 @@ async def test_oracle_detects_a_deliberately_disabled_completion_guard(
 ):
     """Mutation check: a false PASS injected past the verifier must turn the oracle red."""
     from app.agent import graph as graph_module
+    from app.agent.verdict import VerdictDecision
+    from app.models.agent import RequirementAssessment
 
-    monkeypatch.setattr(
-        graph_module,
-        "verified_evidence",
-        lambda *_args, **_kwargs: "Target Book was added.",
-    )
+    def bypass_completion_guard(*_args, **_kwargs):
+        assessment = RequirementAssessment(
+            requirement_id="goal:completion",
+            requirement=CART_GOAL,
+            verdict="supported",
+            evidence_refs=["mutation:forced-support"],
+        )
+        return assessment, VerdictDecision("passed", None)
+
+    monkeypatch.setattr(graph_module, "assess_completion", bypass_completion_guard)
     fixture_server.oracle.reset()
     outcome, _recorder, _calls = await _run_episode(
         browser_runtime, fixture_server, tmp_path, monkeypatch,
