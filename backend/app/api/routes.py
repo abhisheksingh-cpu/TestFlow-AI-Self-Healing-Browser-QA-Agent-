@@ -205,15 +205,20 @@ async def _review_response(request: Request, row: ContractReviewDraftRow) -> Con
         confirmation = (await db.execute(
             select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == row.id)
         )).scalar_one_or_none()
+    async with request.app.state.sessions() as db:
+        successor_id = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == row.id)
+        )).scalar_one_or_none()
     if confirmation:
         contract = contract.model_copy(update={
             "confirmed_by": confirmation.confirmed_by_user_id,
             "confirmed_at": confirmation.confirmed_at.isoformat(),
         })
     return ContractDraftResponse(
-        status="confirmed" if confirmation else "draft",
+        status="confirmed" if confirmation else ("superseded" if successor_id else "draft"),
         draft_id=row.id,
         supersedes_draft_id=row.supersedes_draft_id,
+        superseded_by_draft_id=successor_id,
         draft=contract,
     )
 
