@@ -35,7 +35,7 @@ export default function QualityInsightsPanel({ enabled }: { enabled: boolean }) 
               <div className="qi-test" key={test.key}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-xs font-semibold">{test.goal}</span>
-                  <span className={test.flaky ? "qi-flaky text-[11px] font-semibold" : "qi-stable text-[11px]"}>{test.flaky ? "FLAKY" : `${test.pass_rate === null ? "—" : `${test.pass_rate}% pass`} · {test.inconclusive} inconclusive`}</span>
+                  <span className={test.flaky ? "qi-flaky text-[11px] font-semibold" : "qi-stable text-[11px]"}>{test.flaky ? "FLAKY" : `${test.pass_rate === null ? "—" : `${test.pass_rate}% pass`} · {test.inconclusive_rate ?? 0}% inconclusive · {test.error_rate ?? 0}% errors`}</span>
                 </div>
                 <p className="qi-muted mt-1 truncate">{test.url} · {test.completed_runs} completed runs · latest {test.latest_status}</p>
               </div>
