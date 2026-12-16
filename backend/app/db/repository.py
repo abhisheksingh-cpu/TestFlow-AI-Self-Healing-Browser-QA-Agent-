@@ -1,5 +1,6 @@
 """All database reads and writes for runs live here (the rest of the app never writes SQL)."""
 
+import asyncio
 import uuid
 import hashlib
 import json
@@ -1027,13 +1028,12 @@ class RunRepository:
             }
 
     async def assert_execution_authority(self, grant: dict) -> None:
-        """Fail closed immediately before a browser action if its lease or actor is stale.
-
-        This narrows the stale-worker window; it cannot revoke an action already
-        submitted to the remote site.
-        """
+        """Fence a browser action on lease, membership, and durable cancellation."""
         async with self._sessions() as session:
-            await self._require_execution_lease(session, grant)
+            row = await self._require_execution_lease(session, grant)
+            if row.cancel_requested:
+                await session.rollback()
+                raise asyncio.CancelledError("Run cancellation was requested")
             await session.rollback()
 
     async def heartbeat_execution_lease(
@@ -1211,6 +1211,11 @@ class RunRepository:
                 await self._require_execution_lease(session, lease_grant)
 
             run_row = await session.get(RunRow, run_id)
+            if run_row is not None and run_row.cancel_requested:
+                outcome = outcome.model_copy(update={
+                    "status": "cancelled",
+                    "summary": "Run cancelled by a durable cancellation request.",
+                })
             if run_row is not None and run_row.verification_required:
                 contract_row = (await session.execute(
                     select(VerificationContractRow).where(
@@ -1294,10 +1299,21 @@ class RunRepository:
                 .where(
                     RunRow.id == run_id,
                     RunRow.status.in_(("queued", "running", "needs_approval")),
+                    *([
+                        RunRow.dispatch_mode == "queued_v1",
+                        RunRow.recovery_epoch == lease_grant["epoch"],
+                        RunRow.recovery_claim_token == lease_grant["token"],
+                        RunRow.workspace_id == lease_grant["workspace_id"],
+                        RunRow.created_by_user_id == lease_grant["actor_id"],
+                        RunRow.created_by_membership_id == lease_grant.get("membership_id"),
+                    ] if lease_grant is not None else []),
                 )
                 .values(
                     status=outcome.status,
+                    recovery_epoch=RunRow.recovery_epoch + 1,
                     recovery_claimed_at=None,
+                    recovery_claim_token=None,
+                    recovery_lease_expires_at=None,
                     summary=outcome.summary,
                     bug=outcome.bug.model_dump() if outcome.bug else None,
                     metrics={
