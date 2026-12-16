@@ -86,7 +86,7 @@ class VerifierCheck(ImmutableModel):
 class ContractRequirement(ImmutableModel):
     requirement_id: str = Field(min_length=1, max_length=120)
     source_spans: tuple[SourceSpan, ...] = ()
-    source_text: str = Field(min_length=1, max_length=2000)
+    source_text: str = Field(min_length=1, max_length=5000)
     kind: RequirementKind
     origin: RequirementOrigin
     check: VerifierCheck | None = None
