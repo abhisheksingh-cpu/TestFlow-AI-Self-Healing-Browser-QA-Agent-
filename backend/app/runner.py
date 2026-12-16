@@ -138,7 +138,7 @@ class RunManager:
         """Restart only queued runs proven not to have issued a browser action."""
         if self._settings.agent_engine != "loop":
             return 0
-        candidates = await self._repo.list_recoverable_runs()
+        candidates = await self._repo.list_recoverable_runs(principal="system-recovery")
         started = 0
         for item in candidates:
             run_id = item["id"]
