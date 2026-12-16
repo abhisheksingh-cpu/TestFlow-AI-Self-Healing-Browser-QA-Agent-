@@ -212,6 +212,9 @@ class RunManager:
         heartbeat_task: asyncio.Task | None = None
         if execution_grant is not None:
             owner_task = asyncio.current_task()
+            if not hasattr(self, "_active_browser_sessions"):
+                self._active_browser_sessions = {}
+            active_browser = self._active_browser_sessions
 
             async def maintain_execution_lease() -> None:
                 while True:
@@ -223,7 +226,14 @@ class RunManager:
                         execution_grant["token"],
                     )
                     if not alive:
-                        log.error("Execution lease lost for run %s; stopping its worker", run_id)
+                        log.error("Execution lease lost for run %s; terminating its browser session", run_id)
+                        browser = active_browser.get(run_id)
+                        abort = getattr(browser, "abort", None)
+                        if abort is not None:
+                            try:
+                                await abort()
+                            except Exception:
+                                log.exception("Could not terminate browser session for stale run %s", run_id)
                         if owner_task is not None:
                             owner_task.cancel()
                         return
@@ -239,6 +249,7 @@ class RunManager:
             if heartbeat_task is not None:
                 heartbeat_task.cancel()
                 await asyncio.gather(heartbeat_task, return_exceptions=True)
+            getattr(self, "_active_browser_sessions", {}).pop(run_id, None)
             current_actor_id.reset(actor_token)
             current_workspace_id.reset(workspace_token)
             if execution_grant is not None:
@@ -255,6 +266,11 @@ class RunManager:
         execution_grant: dict | None = None,
     ) -> None:
         settings = self._settings
+        # Share the run-scoped browser registry with the lease supervisor in _execute.
+        # Both methods execute in the same task, but have separate local scopes.
+        if not hasattr(self, "_active_browser_sessions"):
+            self._active_browser_sessions = {}
+        active_browser = self._active_browser_sessions
         start_metrics()  # fresh counters for this run (this task's own context)
         recorder = DbRecorder(self._repo, run_id, settings.data_dir, execution_grant)
 
@@ -294,6 +310,11 @@ class RunManager:
                     await self._repo.set_status(run_id, "running", lease_grant=execution_grant)
                     await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                     async with self._runtime.new_session() as browser:
+                        if execution_grant is not None:
+                            active_browser[run_id] = browser
+                            set_guard = getattr(browser, "set_action_guard", None)
+                            if set_guard is not None:
+                                set_guard(lambda: self._repo.assert_execution_authority(execution_grant))
                         if pagination_scope is not None:
                             # Explicitly scoped pagination is deterministic and LLM-free.
                             page = getattr(browser, "page", None)
@@ -339,6 +360,8 @@ class RunManager:
                             }
                             assert agent is not None
                             outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
+                    if execution_grant is not None:
+                        active_browser.pop(run_id, None)
                     log_memory("run.after_session_close", run_id=run_id)
                 root.update(output={"status": outcome.status, "summary": outcome.summary})
         except asyncio.CancelledError:

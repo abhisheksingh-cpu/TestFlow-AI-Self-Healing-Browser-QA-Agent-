@@ -490,6 +490,16 @@ class RunRepository:
                 "epoch": claimed, "token": token,
             }
 
+    async def assert_execution_authority(self, grant: dict) -> None:
+        """Fail closed immediately before a browser action if its lease or actor is stale.
+
+        This narrows the stale-worker window; it cannot revoke an action already
+        submitted to the remote site.
+        """
+        async with self._sessions() as session:
+            await self._require_execution_lease(session, grant)
+            await session.rollback()
+
     async def heartbeat_execution_lease(
         self, run_id: str, workspace_id: str, epoch: int, token: str, *, lease_seconds: int = 900
     ) -> bool:
