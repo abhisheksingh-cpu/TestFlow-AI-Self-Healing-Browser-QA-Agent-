@@ -48,3 +48,32 @@ def test_removing_support_cannot_create_a_pass():
 
     further_degraded = [requirement("undetermined"), requirement("undetermined")]
     assert resolve_verdict(further_degraded).status == "inconclusive"
+
+
+
+@pytest.mark.parametrize(
+    ("applicable", "error", "evidence_ref", "status", "reason"),
+    [
+        (True, None, "run:run-1:step:1:observation", "passed", None),
+        (True, "reported value does not match captured DOM", "run:run-1:step:1:observation", "inconclusive", "verifier_rejected_report"),
+        (True, None, None, "inconclusive", "missing_evidence"),
+        (False, None, "run:run-1:step:1:observation", "inconclusive", "unsupported_check"),
+        (False, None, None, "inconclusive", "unsupported_check"),
+    ],
+)
+def test_terminal_completion_requires_an_applicable_verifier_and_same_run_evidence(
+    applicable, error, evidence_ref, status, reason
+):
+    from app.agent.verdict import assess_completion
+
+    assessment, decision = assess_completion(
+        "goal:completion",
+        "Inspect the requested page state",
+        verifier_applicable=applicable,
+        verifier_error=error,
+        evidence_ref=evidence_ref,
+    )
+    assert decision.status == status
+    assert decision.reason_code == reason
+    assert assessment.verdict == ("supported" if status == "passed" else "undetermined")
+    assert assessment.evidence_refs == ([evidence_ref] if status == "passed" else [])
