@@ -134,25 +134,24 @@ class RunManager:
         self._slots = asyncio.Semaphore(settings.max_concurrent_runs)  # one browser per slot
 
     async def recover_interrupted_runs(self) -> int:
-        """Restart only runs with a durable ready checkpoint and no stored credentials."""
+        """Restart only queued runs proven not to have issued a browser action."""
         if self._settings.agent_engine != "loop":
             return 0
-        recoverable = await self._repo.list_recoverable_runs()
+        candidates = await self._repo.list_recoverable_runs()
         started = 0
-        for item in recoverable:
+        for item in candidates:
             run_id = item["id"]
             if run_id in self._tasks:
                 continue
-            if not await self._repo.claim_recovery(run_id):
+            grant = await self._repo.claim_recovery(run_id, principal="system-recovery")
+            if grant is None:
                 continue
-            checkpoint = item["checkpoint"]
-            max_steps = int(checkpoint.get("max_steps") or self._settings.max_steps_default)
             task = asyncio.create_task(
                 self._execute(
-                    run_id, item["url"], item["goal"], {}, max_steps,
-                    resume_checkpoint=checkpoint,
-                    workspace_id=item["workspace_id"],
-                    actor_id=item["actor_id"],
+                    run_id, item["url"], item["goal"], {}, self._settings.max_steps_default,
+                    workspace_id=grant["workspace_id"],
+                    actor_id=grant["actor_id"],
+                    recovery_grant=grant,
                 )
             )
             self._tasks[run_id] = task
@@ -165,7 +164,7 @@ class RunManager:
         assert request.url is not None and request.goal is not None  # a scenario was already turned into these
         url = str(request.url)
         await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
-        run_id = await self._repo.create_run(url, request.goal)
+        run_id = await self._repo.create_run(url, request.goal, requires_secrets=bool(request.credentials))
         max_steps = min(request.max_steps or self._settings.max_steps_default, 30)
         pagination_scope = request.pagination_scope.model_dump(mode="json") if request.pagination_scope is not None else None
         task = asyncio.create_task(
@@ -198,11 +197,32 @@ class RunManager:
         pagination_scope: dict | None = None,
         workspace_id: str | None = None,
         actor_id: str | None = None,
+        recovery_grant: dict | None = None,
     ) -> None:
         # Explicitly establish the persisted scope; never rely on request context
         # surviving a process restart or being inherited from another task.
         workspace_token = current_workspace_id.set(workspace_id or "legacy")
         actor_token = current_actor_id.set(actor_id)
+        heartbeat_task: asyncio.Task | None = None
+        if recovery_grant is not None:
+            owner_task = asyncio.current_task()
+
+            async def maintain_recovery_lease() -> None:
+                while True:
+                    await asyncio.sleep(60)
+                    alive = await self._repo.heartbeat_recovery_claim(
+                        run_id,
+                        recovery_grant["workspace_id"],
+                        recovery_grant["epoch"],
+                        recovery_grant["token"],
+                    )
+                    if not alive:
+                        log.error("Recovery lease lost for run %s; stopping its worker", run_id)
+                        if owner_task is not None:
+                            owner_task.cancel()
+                        return
+
+            heartbeat_task = asyncio.create_task(maintain_recovery_lease())
         try:
             await self._execute_scoped(
                 run_id, url, goal, credentials, max_steps,
@@ -210,10 +230,18 @@ class RunManager:
                 pagination_scope=pagination_scope,
             )
         finally:
+            if heartbeat_task is not None:
+                heartbeat_task.cancel()
+                await asyncio.gather(heartbeat_task, return_exceptions=True)
             current_actor_id.reset(actor_token)
             current_workspace_id.reset(workspace_token)
-            if resume_checkpoint is not None:
-                await self._repo.release_recovery_claim(run_id)
+            if recovery_grant is not None:
+                await self._repo.release_recovery_claim(
+                    run_id,
+                    recovery_grant["workspace_id"],
+                    recovery_grant["epoch"],
+                    recovery_grant["token"],
+                )
 
     async def _execute_scoped(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
