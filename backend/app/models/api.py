@@ -226,9 +226,10 @@ class ContractDraftRevisionRequest(BaseModel):
 class ContractDraftResponse(BaseModel):
     """Persisted review draft or its confirmed immutable representation."""
 
-    status: Literal["draft", "confirmed", "unavailable"]
+    status: Literal["draft", "confirmed", "superseded", "unavailable"]
     draft_id: str | None = None
     supersedes_draft_id: str | None = None
+    superseded_by_draft_id: str | None = None
     draft: VerificationContract | None = None
     error_code: str | None = None
 
