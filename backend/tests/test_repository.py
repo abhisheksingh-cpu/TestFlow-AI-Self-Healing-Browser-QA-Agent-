@@ -831,3 +831,33 @@ async def test_queued_v1_start_revalidates_spec_contract_confirmation_and_identi
     assert await repo.start_queued_attempt(grant) is False
     run = await repo.get_run(run_id)
     assert run.status == "running"
+
+
+
+async def test_queued_v1_cancel_before_start_is_durable_and_invalidates_claim(repo):
+    from sqlalchemy import update
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1"))
+        await db.commit()
+    assert await repo.request_queued_v1_cancellation(run_id) == "cancelled"
+    assert await repo.claim_queued_attempt(run_id) is None
+    assert (await repo.get_run(run_id)).status == "cancelled"
+
+
+async def test_queued_v1_running_cancel_persists_cooperative_request(repo):
+    from datetime import datetime, timezone
+    from sqlalchemy import update
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running",
+            execution_started_at=datetime.now(timezone.utc),
+        ))
+        await db.commit()
+    assert await repo.request_queued_v1_cancellation(run_id) == "requested"
+    assert await repo.request_queued_v1_cancellation(run_id) == "requested"
+    async with repo._sessions() as db:
+        row = await db.get(RunRow, run_id)
+        assert row.status == "running"
+        assert row.cancel_requested is True
