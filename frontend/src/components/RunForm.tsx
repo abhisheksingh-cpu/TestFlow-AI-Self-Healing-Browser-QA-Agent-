@@ -21,9 +21,9 @@ interface Credential {
 export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId: string) => void; selectedTest?: SavedTest | null }) {
   const [url, setUrl] = useState("http://localhost:8080");
   const [goal, setGoal] = useState(
-    "Sign up with email test@example.com and password {{password}}, add a product to the cart and check out with the address 12 Main Street",
+    "Verify that the page title contains Home",
   );
-  const [credentials, setCredentials] = useState<Credential[]>([{ key: "password", value: "Secret123" }]);
+  const [credentials, setCredentials] = useState<Credential[]>([]);
   const [maxSteps, setMaxSteps] = useState(15);
   const [busy, setBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -36,7 +36,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
     setUrl(selectedTest.url);
     setGoal(selectedTest.goal);
     setMaxSteps(15);
-    setCredentials([{ key: "password", value: "" }]);
+    setCredentials([]);
     setContractDraft(null);
     setContractConfirmed(false);
   }, [selectedTest]);
