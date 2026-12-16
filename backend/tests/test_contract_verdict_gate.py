@@ -172,3 +172,24 @@ def test_unrecognized_requirement_or_verifier_cannot_become_supported():
     assert resolve(contract, evidence, assessments) == (
         "inconclusive", "missing_requirement_evidence"
     )
+
+
+
+def test_contract_goal_hash_must_match_the_verbatim_goal():
+    contract, evidence, assessments = fixture_records()
+    tampered = contract.model_copy(update={"goal_sha256": "c" * 64})
+    tampered = tampered.model_copy(update={"contract_sha256": calculate_contract_sha256(tampered)})
+    assert resolve(tampered, evidence, assessments) == ("inconclusive", "goal_hash_mismatch")
+
+
+def test_contract_origin_must_match_the_run_origin():
+    contract, evidence, assessments = fixture_records()
+    assert validate_contract_result(
+        contract_data=contract.model_dump(mode="json"),
+        stored_contract_sha256=contract.contract_sha256,
+        run_id="run-1",
+        run_url="https://other.example",
+        attempt_id="attempt-1",
+        evidence_data=evidence,
+        assessment_data=assessments,
+    ) == ("inconclusive", "contract_origin_mismatch")
