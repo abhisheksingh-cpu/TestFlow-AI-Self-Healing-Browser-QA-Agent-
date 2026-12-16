@@ -100,6 +100,7 @@ class RunRepository:
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
+                    select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
                     ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
                 ).with_for_update()
             )).scalar_one_or_none()
@@ -129,6 +130,7 @@ class RunRepository:
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
+                    select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
                     RunRow.recovery_epoch == row.recovery_epoch,
                     ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
                 ).values(
@@ -172,6 +174,7 @@ class RunRepository:
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
+                    select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
                     RunRow.recovery_epoch == grant["epoch"],
                     RunRow.recovery_claim_token == grant["token"],
                     RunRow.recovery_lease_expires_at > now,
