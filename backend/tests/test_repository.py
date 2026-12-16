@@ -794,15 +794,13 @@ async def test_queued_v1_start_revalidates_spec_contract_confirmation_and_identi
             id=draft_id, workspace_id=workspace_id, contract_sha256=digest,
             data=draft_contract.model_dump(mode="json"), created_by_user_id=actor_id,
         ))
+        from datetime import datetime
         db.add(ContractConfirmationRow(
             id="queued-start-confirmation", workspace_id=workspace_id,
             draft_id=draft_id, contract_sha256=digest,
             confirmed_by_user_id=actor_id,
+            confirmed_at=datetime.fromisoformat(confirmed_at),
         ))
-        # Set an exact timestamp so the immutable spec and confirmation row agree.
-        confirmation = await db.get(ContractConfirmationRow, "queued-start-confirmation")
-        from datetime import datetime
-        confirmation.confirmed_at = datetime.fromisoformat(confirmed_at)
         db.add(VerificationContractRow(
             id="queued-start-contract-row", run_id=run_id, workspace_id=workspace_id,
             contract_id=confirmed_contract.contract_id, version=confirmed_contract.version,
