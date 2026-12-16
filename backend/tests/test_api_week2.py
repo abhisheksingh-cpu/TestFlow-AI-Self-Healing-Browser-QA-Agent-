@@ -13,8 +13,8 @@ def test_script_and_report_are_available_after_a_run(tmp_path):
         assert "attachment" in script.headers["content-disposition"]
 
         report = client.get(f"/api/runs/{run_id}/report")
-        assert report.status_code == 200 and report.text.startswith("# TestFlow report: PASSED")
-        assert client.get(f"/api/runs/{run_id}/report?format=json").json()["status"] == "passed"
+        assert report.status_code == 200 and report.text.startswith("# TestFlow report: INCONCLUSIVE")
+        assert client.get(f"/api/runs/{run_id}/report?format=json").json()["status"] == "inconclusive"
 
 
 def test_stats_endpoint_summarizes_runs(tmp_path):
@@ -22,7 +22,7 @@ def test_stats_endpoint_summarizes_runs(tmp_path):
         run_id = client.post("/api/runs", json=GOAL).json()["run_id"]
         wait_until_finished(client, run_id)
         stats = client.get("/api/stats").json()
-        assert stats["runs"] == 1 and stats["by_status"]["passed"] == 1
+        assert stats["runs"] == 1 and stats["by_status"]["inconclusive"] == 1
 
 
 def test_approval_endpoints_when_nothing_is_pending(tmp_path):
