@@ -54,7 +54,8 @@ async def test_compiler_returns_unconfirmed_hashed_draft_and_preserves_verbatim_
     assert verify_contract_hash(draft)
     assert draft.requirements[0].source_text == goal
     assert draft.requirements[0].display_text.startswith("Page title")
-    assert "<user_goal>" in llm.prompt
+    assert json.dumps(goal, ensure_ascii=False) in llm.prompt
+    assert "goal is supplied as a JSON string" in llm.prompt
 
 
 @pytest.mark.asyncio
