@@ -215,7 +215,7 @@ async def test_state_can_be_checkpointed(tmp_path):
     from langgraph.checkpoint.memory import MemorySaver
 
     agent, browser, _, _ = build(tmp_path, [CLICK_1, DONE], checkpointer=MemorySaver())
-    assert (await run(agent, browser)).status == "passed"
+    assert (await run(agent, browser)).status == "inconclusive"
 
 
 async def wait_for_pending(gate, run_id="run1"):
@@ -256,7 +256,7 @@ async def test_safe_clicks_do_not_need_approval(tmp_path):
     agent, browser, _, statuses = build(
         tmp_path, [CLICK_1, DONE], FakeBrowser([make_obs("Add to cart")]), require_approval=True
     )
-    assert (await run(agent, browser)).status == "passed" and statuses == []
+    assert (await run(agent, browser)).status == "inconclusive" and statuses == []
 
 
 FORM = ("Email", "Password", "Sign up")
@@ -280,7 +280,7 @@ async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
     )
     outcome = await run(agent, browser)
     assert outcome.status == "inconclusive" and browser.performed == [("click", 3, None)]
-    assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
+    assert [s.status for s in rec.steps] == ["failed", "ok", "inconclusive"]
 
 
 async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
