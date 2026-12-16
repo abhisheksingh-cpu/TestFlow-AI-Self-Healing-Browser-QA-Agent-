@@ -341,6 +341,7 @@ class PlaywrightSession:
             recorded = await finish_intent(intent_id, outcome="succeeded")
         except Exception as exc:
             self._halted_unknown = True
+            record_action_journal("unknown")
             raise ActionOutcomeUnknown(
                 "The browser action returned, but its outcome could not be durably recorded. "
                 "TestFlow halted without retrying it."
