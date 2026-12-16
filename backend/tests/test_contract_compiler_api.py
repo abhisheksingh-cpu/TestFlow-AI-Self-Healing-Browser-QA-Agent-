@@ -96,6 +96,7 @@ def test_contract_draft_endpoint_degrades_provider_failure_to_unavailable(tmp_pa
         "status": "unavailable",
         "draft_id": None,
         "supersedes_draft_id": None,
+        "superseded_by_draft_id": None,
         "draft": None,
         "error_code": "compiler_unavailable",
     }
