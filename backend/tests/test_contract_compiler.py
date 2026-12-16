@@ -4,7 +4,6 @@ import pytest
 
 from app.agent.contracts import ContractScope, verify_contract_hash
 from app.agent.contract_compiler import ContractCompilationError, compile_goal_draft
-from app.llm.base import LLMClient
 
 
 class FakeLLM:
@@ -88,7 +87,7 @@ async def test_every_non_whitespace_character_must_be_mapped_or_explicitly_unmap
 
 
 @pytest.mark.asyncio
-async def test_unmapped_spans_are_preserved_as_coverage_disclosure_without_becoming_requirements():
+async def test_unmapped_spans_are_preserved_as_explicit_unsupported_requirements():
     goal = "Check that the page feels delightful"
     item = {
         "start": 0,
@@ -197,3 +196,18 @@ async def test_action_requirement_is_not_misrepresented_as_proven_by_final_page_
     assert requirement.support == "unsupported"
     assert requirement.check is None
     assert "cannot yet establish" in requirement.unsupported_reason
+
+
+@pytest.mark.asyncio
+async def test_supported_outcome_without_expected_value_is_downgraded():
+    goal = "Verify the order confirmation title."
+    item = supported(0, len(goal))
+    item["expected"] = None
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://shop.example"),
+        llm=FakeLLM(response([item])),
+        compiler_model="gemini-test",
+    )
+    assert draft.requirements[0].support == "unsupported"
+    assert draft.requirements[0].check is None
