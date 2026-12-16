@@ -197,6 +197,11 @@ async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
+        await conn.exec_driver_sql(
+            "UPDATE verification_contracts SET workspace_id = "
+            "(SELECT workspace_id FROM runs WHERE runs.id = verification_contracts.run_id) "
+            "WHERE workspace_id IS NULL"
+        )
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
             await conn.execute(WorkspaceRow.__table__.insert().values(id="legacy", name="Legacy workspace"))
