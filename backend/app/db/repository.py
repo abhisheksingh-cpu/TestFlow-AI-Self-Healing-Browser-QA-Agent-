@@ -461,11 +461,16 @@ class RunRepository:
                         ContractConfirmationRow.contract_sha256 == spec.contract_sha256,
                     )
                 )).scalar_one_or_none()
+                draft_contract = (
+                    VerificationContract.model_validate(draft.data) if draft is not None else None
+                )
                 if (
                     draft is None
                     or confirmation is None
                     or draft.contract_sha256 != spec.contract_sha256
-                    or draft.data != contract.model_dump(mode="json")
+                    or draft_contract is None
+                    or not verify_contract_hash(draft_contract)
+                    or draft_contract.contract_sha256 != contract.contract_sha256
                     or confirmation.confirmed_by_user_id != contract.confirmed_by
                     or confirmation.confirmed_at.isoformat() != contract.confirmed_at
                 ):
