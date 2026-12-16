@@ -1046,3 +1046,68 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .coworker-conversation .chat-markdown a {
   color: #287747 !important;
 }
+
+
+/* Authoritative light workspace palette. Keep the whole product readable. */
+:root { color-scheme: light !important; }
+html, body { background: #f6faf6 !important; color: #17211d !important; }
+body .coworker-app { background: #f6faf6 !important; color: #17211d !important; }
+body .coworker-topbar,
+body .conversation-heading,
+body .context-heading,
+body .conversation-footnote { background: #ffffff !important; color: #26352b !important; border-color: #e1ebe3 !important; }
+body .coworker-grid { background: #ffffff !important; border-color: #e1ebe3 !important; }
+body .coworker-sidebar,
+body .coworker-context { background: #f7faf7 !important; color: #34483a !important; border-color: #e1ebe3 !important; }
+body .coworker-conversation,
+body .conversation-body { background: #ffffff !important; color: #26352b !important; border-color: #e1ebe3 !important; }
+body .coworker-app .companion-shell { background: #ffffff !important; color: #26352b !important; border-color: #e1ebe3 !important; }
+body .coworker-app .companion-hero { background: #ffffff !important; color: #26352b !important; border-color: #e7eee8 !important; }
+body .coworker-app .companion-hero h2 { color: #1d3526 !important; }
+body .coworker-app .companion-hero p { color: #5d7063 !important; }
+body .coworker-app .companion-hero p:first-child { color: #54745d !important; }
+body .coworker-app .chat-assistant { color: #34483a !important; background: transparent !important; border-color: #e7eee8 !important; }
+body .coworker-app .chat-user { color: #245235 !important; background: #eef6ef !important; border: 1px solid #d9e9dc !important; }
+body .coworker-app .companion-compose { background: #f8fbf8 !important; border-color: #dce9df !important; }
+body .coworker-app .companion-input { background: #ffffff !important; color: #17211d !important; border-color: #d5e2d8 !important; }
+body .coworker-app .companion-input::placeholder { color: #788b7d !important; }
+body .coworker-app .companion-send { background: #287747 !important; color: #ffffff !important; border: 0 !important; box-shadow: none !important; }
+body .coworker-app .companion-send:hover { background: #1f633a !important; }
+body .coworker-app .sidebar-heading,
+body .coworker-app .sidebar-section-title,
+body .coworker-app .sidebar-eyebrow { color: #607568 !important; }
+body .coworker-app .coworker-sidebar p,
+body .coworker-app .coworker-sidebar h2,
+body .coworker-app .coworker-sidebar button { color: #34483a !important; }
+body .coworker-app .context-card > section,
+body .coworker-app .live-stage,
+body .coworker-app .release-card,
+body .coworker-app .sidebar-disclosure { background: #ffffff !important; color: #34483a !important; border-color: #e1ebe3 !important; }
+body .coworker-app .context-card h2,
+body .coworker-app .context-card h3,
+body .coworker-app .live-stage-heading h2,
+body .coworker-app .release-heading h2,
+body .coworker-app .status-row strong { color: #263b2d !important; }
+body .coworker-app .context-card p,
+body .coworker-app .context-card span,
+body .coworker-app .context-card label,
+body .coworker-app .live-stage-caption p,
+body .coworker-app .browser-stage-empty p { color: #65776a !important; }
+body .coworker-app .browser-chrome { background: #f2f6f2 !important; border-color: #dfe9e1 !important; }
+body .coworker-app .browser-address,
+body .coworker-app .live-state,
+body .coworker-app .browser-chip { background: #ffffff !important; color: #53675a !important; border-color: #dfe9e1 !important; }
+body .coworker-app .browser-viewport { background: #f5f8f5 !important; }
+body .coworker-app .command-dialog { background: #ffffff !important; color: #26352b !important; border-color: #dfe9e1 !important; }
+body .coworker-app .command-results button { color: #34483a !important; }
+body .coworker-app .command-results button:hover { background: #eef6ef !important; }
+body .coworker-app input,
+body .coworker-app textarea,
+body .coworker-app select { background: #ffffff !important; color: #17211d !important; border-color: #d5e2d8 !important; }
+body .coworker-app input::placeholder,
+body .coworker-app textarea::placeholder { color: #788b7d !important; }
+body .auth-page { background: #f4f8f4 !important; color: #17211d !important; }
+body .auth-card { background: #ffffff !important; color: #26352b !important; border-color: #dfe9e1 !important; }
+body .auth-card h1 { color: #1d3526 !important; }
+body .auth-card p { color: #627468 !important; }
+body .auth-submit { background: #287747 !important; color: #ffffff !important; }
