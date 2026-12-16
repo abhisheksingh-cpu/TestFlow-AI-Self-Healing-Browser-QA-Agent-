@@ -20,7 +20,8 @@ from app.db.session import (
 )
 from app.db.tables import (
     MembershipRow,
-    RunRow,\n    VerificationContractRow,
+    RunRow,
+    VerificationContractRow,
     UserRow,
     WorkspaceRow,
     current_actor_id,
