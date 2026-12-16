@@ -249,6 +249,7 @@ class ActionIntentRow(WorkspaceOwned, Base):
     __table_args__ = (
         UniqueConstraint("run_id", "step_ordinal", "attempt_no", name="uq_action_intent_step_attempt"),
         UniqueConstraint("id", "workspace_id", name="uq_action_intent_id_workspace"),
+        UniqueConstraint("id", "run_id", "workspace_id", name="uq_action_intent_id_run_workspace"),
         ForeignKeyConstraint(
             ["run_id", "workspace_id"], ["runs.id", "runs.workspace_id"],
             name="fk_action_intent_run_workspace",
