@@ -80,49 +80,56 @@ class RunRepository:
     async def claim_execution_lease(
         self, run_id: str, workspace_id: str, actor_id: str | None, *, lease_seconds: int = 900
     ) -> dict | None:
-        """Acquire the single-writer lease for a newly queued run under its initiating actor."""
+        """Atomically acquire the single-writer lease under the initiating actor."""
         now = utcnow()
         token = uuid.uuid4().hex
         async with self._sessions() as session:
+            membership_id = None
             if workspace_id != "legacy":
                 workspace = (await session.execute(
                     select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
                 )).scalar_one_or_none()
                 if workspace is None or actor_id is None:
                     return None
-                membership = (await session.execute(
+                membership_id = (await session.execute(
                     select(MembershipRow.id).where(
                         MembershipRow.workspace_id == workspace_id,
                         MembershipRow.user_id == actor_id,
                         MembershipRow.role.in_(("owner", "admin", "member")),
                     ).with_for_update()
                 )).scalar_one_or_none()
-                if membership is None:
+                if membership_id is None:
                     return None
-            row = (await session.execute(
-                select(RunRow).where(
-                    RunRow.id == run_id,
-                    RunRow.workspace_id == workspace_id,
-                    RunRow.created_by_user_id == actor_id,
-                    RunRow.status == "queued",
-                ).with_for_update()
-            )).scalar_one_or_none()
-            if row is None or (
-                workspace_id != "legacy" and row.created_by_membership_id != membership
-            ) or (
-                row.recovery_lease_expires_at is not None
-                and row.recovery_lease_expires_at > now
-            ):
+            conditions = [
+                RunRow.id == run_id,
+                RunRow.workspace_id == workspace_id,
+                RunRow.created_by_user_id == actor_id,
+                RunRow.status == "queued",
+                ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+            ]
+            if workspace_id != "legacy":
+                conditions.append(RunRow.created_by_membership_id == membership_id)
+            result = await session.execute(
+                update(RunRow).where(*conditions).values(
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_claim_token=token,
+                    recovery_claimed_at=now,
+                    recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
+                )
+            )
+            if result.rowcount != 1:
+                await session.rollback()
                 return None
-            row.recovery_epoch = (row.recovery_epoch or 0) + 1
-            row.recovery_claim_token = token
-            row.recovery_claimed_at = now
-            row.recovery_lease_expires_at = now + timedelta(seconds=lease_seconds)
+            epoch = (await session.execute(
+                select(RunRow.recovery_epoch).where(
+                    RunRow.id == run_id, RunRow.recovery_claim_token == token
+                )
+            )).scalar_one()
             await session.commit()
             return {
                 "run_id": run_id, "workspace_id": workspace_id,
-                "actor_id": actor_id, "membership_id": row.created_by_membership_id,
-                "epoch": row.recovery_epoch, "token": token,
+                "actor_id": actor_id, "membership_id": membership_id,
+                "epoch": epoch, "token": token,
             }
 
     async def _require_execution_lease(self, session: AsyncSession, grant: dict) -> RunRow:
