@@ -87,6 +87,7 @@ def resolve(contract, evidence, assessments, *, run="run-1", attempt="attempt-1"
         contract_data=contract.model_dump(mode="json") if contract else None,
         stored_contract_sha256=digest or (contract.contract_sha256 if contract else None),
         run_id=run,
+        run_url="https://app.example",
         attempt_id=attempt,
         evidence_data=evidence,
         assessment_data=assessments,
