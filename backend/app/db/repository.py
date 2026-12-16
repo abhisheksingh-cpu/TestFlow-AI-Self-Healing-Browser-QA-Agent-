@@ -119,6 +119,10 @@ class RunRepository:
                 )).scalar_one_or_none()
                 if membership is None:
                     return None
+            # SQLAlchemy may synchronize the loaded ORM row during UPDATE;
+            # capture the next epoch before executing it so the grant matches
+            # the value written to the database (rather than incrementing twice).
+            next_epoch = row.recovery_epoch + 1
             result = await session.execute(
                 update(RunRow).where(
                     RunRow.id == run_id,
@@ -137,14 +141,13 @@ class RunRepository:
             if result.rowcount != 1:
                 await session.rollback()
                 return None
-            epoch = row.recovery_epoch + 1
             await session.commit()
             return {
                 "run_id": run_id,
                 "workspace_id": workspace_id,
                 "actor_id": actor_id,
                 "membership_id": membership_id,
-                "epoch": epoch,
+                "epoch": next_epoch,
                 "token": token,
             }
 
