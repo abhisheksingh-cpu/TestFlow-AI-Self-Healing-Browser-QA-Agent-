@@ -19,6 +19,8 @@ def test_extracts_explicit_exact_and_contains_title_checks():
 @pytest.mark.parametrize("goal", [
     "title is not 'Artificial intelligence'",
     "title should never be 'Artificial intelligence'",
+    "Do not verify that the title is 'Artificial intelligence'",
+    "Avoid checking title is 'Artificial intelligence'",
     "title is 'Artificial intelligence' or 'AI'",
     "heading is 'Artificial intelligence'",
     "title is ''",
