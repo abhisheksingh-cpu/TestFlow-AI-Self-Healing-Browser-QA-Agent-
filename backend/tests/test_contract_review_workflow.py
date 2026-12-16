@@ -136,7 +136,8 @@ def test_contract_drafts_are_isolated_between_workspaces(tmp_path):
     second_dir = tmp_path / "second"
     first_dir.mkdir()
     second_dir.mkdir()
-    with make_client(first_dir, [compiler_reply(GOAL)]) as first, make_client(second_dir, []) as second:
+    shared_db = first_dir / "shared-contract-review.db"
+    with make_client(first_dir, [compiler_reply(GOAL)], database_path=shared_db) as first, make_client(second_dir, [], database_path=shared_db) as second:
         register(first, "first@example.com")
         created = first.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
