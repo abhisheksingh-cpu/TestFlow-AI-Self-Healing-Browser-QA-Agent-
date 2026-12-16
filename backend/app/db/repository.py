@@ -108,7 +108,16 @@ class RunRepository:
                 ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
             ]
             if workspace_id != "legacy":
-                conditions.append(RunRow.created_by_membership_id == membership_id)
+                current_membership = select(MembershipRow.id).where(
+                    MembershipRow.workspace_id == workspace_id,
+                    MembershipRow.user_id == actor_id,
+                    MembershipRow.id == membership_id,
+                    MembershipRow.role.in_(("owner", "admin", "member")),
+                ).exists()
+                conditions.extend([
+                    RunRow.created_by_membership_id == membership_id,
+                    current_membership,
+                ])
             result = await session.execute(
                 update(RunRow).where(*conditions).values(
                     recovery_epoch=RunRow.recovery_epoch + 1,
