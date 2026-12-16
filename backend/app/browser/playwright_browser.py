@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from playwright.async_api import Browser, Page, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
-from app.browser.base import ActionError, ActionResult
+from app.browser.base import ActionError, ActionOutcomeUnknown, ActionResult
 from app.browser.dom import COVER_JS, EXTRACT_JS, STRUCTURE_JS, parse_elements
 from app.config import Settings
 from app.browser.egress_proxy import EgressProxy
