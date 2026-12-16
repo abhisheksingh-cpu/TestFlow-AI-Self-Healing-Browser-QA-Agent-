@@ -368,6 +368,14 @@ class RunRepository:
     ) -> bool:
         now = utcnow()
         async with self._sessions() as session:
+            current_membership = select(MembershipRow.id).where(
+                MembershipRow.workspace_id == RunRow.workspace_id,
+                MembershipRow.user_id == RunRow.created_by_user_id,
+                MembershipRow.role.in_(("owner", "admin", "member")),
+            ).exists()
+            current_workspace = select(WorkspaceRow.id).where(
+                WorkspaceRow.id == RunRow.workspace_id
+            ).exists()
             result = await session.execute(
                 update(RunRow).where(
                     RunRow.id == run_id,
@@ -376,6 +384,7 @@ class RunRepository:
                     RunRow.recovery_claim_token == token,
                     RunRow.recovery_lease_expires_at > now,
                     RunRow.status.in_(("queued", "running")),
+                    ((RunRow.workspace_id == "legacy") | (current_workspace & current_membership)),
                 ).values(
                     recovery_claimed_at=now,
                     recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
@@ -629,7 +638,16 @@ class RunRepository:
                 has_steps = (await session.execute(
                     select(StepRow.id).where(StepRow.run_id == row.id).limit(1)
                 )).scalar_one_or_none()
-                if row.status == "queued" and not row.requires_secrets and has_steps is None:
+                if (
+                    row.status == "queued"
+                    and not row.requires_secrets
+                    and has_steps is None
+                    and row.recovery_attempts < 3
+                    and (
+                        row.recovery_lease_expires_at is None
+                        or row.recovery_lease_expires_at > utcnow()
+                    )
+                ):
                     continue
                 summary = "Server restarted before the run finished; this run needs review because no safe checkpoint was available"
                 result = await session.execute(
