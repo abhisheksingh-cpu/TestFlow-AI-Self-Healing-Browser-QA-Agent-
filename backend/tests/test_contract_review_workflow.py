@@ -34,7 +34,7 @@ def make_client(tmp_path, replies, *, api_key="test-api-key", database_path=None
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'contract-review.db'}",
+        database_url=f"sqlite+aiosqlite:///{database_path or (tmp_path / 'contract-review.db')}",
         api_key=api_key,
         allow_private_urls=True,
         use_vision=False,
