@@ -6,11 +6,13 @@ A "step" is one action, whether it worked or not.
 """
 
 import logging
+import re
 import time
 from typing import Protocol
 from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
+from app.agent.verdict import assess_completion
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -124,7 +126,15 @@ class Agent:
         allowed = {site_domain_for_start(start_host)} | self._settings.allowed_domain_set
         checked: set[str] = set()
 
-        def outcome(status: str, summary: str, bug: BugInfo | None = None) -> Outcome:
+        def outcome(
+            status: str,
+            summary: str,
+            bug: BugInfo | None = None,
+            *,
+            reason_code: str | None = None,
+            requirement_results: list | None = None,
+            verdict_version: int | None = None,
+        ) -> Outcome:
             return Outcome(
                 status=status,
                 summary=summary,
@@ -132,6 +142,9 @@ class Agent:
                 steps=len(history),
                 heals=heals,
                 duration_seconds=round(time.monotonic() - started, 2),
+                reason_code=reason_code,
+                requirement_results=requirement_results or [],
+                verdict_version=verdict_version,
                 **metrics_fields(self._settings),
             )
 
@@ -256,28 +269,74 @@ class Agent:
                             page_title=final_title, start_title=start_title,
                             allow_existing=read_only,
                         )
-                        report_error = verify_read_only_report(action.summary, observation, goal) if read_only else None
-                    else:
-                        report_error = None
-                    verified = action.action != "done" or (evidence is not None and report_error is None)
-                    error = None if verified else (
-                        report_error or "Completion was not verified: the agent did not provide evidence visible on the final page."
-                    )
-                    step = self._make_step(
-                        step_no, action, element, observation, shot_url, step_llm_ms,
-                        "ok" if verified else "failed", evidence=evidence, error=error
-                    )
-                    history.append(step)
-                    await self._rec.step(step)
-                    if action.action == "done":
-                        return outcome(
-                            "passed" if verified else "failed",
-                            action.summary or "Goal achieved" if verified else error,
+                        has_control_scope = bool(re.search(
+                            r"\\b(?:inputs?|text\\s+fields?|form\\s+fields?|form\\s+controls?|buttons?)\\b",
+                            goal,
+                            re.IGNORECASE,
+                        ))
+                        verifier_applicable = read_only and has_control_scope
+                        report_error = (
+                            verify_read_only_report(action.summary, observation, goal)
+                            if verifier_applicable else None
                         )
+                        error = None if evidence is not None and report_error is None else (
+                            report_error or "Completion was not verified against an independent harness check."
+                        )
+                        step = self._make_step(
+                            step_no, action, element, observation, shot_url, step_llm_ms,
+                            "ok" if evidence is not None and report_error is None else "failed",
+                            evidence=evidence, error=error
+                        )
+                        history.append(step)
+                        await self._rec.step(step)
+                        evidence_ref = (
+                            f"run:{self._run_id or 'local'}:step:{step_no}:observation"
+                            if evidence is not None and report_error is None else None
+                        )
+                        assessment, decision = assess_completion(
+                            "goal:completion",
+                            goal,
+                            verifier_applicable=verifier_applicable,
+                            verifier_error=report_error,
+                            evidence_ref=evidence_ref,
+                        )
+                        summary = action.summary or "Goal achieved"
+                        if decision.status == "inconclusive":
+                            summary = error or (
+                                "The goal could not be independently verified; no pass or failure was established."
+                            )
+                        return outcome(
+                            decision.status,
+                            summary,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
+                        )
+
                     bug = BugInfo(
                         title=action.bug_title or "", expected=action.expected or "", actual=action.actual or ""
                     )
-                    return outcome("failed", f"Bug reported: {bug.title}", bug)
+                    step = self._make_step(
+                        step_no, action, element, observation, shot_url, step_llm_ms,
+                        "failed", error="The agent reported a possible issue; no independent verifier confirmed a violation."
+                    )
+                    history.append(step)
+                    await self._rec.step(step)
+                    assessment, decision = assess_completion(
+                        "goal:completion",
+                        goal,
+                        verifier_applicable=False,
+                        verifier_error=None,
+                        evidence_ref=None,
+                    )
+                    return outcome(
+                        decision.status,
+                        f"Possible issue reported by the agent: {bug.title}. Independent verification is required.",
+                        bug,
+                        reason_code=decision.reason_code,
+                        requirement_results=[assessment],
+                        verdict_version=1,
+                    )
 
                 # Consequential actions pause for explicit human review in either engine.
                 target_label = element.text if element else ""
