@@ -1294,26 +1294,30 @@ class RunRepository:
                         ),
                     })
 
+            queued_v1_fenced = (
+                lease_grant is not None
+                and run_row is not None
+                and run_row.dispatch_mode == "queued_v1"
+            )
             result = await session.execute(
                 update(RunRow)
                 .where(
                     RunRow.id == run_id,
                     RunRow.status.in_(("queued", "running", "needs_approval")),
                     *([
-                        RunRow.dispatch_mode == "queued_v1",
                         RunRow.recovery_epoch == lease_grant["epoch"],
                         RunRow.recovery_claim_token == lease_grant["token"],
                         RunRow.workspace_id == lease_grant["workspace_id"],
                         RunRow.created_by_user_id == lease_grant["actor_id"],
                         RunRow.created_by_membership_id == lease_grant.get("membership_id"),
-                    ] if lease_grant is not None else []),
+                    ] if queued_v1_fenced else []),
                 )
                 .values(
                     status=outcome.status,
-                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_epoch=RunRow.recovery_epoch + (1 if queued_v1_fenced else 0),
                     recovery_claimed_at=None,
-                    recovery_claim_token=None,
-                    recovery_lease_expires_at=None,
+                    recovery_claim_token=None if queued_v1_fenced else RunRow.recovery_claim_token,
+                    recovery_lease_expires_at=None if queued_v1_fenced else RunRow.recovery_lease_expires_at,
                     summary=outcome.summary,
                     bug=outcome.bug.model_dump() if outcome.bug else None,
                     metrics={
