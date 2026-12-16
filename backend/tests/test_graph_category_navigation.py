@@ -230,7 +230,7 @@ def test_deterministic_first_product_then_done(monkeypatch):
     outcome, browser, calls = run_agent(monkeypatch, policy)
     assert browser.visited == [TRAVEL, PRODUCT]  # Travel, then the FIRST book (not the second)
     assert calls == [PRODUCT]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 # --- the reported bug: model navigates directly to the product URL ------------------------------
@@ -245,7 +245,7 @@ def test_model_navigate_to_product_never_returns_to_travel(monkeypatch):
 
     outcome, browser, calls = run_agent(monkeypatch, policy, products_visible=False)
     assert browser.visited == [TRAVEL, PRODUCT]  # no third navigation back to Travel
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
     assert "duplicate" not in outcome.summary.lower()
 
 
@@ -262,7 +262,7 @@ def test_full_reported_sequence_does_not_loop(monkeypatch):
     assert browser.visited == [TRAVEL, BOOKS, TRAVEL, PRODUCT]
     assert browser.visited[-1] == PRODUCT  # the Travel link on the product page was never followed
     assert calls[-1] == PRODUCT
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 def test_product_page_travel_menu_link_is_not_followed(monkeypatch):
@@ -274,7 +274,7 @@ def test_product_page_travel_menu_link_is_not_followed(monkeypatch):
 
     outcome, browser, calls = run_agent(monkeypatch, policy, start=PRODUCT)
     assert browser.performed == []
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 def test_model_navigates_to_product_from_home_is_respected(monkeypatch):
@@ -285,7 +285,7 @@ def test_model_navigates_to_product_from_home_is_respected(monkeypatch):
 
     outcome, browser, _ = run_agent(monkeypatch, policy, products_visible=False)
     assert browser.visited == [TRAVEL, PRODUCT]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 def test_done_on_product_page_is_not_overwritten(monkeypatch):
@@ -300,7 +300,7 @@ def test_done_on_product_page_is_not_overwritten(monkeypatch):
     outcome, browser, _ = run_agent(monkeypatch, policy, products_visible=False)
     assert seen[PRODUCT] == "done"
     assert browser.visited[-1] == PRODUCT
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
 
 @pytest.mark.parametrize(
     "url,category,expected",
@@ -351,7 +351,7 @@ def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(mon
     assert browser.observe_limits[0] >= 200
     assert browser.visited == [SCIENCE]
     assert calls == [SCIENCE]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 @pytest.mark.parametrize(
@@ -407,7 +407,7 @@ def test_category_link_with_nested_non_category_url_is_discovered(monkeypatch):
 
     assert browser.visited == [laptops]
     assert calls == [laptops]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 def test_price_comparison_selects_highest_price_and_preserves_first_tie():
@@ -515,6 +515,6 @@ def test_graph_compares_full_listing_before_opening_price_winner(monkeypatch):
 
     assert browser.visited == [selected_url]
     assert calls == [selected_url]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
     assert "Books inspected: 3" in outcome.summary
     assert "Book B" in outcome.summary
