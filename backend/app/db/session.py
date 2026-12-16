@@ -96,3 +96,7 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN requires_secrets BOOLEAN NOT NULL DEFAULT FALSE")
         if "recovery_attempts" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_attempts INTEGER NOT NULL DEFAULT 0")
+        if "verification_required" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN verification_required BOOLEAN NOT NULL DEFAULT FALSE")
+        if "verification_attempt_id" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN verification_attempt_id VARCHAR(64)")
