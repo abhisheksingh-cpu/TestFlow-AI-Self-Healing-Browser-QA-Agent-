@@ -8,7 +8,7 @@ from app.main import create_app
 from tests.fakes import FakeBrowser, FakeRuntime
 
 
-GOAL = "Verify that the title contains 'Order confirmed'."
+GOAL = "Verify that the page title contains Order confirmed"
 
 
 def compiler_reply():
