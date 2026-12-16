@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal
 from urllib.parse import urlsplit
 
-from app.agent.contracts import VerifierCheck
+from app.agent.contracts import RequirementEvidenceLink, VerifierCheck
 
 VerifierVerdict = Literal["supported", "contradicted", "undetermined"]
 
@@ -189,3 +189,24 @@ def evaluate_verifier(check: VerifierCheck, snapshot: dict[str, Any]) -> Verifie
         return definition.evaluate(params, snapshot, expected)
     except (KeyError, TypeError, ValueError):
         return _undetermined("invalid_observation", "The browser snapshot did not contain valid data for this check.")
+
+
+def assess_requirement(
+    *,
+    requirement_id: str,
+    evidence_id: str,
+    check: VerifierCheck,
+    snapshot: dict[str, Any],
+    assessed_at: str,
+) -> RequirementEvidenceLink:
+    """Create an append-only requirement assessment from a registered verifier result."""
+    result = evaluate_verifier(check, snapshot)
+    return RequirementEvidenceLink(
+        requirement_id=requirement_id,
+        evidence_id=evidence_id,
+        verifier_id=check.verifier_id,
+        verifier_version=check.verifier_version,
+        verdict=result.verdict,
+        reason_code=result.reason_code,
+        assessed_at=assessed_at,
+    )
