@@ -380,13 +380,15 @@ class RunRepository:
                     evidence_data=[row.data for row in evidence_rows],
                     assessment_data=[row.data for row in assessment_rows],
                 )
-                if gate_status == "failed":
+                if outcome.status == "cancelled":
+                    pass
+                elif gate_status == "failed":
                     outcome = outcome.model_copy(update={
                         "status": "failed",
                         "reason_code": gate_reason,
                         "summary": "A confirmed acceptance requirement was contradicted by matching, complete run evidence.",
                     })
-                elif outcome.status not in ("error", "cancelled"):
+                elif outcome.status != "error":
                     outcome = outcome.model_copy(update={
                         "status": gate_status,
                         "reason_code": gate_reason,
