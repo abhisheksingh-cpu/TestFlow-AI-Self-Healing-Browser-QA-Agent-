@@ -93,6 +93,7 @@ class RunRepository:
                     RunRow.workspace_id == grant["workspace_id"],
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "running",
+                    RunRow.execution_started_at.is_not(None),
                     RunRow.created_by_user_id == grant["actor_id"],
                     RunRow.created_by_membership_id == grant.get("membership_id"),
                     RunRow.recovery_epoch == grant["epoch"],
