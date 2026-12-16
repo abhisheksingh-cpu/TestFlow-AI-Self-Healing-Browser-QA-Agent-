@@ -4,17 +4,25 @@ These tests intentionally run against PostgreSQL: SQLite ignores SELECT FOR UPDA
 and cannot prove the row-locking guarantees required by multi-worker deployments.
 """
 import asyncio
+import hashlib
 import os
 import uuid
 
 import pytest
 from sqlalchemy import delete, update
+from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
-from app.db.session import init_db, make_engine, make_session_factory
+from app.db.session import (
+    _migrate_verification_contract_uniqueness,
+    init_db,
+    make_engine,
+    make_session_factory,
+)
 from app.db.tables import (
     MembershipRow,
     RunRow,
+    VerificationContractRow,
     UserRow,
     WorkspaceRow,
     current_actor_id,
@@ -116,3 +124,46 @@ async def test_postgres_stale_epoch_cannot_authorize_a_browser_action(postgres_r
 
     with pytest.raises(PermissionError, match="lease is no longer valid"):
         await postgres_repo.assert_execution_authority(stale)
+
+
+@pytest.mark.asyncio
+async def test_postgres_populated_contract_migration_scopes_hash_uniqueness(postgres_repo):
+    run_a = await postgres_repo.create_run("https://example.test/a", "Inspect A")
+    run_b = await postgres_repo.create_run("https://example.test/b", "Inspect B")
+    digest = hashlib.sha256(uuid.uuid4().hex.encode("utf-8")).hexdigest()
+
+    async with postgres_repo._sessions() as session:
+        connection = await session.connection()
+        await connection.exec_driver_sql(
+            "ALTER TABLE verification_contracts DROP CONSTRAINT uq_verification_contracts_run_id"
+        )
+        await connection.exec_driver_sql(
+            "ALTER TABLE verification_contracts "
+            "ADD CONSTRAINT uq_legacy_run_contract_version UNIQUE (run_id, contract_id, version)"
+        )
+        await connection.exec_driver_sql(
+            "ALTER TABLE verification_contracts "
+            "ADD CONSTRAINT uq_legacy_contract_hash UNIQUE (contract_sha256)"
+        )
+        session.add(VerificationContractRow(
+            id=f"legacy-contract-{run_a}", run_id=run_a, workspace_id="legacy",
+            contract_id="legacy-contract", version=1, contract_sha256=digest, data={},
+        ))
+        await session.flush()
+
+        await _migrate_verification_contract_uniqueness(connection)
+        await session.commit()
+
+        session.add(VerificationContractRow(
+            id=f"second-contract-{run_b}", run_id=run_b, workspace_id="legacy",
+            contract_id="legacy-contract", version=1, contract_sha256=digest, data={},
+        ))
+        await session.commit()
+
+        session.add(VerificationContractRow(
+            id=f"duplicate-contract-{run_a}", run_id=run_a, workspace_id="legacy",
+            contract_id="other-contract", version=2, contract_sha256="b" * 64, data={},
+        ))
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()

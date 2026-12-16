@@ -1,9 +1,10 @@
 import pytest
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import EventRow, RunEvidenceRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
+from app.db.tables import (EventRow, RunEvidenceRow, RequirementAssessmentRow, VerificationContractRow, RunRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id)
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -514,3 +515,148 @@ async def test_verification_evidence_rows_are_append_only(repo):
         row.complete = False
         with pytest.raises(ValueError, match="append-only"):
             await db.commit()
+
+
+def _confirmed_contract_fixture():
+    import hashlib
+    from app.agent.contracts import (
+        ContractRequirement, ContractScope, EvidenceRecord,
+        RequirementEvidenceLink, VerificationContract, VerifierCheck,
+        calculate_contract_sha256,
+    )
+
+    goal = "Verify the dashboard title."
+    check = VerifierCheck(
+        verifier_id="page.title", verifier_version="1",
+        expected_json='"Dashboard"',
+    )
+    contract = VerificationContract(
+        contract_id="shared-contract", version=1, schema_version=1,
+        verbatim_goal=goal,
+        goal_sha256=hashlib.sha256(goal.encode("utf-8")).hexdigest(),
+        scope=ContractScope(target_origin="https://example.test"),
+        requirements=(ContractRequirement(
+            requirement_id="title-visible", source_text="Verify the dashboard title.",
+            kind="outcome", origin="explicit", check=check, support="supported",
+            display_text='The page title is "Dashboard".',
+        ),),
+        verifier_registry_version="1", confirmed_by="reviewer",
+        confirmed_at="2026-12-16T10:00:00Z",
+    )
+    digest = calculate_contract_sha256(contract)
+    return contract.model_copy(update={"contract_sha256": digest}), digest
+
+
+async def _attach_contract(repo, run_id, contract, digest):
+    async with repo._sessions() as db:
+        attempt_id = (await db.execute(
+            select(RunRow.verification_attempt_id).where(RunRow.id == run_id)
+        )).scalar_one()
+        db.add(VerificationContractRow(
+            id=f"contract-row-{run_id}", run_id=run_id, workspace_id="legacy",
+            contract_id=contract.contract_id, version=contract.version,
+            contract_sha256=digest, data=contract.model_dump(mode="json"),
+        ))
+        await db.commit()
+    return attempt_id
+
+
+async def test_identical_contract_hash_can_be_snapshotted_for_two_runs(repo):
+    contract, digest = _confirmed_contract_fixture()
+    run_a = await repo.create_run("https://example.test", contract.verbatim_goal)
+    run_b = await repo.create_run("https://example.test", contract.verbatim_goal)
+
+    await _attach_contract(repo, run_a, contract, digest)
+    await _attach_contract(repo, run_b, contract, digest)
+
+    async with repo._sessions() as db:
+        rows = (await db.execute(
+            select(VerificationContractRow).where(
+                VerificationContractRow.contract_sha256 == digest
+            )
+        )).scalars().all()
+    assert {row.run_id for row in rows} == {run_a, run_b}
+
+
+async def test_database_rejects_a_second_contract_snapshot_for_one_run(repo):
+    contract, digest = _confirmed_contract_fixture()
+    run_id = await repo.create_run("https://example.test", contract.verbatim_goal)
+    await _attach_contract(repo, run_id, contract, digest)
+
+    async with repo._sessions() as db:
+        db.add(VerificationContractRow(
+            id="duplicate-contract-row", run_id=run_id, workspace_id="legacy",
+            contract_id="different-contract", version=2,
+            contract_sha256="f" * 64, data=contract.model_dump(mode="json"),
+        ))
+        with pytest.raises(IntegrityError):
+            await db.commit()
+
+
+async def test_run_b_cannot_reuse_run_a_evidence_or_change_run_a_verdict(repo):
+    import hashlib
+    from app.agent.contracts import EvidenceRecord, RequirementEvidenceLink
+
+    contract, digest = _confirmed_contract_fixture()
+    run_a = await repo.create_run("https://example.test", contract.verbatim_goal)
+    run_b = await repo.create_run("https://example.test", contract.verbatim_goal)
+    attempt_a = await _attach_contract(repo, run_a, contract, digest)
+    await _attach_contract(repo, run_b, contract, digest)
+
+    evidence_id = "evidence-for-run-a"
+    content_hash = hashlib.sha256(b"snapshot").hexdigest()
+    evidence = EvidenceRecord(
+        evidence_id=evidence_id, run_id=run_a, attempt_id=attempt_a,
+        contract_sha256=digest, step_sequence=1, browser_context_id="ctx-a",
+        origin="https://example.test", captured_at="2026-12-16T10:00:01Z",
+        capture_method="dom_snapshot", complete=True, content_sha256=content_hash,
+    )
+    assessment = RequirementEvidenceLink(
+        requirement_id="title-visible", evidence_id=evidence_id,
+        verifier_id="page.title", verifier_version="1", verdict="supported",
+        assessed_at="2026-12-16T10:00:02Z",
+    )
+    async with repo._sessions() as db:
+        db.add(RunEvidenceRow(
+            evidence_id=evidence_id, run_id=run_a, attempt_id=attempt_a,
+            contract_sha256=digest, content_sha256=content_hash, complete=True,
+            data=evidence.model_dump(mode="json"), workspace_id="legacy",
+        ))
+        db.add(RequirementAssessmentRow(
+            id="assessment-for-run-a", run_id=run_a, attempt_id=attempt_a,
+            contract_sha256=digest, requirement_id="title-visible",
+            verdict="supported", data=assessment.model_dump(mode="json"),
+            workspace_id="legacy",
+        ))
+        await db.commit()
+
+    await repo.finish_run(run_a, Outcome(status="passed", summary="Verified"))
+    assert (await repo.get_run(run_a)).status == "passed"
+
+    await repo.finish_run(run_b, Outcome(status="passed", summary="Should not borrow evidence"))
+    assert (await repo.get_run(run_b)).status == "inconclusive"
+    assert (await repo.get_run(run_a)).status == "passed"
+
+
+async def test_evidence_payload_must_match_its_persisted_row_metadata(repo):
+    contract, digest = _confirmed_contract_fixture()
+    run_id = await repo.create_run("https://example.test", contract.verbatim_goal)
+    attempt_id = await _attach_contract(repo, run_id, contract, digest)
+    async with repo._sessions() as db:
+        db.add(RunEvidenceRow(
+            evidence_id="mismatched-evidence", run_id=run_id, attempt_id=attempt_id,
+            contract_sha256=digest, content_sha256="b" * 64, complete=True,
+            data={
+                "evidence_id": "mismatched-evidence", "run_id": "another-run",
+                "attempt_id": attempt_id, "contract_sha256": digest,
+                "content_sha256": "b" * 64, "step_sequence": 1,
+                "browser_context_id": "ctx", "origin": "https://example.test",
+                "captured_at": "2026-12-16T10:00:01Z",
+                "capture_method": "dom_snapshot", "complete": True,
+            },
+            workspace_id="legacy",
+        ))
+        await db.commit()
+
+    await repo.finish_run(run_id, Outcome(status="passed", summary="Must remain inconclusive"))
+    assert (await repo.get_run(run_id)).status == "inconclusive"

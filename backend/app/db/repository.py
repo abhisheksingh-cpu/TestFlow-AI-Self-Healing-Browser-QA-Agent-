@@ -685,32 +685,63 @@ class RunRepository:
             run_row = await session.get(RunRow, run_id)
             if run_row is not None and run_row.verification_required:
                 contract_row = (await session.execute(
-                    select(VerificationContractRow)
-                    .where(VerificationContractRow.run_id == run_id)
-                    .order_by(VerificationContractRow.version.desc())
-                    .limit(1)
+                    select(VerificationContractRow).where(
+                        VerificationContractRow.run_id == run_id,
+                        VerificationContractRow.workspace_id == run_row.workspace_id,
+                    )
                 )).scalar_one_or_none()
+                contract_hash = contract_row.contract_sha256 if contract_row else None
                 evidence_rows = (await session.execute(
                     select(RunEvidenceRow).where(
                         RunEvidenceRow.run_id == run_id,
                         RunEvidenceRow.attempt_id == run_row.verification_attempt_id,
+                        RunEvidenceRow.contract_sha256 == contract_hash,
+                        RunEvidenceRow.workspace_id == run_row.workspace_id,
                     )
-                )).scalars().all()
+                )).scalars().all() if contract_hash else []
                 assessment_rows = (await session.execute(
                     select(RequirementAssessmentRow).where(
                         RequirementAssessmentRow.run_id == run_id,
                         RequirementAssessmentRow.attempt_id == run_row.verification_attempt_id,
+                        RequirementAssessmentRow.contract_sha256 == contract_hash,
+                        RequirementAssessmentRow.workspace_id == run_row.workspace_id,
                     )
-                )).scalars().all()
+                )).scalars().all() if contract_hash else []
+
+                # Treat the database columns as authoritative provenance. JSON
+                # payloads are independently checked against those columns so a
+                # copied or mismatched row can never lend evidence to this run.
+                evidence_data = []
+                for row in evidence_rows:
+                    data = row.data if isinstance(row.data, dict) else {}
+                    if (
+                        data.get("evidence_id") == row.evidence_id
+                        and data.get("run_id") == row.run_id
+                        and data.get("attempt_id") == row.attempt_id
+                        and data.get("contract_sha256") == row.contract_sha256
+                        and data.get("content_sha256") == row.content_sha256
+                        and data.get("complete") is row.complete
+                    ):
+                        evidence_data.append(data)
+
+                assessment_data = []
+                for row in assessment_rows:
+                    data = row.data if isinstance(row.data, dict) else {}
+                    if (
+                        data.get("requirement_id") == row.requirement_id
+                        and data.get("verdict") == row.verdict
+                    ):
+                        assessment_data.append(data)
+
                 from app.agent.contract_gate import validate_contract_result
                 gate_status, gate_reason = validate_contract_result(
                     contract_data=contract_row.data if contract_row else None,
-                    stored_contract_sha256=contract_row.contract_sha256 if contract_row else None,
+                    stored_contract_sha256=contract_hash,
                     run_id=run_id,
                     run_url=run_row.url,
                     attempt_id=run_row.verification_attempt_id,
-                    evidence_data=[row.data for row in evidence_rows],
-                    assessment_data=[row.data for row in assessment_rows],
+                    evidence_data=evidence_data,
+                    assessment_data=assessment_data,
                 )
                 if outcome.status == "cancelled":
                     pass

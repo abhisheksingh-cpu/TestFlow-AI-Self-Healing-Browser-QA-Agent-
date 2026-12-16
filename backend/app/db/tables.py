@@ -85,10 +85,7 @@ class VerificationContractRow(WorkspaceOwned, Base):
     """Immutable, versioned acceptance contract attached to a run."""
 
     __tablename__ = "verification_contracts"
-    __table_args__ = (
-        UniqueConstraint("run_id", "contract_id", "version"),
-        UniqueConstraint("contract_sha256"),
-    )
+    __table_args__ = (UniqueConstraint("run_id", name="uq_verification_contracts_run_id"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
