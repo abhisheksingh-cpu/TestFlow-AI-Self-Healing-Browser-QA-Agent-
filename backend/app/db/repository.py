@@ -53,11 +53,25 @@ class RunRepository:
 
     async def create_run(self, url: str, goal: str, *, requires_secrets: bool = False) -> str:
         run_id = uuid.uuid4().hex
+        workspace_id = current_workspace_id.get() or "legacy"
+        actor_id = current_actor_id.get()
         async with self._sessions() as session:
+            membership_id = None
+            if workspace_id != "legacy":
+                membership_id = (await session.execute(
+                    select(MembershipRow.id).where(
+                        MembershipRow.workspace_id == workspace_id,
+                        MembershipRow.user_id == actor_id,
+                        MembershipRow.role.in_(("owner", "admin", "member")),
+                    )
+                )).scalar_one_or_none()
+                if membership_id is None:
+                    raise PermissionError("A current execution-capable workspace membership is required to create a run")
             session.add(RunRow(
                 id=run_id, url=url, goal=goal, status="queued",
-                workspace_id=current_workspace_id.get() or "legacy",
-                created_by_user_id=current_actor_id.get(),
+                workspace_id=workspace_id,
+                created_by_user_id=actor_id,
+                created_by_membership_id=membership_id,
                 requires_secrets=requires_secrets,
             ))
             await session.commit()
