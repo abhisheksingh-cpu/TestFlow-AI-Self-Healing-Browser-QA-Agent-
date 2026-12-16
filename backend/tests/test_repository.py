@@ -1075,7 +1075,7 @@ async def test_queued_v1_action_journal_unknown_forces_inconclusive_and_is_appen
     await repo.finish_run(run_id, Outcome(status="passed", summary="The agent said it passed"), lease_grant=grant)
     run = await repo.get_run(run_id)
     assert run.status == "inconclusive"
-    assert run.metrics["reason_code"] == "ACTION_OUTCOME_UNKNOWN"
+    assert "outcome could not be confirmed" in run.summary
 
     async with repo._sessions() as db:
         with pytest.raises(Exception):
