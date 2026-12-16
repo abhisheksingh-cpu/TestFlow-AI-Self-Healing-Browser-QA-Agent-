@@ -394,6 +394,7 @@ class RunRepository:
             result = await session.execute(
                 select(RunRow).where(
                     RunRow.status == "queued",
+                    RunRow.dispatch_mode == "legacy",
                     RunRow.requires_secrets.is_(False),
                     ~has_steps,
                     ~has_action_intent,
@@ -871,7 +872,7 @@ class RunRepository:
         """After a crash/restart, runs still marked queued/running will never finish. Close them."""
         async with self._sessions() as session:
             result = await session.execute(
-                select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval"]))
+                select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval"]), RunRow.dispatch_mode == "legacy")
             )
             rows = list(result.scalars())
             closed = 0
