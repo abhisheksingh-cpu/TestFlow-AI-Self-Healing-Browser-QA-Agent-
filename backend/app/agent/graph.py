@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.verdict import assess_completion
+from app.agent.verdict import assess_completion, resolve_verdict
 from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_inventory_goal, is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_catalogue_inventory_report, verify_product_report, verify_read_only_report, is_table_inventory_goal, verify_table_inventory_report, table_inventory_evidence
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
@@ -39,6 +39,7 @@ from app.models.agent import (
     Outcome,
     PageElement,
     StepRecord,
+    RequirementAssessment,
 )
 from app.observability import Tracer, current_metrics, metrics_fields
 from app.memory_probe import log_memory
@@ -691,12 +692,24 @@ class GraphAgent(Agent):
             ):
                 repeats = state.get("repeat_replans", 0) + 1
                 if repeats > 2:
+                    assessment = RequirementAssessment(
+                        requirement_id="goal:completion",
+                        requirement=state["goal"],
+                        verdict="undetermined",
+                        reason_code="budget_exhausted",
+                        explanation="The agent exhausted its bounded replans without advancing the observed page state.",
+                    )
+                    decision = resolve_verdict([assessment])
                     update["outcome"] = self._outcome(
-                        "failed",
-                        "Stopped after repeated duplicate actions despite fresh observations",
+                        decision.status,
+                        "Stopped after repeated duplicate actions despite fresh observations. "
+                        "The requirement remains unverified.",
                         history=state["history"],
                         heals=state["heals"],
                         started=started,
+                        reason_code=decision.reason_code,
+                        requirement_results=[assessment],
+                        verdict_version=1,
                     )
                 else:
                     label = element.text if element else (action.value or action.action)
