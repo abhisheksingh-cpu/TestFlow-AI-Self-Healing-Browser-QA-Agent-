@@ -978,8 +978,8 @@ async def test_queued_v1_reaper_closes_expired_started_attempt_without_replay(re
 
     assert await repo.reap_expired_queued_v1_runs() == 1
     run = await repo.get_run(run_id)
-    assert run.status == "error"
-    assert "outcome is unknown" in run.summary
+    assert run.status == "inconclusive"
+    assert "outcome may be unknown" in run.summary
     async with repo._sessions() as db:
         row = await db.get(RunRow, run_id)
         assert row.recovery_epoch == 8
