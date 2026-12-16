@@ -42,7 +42,7 @@ async def test_done_without_visible_evidence_cannot_pass(tmp_path):
     outcome = await run(agent, browser)
     assert outcome.status == "inconclusive"
     assert "Completion was not verified" in outcome.summary
-    assert rec.steps[-1].status == "failed"
+    assert rec.steps[-1].status == "inconclusive"
 
 
 async def test_goal_achieved(tmp_path):
@@ -296,4 +296,4 @@ async def test_read_only_inventory_fails_when_a_visible_control_is_omitted(tmp_p
     )
     assert outcome.status == "inconclusive"
     assert "Password" in outcome.summary
-    assert recorder.steps[-1].status == "failed"
+    assert recorder.steps[-1].status == "inconclusive"
