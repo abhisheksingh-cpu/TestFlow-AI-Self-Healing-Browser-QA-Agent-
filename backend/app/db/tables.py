@@ -239,6 +239,45 @@ class EventRow(WorkspaceOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ActionIntentRow(WorkspaceOwned, Base):
+    """Committed, append-only intent before one side-effecting browser dispatch."""
+
+    __tablename__ = "action_intents"
+    __table_args__ = (
+        UniqueConstraint("run_id", "step_ordinal", "attempt_no", name="uq_action_intent_step_attempt"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    actor_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    step_ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    action_kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    effect_class: Mapped[str] = mapped_column(String(24), nullable=False, default="side_effecting")
+    locator_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    value_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    page_origin_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    action_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    lease_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    worker_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ActionOutcomeRow(WorkspaceOwned, Base):
+    """First-writer-wins terminal knowledge for one action intent."""
+
+    __tablename__ = "action_outcomes"
+
+    intent_id: Mapped[str] = mapped_column(ForeignKey("action_intents.id"), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_class: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    lease_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RunCheckpointRow(WorkspaceOwned, Base):
     """Latest durable safe-boundary snapshot for a run; never stores credential values."""
 
