@@ -87,6 +87,28 @@ def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str
     return f"Unexpected error ({type(exc).__name__}): {message[:240]}"
 
 
+def _install_queued_v1_browser_safety(browser: Any, repo: RunRepository, grant: dict) -> None:
+    """Require and install both per-action authority and durable journaling hooks."""
+    set_guard = getattr(browser, "set_action_guard", None)
+    set_journal = getattr(browser, "set_action_journal", None)
+    missing = []
+    if not callable(set_guard):
+        missing.append("action authority guard")
+    if not callable(set_journal):
+        missing.append("durable action journal")
+    if missing:
+        raise RuntimeError(
+            "Queued-v1 browser runtime is missing required safety capabilities: "
+            + ", ".join(missing)
+        )
+
+    set_guard(lambda: repo.assert_execution_authority(grant))
+    set_journal(
+        lambda **kwargs: repo.begin_action_intent(grant, **kwargs),
+        lambda intent_id, **kwargs: repo.finish_action_intent(grant, intent_id, **kwargs),
+    )
+
+
 class DbRecorder:
     """Implements the agent Recorder interface with durable database-backed evidence."""
 
