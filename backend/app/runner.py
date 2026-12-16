@@ -200,7 +200,6 @@ class RunManager:
 
     async def _execute(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
-        resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
         workspace_id: str | None = None,
         actor_id: str | None = None,
@@ -233,7 +232,6 @@ class RunManager:
         try:
             await self._execute_scoped(
                 run_id, url, goal, credentials, max_steps,
-                resume_checkpoint=resume_checkpoint,
                 pagination_scope=pagination_scope,
                 execution_grant=execution_grant,
             )
@@ -253,7 +251,6 @@ class RunManager:
 
     async def _execute_scoped(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
-        resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
         execution_grant: dict | None = None,
     ) -> None:
@@ -295,7 +292,7 @@ class RunManager:
                                 "of its limit. Wait for memory to recover and retry."
                             )
                     await self._repo.set_status(run_id, "running", lease_grant=execution_grant)
-                    await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
+                    await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                     async with self._runtime.new_session() as browser:
                         if pagination_scope is not None:
                             # Explicitly scoped pagination is deterministic and LLM-free.
@@ -340,10 +337,6 @@ class RunManager:
                                 "browser": browser, "start_url": url, "goal": goal,
                                 "credentials": credentials, "max_steps": max_steps,
                             }
-                            # Graph engine has its own state model; recovery is deliberately enabled
-                            # only for the default loop engine until graph-state restoration is covered.
-                            if resume_checkpoint is not None and settings.agent_engine == "loop":
-                                run_args["resume_checkpoint"] = resume_checkpoint
                             assert agent is not None
                             outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
                     log_memory("run.after_session_close", run_id=run_id)
