@@ -1,0 +1,108 @@
+import json
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.llm.fake import FakeLLM
+from app.main import create_app
+from tests.fakes import FakeBrowser, FakeRuntime
+
+
+GOAL = "Verify the order confirmation title."
+
+
+def compiler_reply():
+    return json.dumps({
+        "requirements": [{
+            "start": 0,
+            "end": len(GOAL),
+            "kind": "outcome",
+            "origin": "explicit",
+            "support": "supported",
+            "verifier_id": "page.title",
+            "verifier_version": "1",
+            "parameters": {"match": "contains"},
+            "expected": "Order confirmed",
+            "unsupported_reason": None,
+        }],
+        "unmapped_spans": [],
+    })
+
+
+def client_for(tmp_path, replies, *, demo_mode=False):
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'contract-api.db'}",
+        api_key="test-api-key",
+        allow_private_urls=True,
+        use_vision=False,
+        demo_mode=demo_mode,
+    )
+    app = create_app(
+        settings=settings,
+        llm=FakeLLM(replies),
+        runtime=FakeRuntime(FakeBrowser()),
+    )
+    return TestClient(
+        app,
+        base_url="https://testserver",
+        headers={"X-API-Key": "test-api-key"},
+    )
+
+
+def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path):
+    with client_for(tmp_path, [compiler_reply()]) as client:
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/checkout",
+            "goal": GOAL,
+        })
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "draft"
+        draft = payload["draft"]
+        assert draft["verbatim_goal"] == GOAL
+        assert draft["scope"]["target_origin"] == "https://shop.example"
+        assert draft["confirmed_by"] is None
+        assert draft["confirmed_at"] is None
+        assert draft["contract_sha256"]
+        assert draft["requirements"][0]["support"] == "supported"
+
+        # Draft generation is a preview only: it must not enqueue a browser run.
+        assert client.get("/api/runs").json() == []
+
+
+def test_contract_draft_endpoint_degrades_provider_failure_to_unavailable(tmp_path):
+    with client_for(tmp_path, []) as client:
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/",
+            "goal": GOAL,
+        })
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "unavailable",
+        "draft": None,
+        "error_code": "compiler_unavailable",
+    }
+
+
+def test_contract_draft_endpoint_is_disabled_in_replay_demo(tmp_path):
+    with client_for(tmp_path, [compiler_reply()], demo_mode=True) as client:
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/",
+            "goal": GOAL,
+        })
+
+    assert response.status_code == 403
+
+
+def test_contract_draft_endpoint_enforces_compiler_goal_limit(tmp_path):
+    with client_for(tmp_path, []) as client:
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/",
+            "goal": "x" * 501,
+        })
+
+    assert response.status_code == 422
