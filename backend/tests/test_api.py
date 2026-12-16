@@ -150,7 +150,9 @@ def test_evidence_bundle_contains_report_run_data_and_screenshots(tmp_path):
             names = set(bundle.namelist())
             assert {"README.txt", "report.md", "run.json"} <= names
             assert "screenshots/step_1.png" in names
-            assert "INCONCLUSIVE" in bundle.read("report.md").decode()
+            report_text = bundle.read("report.md").decode()
+            assert "INCONCLUSIVE" in report_text
+            assert "undetermined" in report_text and "unsupported_check" in report_text
             exported = json.loads(bundle.read("run.json"))
             assert exported["id"] == run_id
             assert exported["status"] == run["status"]
