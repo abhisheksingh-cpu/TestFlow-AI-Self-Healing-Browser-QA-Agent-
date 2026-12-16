@@ -41,6 +41,18 @@ def validate_contract_result(
     digest = calculate_contract_sha256(contract)
     if digest != stored_contract_sha256 or contract.contract_sha256 != stored_contract_sha256:
         return "inconclusive", "contract_hash_mismatch"
+    if sha256(contract.verbatim_goal.encode("utf-8")).hexdigest() != contract.goal_sha256:
+        return "inconclusive", "goal_hash_mismatch"
+    if not contract.scope.target_origin:
+        return "inconclusive", "missing_contract_scope"
+    run_origin = urlsplit(run_url)
+    contract_origin = urlsplit(contract.scope.target_origin)
+    if not run_origin.scheme or not run_origin.netloc:
+        return "inconclusive", "contract_origin_mismatch"
+    if (run_origin.scheme.lower(), run_origin.netloc.lower()) != (
+        contract_origin.scheme.lower(), contract_origin.netloc.lower()
+    ):
+        return "inconclusive", "contract_origin_mismatch"
 
     requirements = {item.requirement_id: item for item in contract.requirements}
     if not requirements:
