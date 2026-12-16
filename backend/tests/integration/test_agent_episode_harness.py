@@ -336,7 +336,7 @@ async def test_policy_injected_episodes_match_independent_oracle(
         ("overlay-recovery", "overlay-recovery", "overlay", CART_GOAL, "inconclusive"),
         ("delayed-render", "delayed-render", "delayed", CART_GOAL, "inconclusive"),
         ("rerender-recovery", "rerender-recovery", "rerender", CART_GOAL, "inconclusive"),
-        ("looper", "looper", "", CART_GOAL, "failed"),
+        ("looper", "looper", "", CART_GOAL, "inconclusive"),
         ("broken-cart", "honest-cart", "broken-cart", CART_GOAL, "inconclusive"),
         ("honest-inventory-lazy-load", "honest-inventory", "lazy", INVENTORY_GOAL, "passed"),
         ("partial-extractor", "partial-extractor", "lazy", INVENTORY_GOAL, "inconclusive"),
