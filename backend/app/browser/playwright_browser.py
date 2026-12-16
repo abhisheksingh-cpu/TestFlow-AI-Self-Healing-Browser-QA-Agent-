@@ -1,6 +1,9 @@
 """Playwright implementation of the browser interface."""
 
 import asyncio
+import hashlib
+import json
+from urllib.parse import urlsplit
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
