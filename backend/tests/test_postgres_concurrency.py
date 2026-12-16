@@ -4,6 +4,7 @@ These tests intentionally run against PostgreSQL: SQLite ignores SELECT FOR UPDA
 and cannot prove the row-locking guarantees required by multi-worker deployments.
 """
 import asyncio
+import hashlib
 import os
 import uuid
 
@@ -129,7 +130,7 @@ async def test_postgres_stale_epoch_cannot_authorize_a_browser_action(postgres_r
 async def test_postgres_populated_contract_migration_scopes_hash_uniqueness(postgres_repo):
     run_a = await postgres_repo.create_run("https://example.test/a", "Inspect A")
     run_b = await postgres_repo.create_run("https://example.test/b", "Inspect B")
-    digest = "a" * 64
+    digest = hashlib.sha256(uuid.uuid4().hex.encode("utf-8")).hexdigest()
 
     async with postgres_repo._sessions() as session:
         connection = await session.connection()
