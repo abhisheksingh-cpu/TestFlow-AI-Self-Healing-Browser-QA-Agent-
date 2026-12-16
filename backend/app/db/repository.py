@@ -725,8 +725,15 @@ class RunRepository:
                 summary=row.summary,
                 duration_seconds=(row.metrics or {}).get("duration_seconds"),
                 bug=row.bug,
-                metrics={key: value for key, value in (row.metrics or {}).items() if key != "pagination"},
+                metrics={
+                    key: value
+                    for key, value in (row.metrics or {}).items()
+                    if key not in {"pagination", "reason_code", "requirement_results", "verdict_version"}
+                },
                 pagination=(row.metrics or {}).get("pagination"),
+                reason_code=(row.metrics or {}).get("reason_code"),
+                requirement_results=(row.metrics or {}).get("requirement_results", []),
+                verdict_version=(row.metrics or {}).get("verdict_version"),
                 steps=steps,
             )
 
@@ -743,6 +750,9 @@ class RunRepository:
                     finished_at=r.finished_at,
                     summary=r.summary,
                     duration_seconds=(r.metrics or {}).get("duration_seconds"),
+                    reason_code=(r.metrics or {}).get("reason_code"),
+                    requirement_results=(r.metrics or {}).get("requirement_results", []),
+                    verdict_version=(r.metrics or {}).get("verdict_version"),
                 )
                 for r in result.scalars()
             ]
