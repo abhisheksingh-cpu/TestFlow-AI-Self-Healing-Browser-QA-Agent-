@@ -7,6 +7,7 @@ from app.db.tables import (
     WorkspaceOwned, current_workspace_id, WorkspaceRow,
     VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
     ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
+    ActionIntentRow, ActionOutcomeRow,
 )
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
