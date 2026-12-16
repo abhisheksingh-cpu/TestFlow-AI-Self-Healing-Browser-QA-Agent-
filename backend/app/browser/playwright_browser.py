@@ -347,6 +347,7 @@ class PlaywrightSession:
             ) from exc
         if not recorded:
             self._halted_unknown = True
+            record_action_journal("unknown")
             raise ActionOutcomeUnknown(
                 "The browser action returned, but the journal outcome was already closed. "
                 "TestFlow halted without retrying it."
