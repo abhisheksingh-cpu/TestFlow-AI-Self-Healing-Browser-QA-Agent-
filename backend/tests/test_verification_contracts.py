@@ -66,6 +66,27 @@ def test_contract_hash_is_canonical_and_excludes_confirmation_provenance():
     assert verify_contract_hash(confirmed.model_copy(update={"contract_sha256": digest}))
 
 
+def test_contract_hash_binds_exact_start_url_and_query():
+    base = make_contract(schema_version=2, scope=ContractScope(
+        target_origin="https://shop.example",
+        start_url="https://shop.example/checkout?cart=42",
+    ))
+    changed = base.model_copy(update={"scope": ContractScope(
+        target_origin="https://shop.example",
+        start_url="https://shop.example/account?cart=42",
+    )})
+    assert calculate_contract_sha256(base) != calculate_contract_sha256(changed)
+
+
+def test_contract_scope_rejects_mismatched_origin_credentials_and_fragments():
+    with pytest.raises(ValidationError, match="origin"):
+        ContractScope(target_origin="https://shop.example", start_url="https://evil.example/checkout")
+    with pytest.raises(ValidationError, match="credentials"):
+        ContractScope(target_origin="https://shop.example", start_url="https://user:secret@shop.example/checkout")
+    with pytest.raises(ValidationError, match="fragment"):
+        ContractScope(target_origin="https://shop.example", start_url="https://shop.example/checkout#payment")
+
+
 def test_contract_hash_changes_when_requirement_semantics_change():
     contract = make_contract()
     changed = make_contract(
