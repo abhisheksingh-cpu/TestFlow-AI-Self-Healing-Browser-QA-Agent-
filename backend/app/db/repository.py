@@ -1629,6 +1629,29 @@ class RunRepository:
                         ),
                     })
 
+            if lease_grant is not None and run_row is not None and run_row.dispatch_mode == "queued_v1":
+                await self._close_open_action_intents(
+                    session, run_id, run_row.workspace_id or "legacy",
+                    lease_epoch=lease_grant["epoch"], recorded_by="finalizer",
+                )
+                unknown_actions = (await session.execute(
+                    select(func.count(ActionOutcomeRow.intent_id)).where(
+                        ActionOutcomeRow.run_id == run_id,
+                        ActionOutcomeRow.workspace_id == run_row.workspace_id,
+                        ActionOutcomeRow.outcome == "unknown",
+                    )
+                )).scalar_one()
+                if unknown_actions and outcome.status != "cancelled":
+                    outcome = outcome.model_copy(update={
+                        "status": "inconclusive",
+                        "reason_code": "ACTION_OUTCOME_UNKNOWN",
+                        "summary": (
+                            "TestFlow stopped because a browser action may have been applied, "
+                            "but its outcome could not be confirmed. No action was retried. "
+                            "Check the target system before starting a new run."
+                        ),
+                    })
+
             queued_v1_fenced = (
                 lease_grant is not None
                 and run_row is not None
