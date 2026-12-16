@@ -2,7 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.browser.dom import EXTRACT_JS, STRUCTURE_JS, parse_elements
-from app.browser.playwright_browser import parse_scroll_command
+from app.browser.playwright_browser import PlaywrightSession, parse_scroll_command
+from app.config import Settings
 from app.browser.base import ActionError
 from app.models.agent import AgentAction
 from app.models.agent import Observation
@@ -111,3 +112,49 @@ def test_agent_action_contract_supports_hover_and_scroll():
     assert hover.action == "hover" and scroll.action == "scroll"
     with pytest.raises(ValidationError, match="scroll into_view.*element_ref"):
         AgentAction(action="scroll", value="into_view", reasoning="Bring target into view")
+
+
+@pytest.mark.asyncio
+async def test_playwright_initial_navigation_is_blocked_when_authority_is_lost():
+    class FakePage:
+        def __init__(self):
+            self.goto_called = False
+
+        def on(self, *_args):
+            pass
+
+        async def goto(self, *_args, **_kwargs):
+            self.goto_called = True
+
+    page = FakePage()
+    session = PlaywrightSession(page, Settings())
+
+    async def deny():
+        raise PermissionError("execution lease is no longer valid")
+
+    session.set_action_guard(deny)
+    with pytest.raises(PermissionError, match="lease is no longer valid"):
+        await session.open("https://example.test")
+    assert page.goto_called is False
+
+
+@pytest.mark.asyncio
+async def test_playwright_abort_closes_only_its_isolated_context():
+    class FakeContext:
+        def __init__(self):
+            self.closed = False
+
+        async def close(self):
+            self.closed = True
+
+    class FakePage:
+        def __init__(self):
+            self.context = FakeContext()
+
+        def on(self, *_args):
+            pass
+
+    page = FakePage()
+    session = PlaywrightSession(page, Settings())
+    await session.abort()
+    assert page.context.closed is True
