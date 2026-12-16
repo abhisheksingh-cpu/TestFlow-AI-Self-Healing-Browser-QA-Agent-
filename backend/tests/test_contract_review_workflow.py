@@ -176,3 +176,47 @@ def test_contract_target_url_rejects_embedded_credentials(tmp_path):
             "goal": GOAL,
         })
     assert response.status_code == 422
+
+
+
+def test_queued_run_persists_confirmed_spec_without_execution_or_credentials(tmp_path):
+    with make_client(tmp_path, [compiler_reply(GOAL)]) as client:
+        register(client, "queued@example.com")
+        drafted = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/checkout?cart=42",
+            "goal": GOAL,
+        })
+        assert drafted.status_code == 200, drafted.text
+        draft = drafted.json()
+        confirmed = client.post(
+            f"/api/verification/contract-drafts/{draft['draft_id']}/confirm"
+        )
+        assert confirmed.status_code == 200, confirmed.text
+
+        headers = {"Idempotency-Key": "checkout-attempt-001"}
+        payload = {
+            "draft_id": draft["draft_id"],
+            "contract_sha256": draft["draft"]["contract_sha256"],
+            "max_steps": 7,
+        }
+        first = client.post("/api/runs/queued", json=payload, headers=headers)
+        assert first.status_code == 202, first.text
+        run_id = first.json()["run_id"]
+
+        repeated = client.post("/api/runs/queued", json=payload, headers=headers)
+        assert repeated.status_code == 202
+        assert repeated.json()["run_id"] == run_id
+
+        conflicting = client.post(
+            "/api/runs/queued",
+            json={**payload, "max_steps": 8},
+            headers=headers,
+        )
+        assert conflicting.status_code == 409
+
+        runs = client.get("/api/runs")
+        assert runs.status_code == 200
+        run = next(item for item in runs.json() if item["id"] == run_id)
+        assert run["status"] == "queued"
+        assert run["url"] == "https://shop.example/checkout?cart=42"
+        assert run["goal"] == GOAL
