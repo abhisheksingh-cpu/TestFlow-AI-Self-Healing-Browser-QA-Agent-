@@ -205,7 +205,16 @@ class RunManager:
                 spec = await self._repo.get_queued_run_spec(run_id)
                 engine = spec.get("engine") or {}
                 expected = {
+                    "llm_provider": self._settings.llm_provider,
                     "model": self._settings.active_model,
+                    "fallback_model": self._settings.gemini_fallback_model if self._settings.llm_provider == "gemini" else "",
+                    "use_vision": self._settings.use_vision,
+                    "agent_engine": self._settings.agent_engine,
+                    "require_approval": self._settings.require_approval,
+                    "approval_timeout_seconds": self._settings.approval_timeout_seconds,
+                    "max_actions_per_call": self._settings.max_actions_per_call,
+                    "max_heal_attempts": self._settings.max_heal_attempts,
+                    "max_elements": self._settings.max_elements,
                     "run_timeout_seconds": self._settings.run_timeout_seconds,
                     "browser_engine": self._settings.browser_engine,
                     "headless": self._settings.headless,
