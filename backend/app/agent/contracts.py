@@ -45,8 +45,20 @@ class ContractScope(ImmutableModel):
 class VerifierCheck(ImmutableModel):
     verifier_id: str = Field(min_length=1, max_length=120)
     verifier_version: str = Field(min_length=1, max_length=64)
-    parameters: dict[str, Any] = Field(default_factory=dict)
-    expected: Any = None
+    parameters_json: str = "{}"
+    expected_json: str | None = None
+
+    @model_validator(mode="after")
+    def validate_json_parameters(self) -> "VerifierCheck":
+        try:
+            parsed = json.loads(self.parameters_json)
+            if not isinstance(parsed, dict):
+                raise ValueError("verifier parameters must be a JSON object")
+            if self.expected_json is not None:
+                json.loads(self.expected_json)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("verifier parameters and expected value must be valid JSON") from exc
+        return self
     target_role: str | None = None
     target_accessible_name: str | None = None
     target_container: str | None = None
