@@ -319,6 +319,13 @@ class Agent:
                     title=observation.title,
                     action=action.model_dump(),
                 )
+                await self._rec.event("action_intent", {
+                    "step_index": step_no,
+                    "action": action.action,
+                    "element_ref": action.element_ref,
+                    "source_url": observation.url,
+                    "target_label": target_label[:160],
+                })
                 try:
                     value = substitute_placeholders(action.value, credentials) if action.value else None
                     result = await browser.perform(action, element, value)
