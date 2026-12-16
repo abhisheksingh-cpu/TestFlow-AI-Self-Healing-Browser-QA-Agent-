@@ -11,6 +11,7 @@ import type {
   AssistantTestPlan,
   LearnedWorkflow,
   QualityInsights,
+  ContractDraftResponse,
 } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
@@ -64,6 +65,8 @@ const jsonPost = (body: unknown): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 export const createRun = (body: CreateRunBody) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost(body));
+export const createContractDraft = (body: { url: string; goal: string }) => requestJson<ContractDraftResponse>("/api/verification/contract-draft", jsonPost(body));
+export const confirmContractDraft = (draftId: string) => requestJson<ContractDraftResponse>(`/api/verification/contract-drafts/${encodeURIComponent(draftId)}/confirm`, { method: "POST" });
 export const fetchConfig = () => requestJson<AppConfig>("/api/config");
 export const createScenarioRun = (scenario: string) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost({ scenario }));
 export const listRuns = () => requestJson<RunSummary[]>("/api/runs");
