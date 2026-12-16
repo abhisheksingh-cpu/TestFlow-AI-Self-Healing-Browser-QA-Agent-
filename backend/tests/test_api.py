@@ -117,17 +117,24 @@ def test_full_run_is_stored_and_streamed(tmp_path):
 
         run = wait_until_finished(client, run_id)
         assert run["status"] == "inconclusive" and len(run["steps"]) == 2
+        assert run["reason_code"] == "unsupported_check"
+        assert run["verdict_version"] == 1
+        assert run["requirement_results"][0]["verdict"] == "undetermined"
+        assert run["steps"][-1]["status"] == "inconclusive"
 
         with client.stream("GET", f"/api/runs/{run_id}/events") as stream:
             body = "".join(stream.iter_text())
         assert "event: run_started" in body and "event: step_result" in body
         assert "event: run_finished" in body
+        assert '"verdict":"undetermined"' in body
 
         assert client.get(f"/api/runs/{run_id}/steps/1/screenshot").status_code == 200
         history = client.get("/api/runs").json()
         assert history[0]["id"] == run_id
         assert history[0]["goal"] == GOAL["goal"]
         assert history[0]["status"] == "inconclusive"
+        assert history[0]["verdict_version"] == 1
+        assert history[0]["requirement_results"][0]["verdict"] == "undetermined"
         assert history[0]["summary"] == run["summary"]
         assert history[0]["duration_seconds"] == run["duration_seconds"]
 
