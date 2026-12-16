@@ -83,6 +83,109 @@ class RunRepository:
             await session.commit()
         return run_id
 
+    async def claim_queued_attempt(
+        self, run_id: str, *, lease_seconds: int = 900
+    ) -> dict | None:
+        """Claim one queued-v1 run for a worker without granting browser authority.
+
+        The persisted initiating actor and workspace are authoritative; callers
+        cannot supply or override either identity.
+        """
+        now = utcnow()
+        token = uuid.uuid4().hex
+        async with self._sessions() as session:
+            row = (await session.execute(
+                select(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if row is None:
+                return None
+            workspace_id = row.workspace_id or "legacy"
+            actor_id = row.created_by_user_id
+            membership_id = row.created_by_membership_id
+            if workspace_id != "legacy":
+                membership = (await session.execute(
+                    select(MembershipRow.id).where(
+                        MembershipRow.workspace_id == workspace_id,
+                        MembershipRow.user_id == actor_id,
+                        MembershipRow.id == membership_id,
+                        MembershipRow.role.in_(("owner", "admin", "member")),
+                    )
+                )).scalar_one_or_none()
+                if membership is None:
+                    return None
+            # SQLAlchemy may synchronize the loaded ORM row during UPDATE;
+            # capture the next epoch before executing it so the grant matches
+            # the value written to the database (rather than incrementing twice).
+            next_epoch = row.recovery_epoch + 1
+            result = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    RunRow.recovery_epoch == row.recovery_epoch,
+                    ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                ).values(
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_claim_token=token,
+                    recovery_claimed_at=now,
+                    recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
+                )
+            )
+            if result.rowcount != 1:
+                await session.rollback()
+                return None
+            await session.commit()
+            return {
+                "run_id": run_id,
+                "workspace_id": workspace_id,
+                "actor_id": actor_id,
+                "membership_id": membership_id,
+                "epoch": next_epoch,
+                "token": token,
+            }
+
+    async def start_queued_attempt(self, grant: dict) -> bool:
+        """Commit the irreversible queued -> started transition exactly once.
+
+        An expired claim may be reclaimed before this transition. Once started,
+        the status and timestamp prevent every subsequent dispatcher from
+        claiming or starting this run again.
+        """
+        now = utcnow()
+        async with self._sessions() as session:
+            await self._require_execution_lease(session, grant)
+            result = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    (
+                        ((RunRow.workspace_id == "legacy") | RunRow.workspace_id.is_(None))
+                        if grant["workspace_id"] == "legacy"
+                        else RunRow.workspace_id == grant["workspace_id"]
+                    ),
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                    RunRow.recovery_lease_expires_at > now,
+                ).values(
+                    status="running",
+                    execution_started_at=now,
+                )
+            )
+            if result.rowcount != 1:
+                await session.rollback()
+                return False
+            await session.commit()
+            return True
+
     async def claim_execution_lease(
         self, run_id: str, workspace_id: str, actor_id: str | None, *, lease_seconds: int = 900
     ) -> dict | None:
@@ -166,19 +269,31 @@ class RunRepository:
             )).scalar_one_or_none()
             if membership is None or membership != grant.get("membership_id"):
                 raise PermissionError("The initiating actor no longer has permission to execute this run")
+
+        # Lock by primary key, then compare the lease fields in Python. This
+        # avoids SQLite's lexical comparison of timezone-aware and naive
+        # DateTime values while keeping every fencing check explicit.
         row = (await session.execute(
-            select(RunRow).where(
-                RunRow.id == run_id,
-                RunRow.workspace_id == workspace_id,
-                RunRow.created_by_user_id == grant["actor_id"],
-                RunRow.created_by_membership_id == grant.get("membership_id"),
-                RunRow.recovery_epoch == grant["epoch"],
-                RunRow.recovery_claim_token == grant["token"],
-                RunRow.recovery_lease_expires_at > utcnow(),
-                RunRow.status.in_(("queued", "running", "needs_approval")),
-            ).with_for_update()
+            select(RunRow).where(RunRow.id == run_id).with_for_update()
         )).scalar_one_or_none()
         if row is None:
+            raise PermissionError("The run execution lease is no longer valid")
+
+        row_workspace = row.workspace_id or "legacy"
+        lease_expires = row.recovery_lease_expires_at
+        now = utcnow()
+        if lease_expires is not None and lease_expires.tzinfo is None:
+            lease_expires = lease_expires.replace(tzinfo=now.tzinfo)
+        if (
+            row_workspace != workspace_id
+            or row.created_by_user_id != grant["actor_id"]
+            or row.created_by_membership_id != grant.get("membership_id")
+            or row.recovery_epoch != grant["epoch"]
+            or row.recovery_claim_token != grant["token"]
+            or lease_expires is None
+            or lease_expires <= now
+            or row.status not in ("queued", "running", "needs_approval")
+        ):
             raise PermissionError("The run execution lease is no longer valid")
         return row
 
