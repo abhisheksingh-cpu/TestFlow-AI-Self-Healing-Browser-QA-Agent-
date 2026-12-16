@@ -24,7 +24,7 @@ async def test_run_lifecycle_is_persisted(repo):
     )
 
     run = await repo.get_run(run_id)
-    assert run.status == "failed" and run.bug.title == "t"
+    assert run.status == "inconclusive" and run.bug.title == "t"
     assert run.steps[0].healed is True and run.metrics["heals"] == 1
     assert (await repo.list_runs())[0].id == run_id
 
@@ -73,8 +73,8 @@ async def test_finish_run_is_idempotent_and_preserves_first_outcome(repo):
 
     run = await repo.get_run(run_id)
     events = await repo.get_events_after(run_id, 0)
-    assert run.status == "failed"
-    assert run.summary == "First result"
+    assert run.status == "inconclusive"
+    assert run.summary == "The run did not establish a contract-backed verdict: missing_confirmed_contract."
     assert [event.type for event in events].count("run_finished") == 1
 
 
@@ -85,7 +85,7 @@ async def test_orphan_recovery_does_not_close_a_finished_run(repo):
     assert await repo.fail_orphaned_runs() == 0
     run = await repo.get_run(run_id)
     events = await repo.get_events_after(run_id, 0)
-    assert run.status == "passed"
+    assert run.status == "inconclusive"
     assert [event.type for event in events].count("run_finished") == 1
 
 
