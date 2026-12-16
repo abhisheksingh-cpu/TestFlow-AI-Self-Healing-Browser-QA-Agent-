@@ -85,6 +85,24 @@ class RunRepository:
             raise ValueError("Queued-v1 action ordinals must be positive and single-attempt")
         intent_id = uuid.uuid4().hex
         async with self._sessions() as session:
+            # Write-first fencing obtains the run-row lock on PostgreSQL and starts
+            # SQLite's write transaction before authority reads.
+            fence = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    RunRow.workspace_id == grant["workspace_id"],
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running",
+                    RunRow.created_by_user_id == grant["actor_id"],
+                    RunRow.created_by_membership_id == grant.get("membership_id"),
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                    RunRow.cancel_requested.is_(False),
+                ).values(id=RunRow.id).execution_options(synchronize_session=False)
+            )
+            if fence.rowcount != 1:
+                await session.rollback()
+                raise PermissionError("Action intent refused: execution fence was lost")
             run = await self._require_execution_lease(session, grant)
             if run.dispatch_mode != "queued_v1" or run.status != "running" or run.cancel_requested:
                 raise PermissionError("Action intent refused: queued execution is not authorized")
