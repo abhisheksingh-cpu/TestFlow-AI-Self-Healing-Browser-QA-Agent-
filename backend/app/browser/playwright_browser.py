@@ -73,6 +73,9 @@ class PlaywrightSession:
         self._page = page
         self._settings = settings
         self._action_guard: Callable[[], Awaitable[None]] | None = None
+        self._action_journal: tuple[Callable[..., Awaitable[str]], Callable[..., Awaitable[bool]]] | None = None
+        self._action_step = 0
+        self._halted_unknown = False
         self._issues: deque[str] = deque(maxlen=10)  # console errors and failed requests
         page.on("console", self._on_console)
         page.on("pageerror", lambda exc: self._issues.append(f"Page error: {str(exc)[:150]}"))
