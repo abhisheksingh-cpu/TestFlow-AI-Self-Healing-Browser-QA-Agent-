@@ -297,7 +297,7 @@ class Agent:
                             error = "The goal could not be independently verified; no pass or failure was established."
                         step = self._make_step(
                             step_no, action, element, observation, shot_url, step_llm_ms,
-                            "ok" if decision.status == "passed" else "failed",
+                            "ok" if decision.status == "passed" else "inconclusive",
                             evidence=evidence, error=error
                         )
                         history.append(step)
@@ -320,7 +320,7 @@ class Agent:
                     )
                     step = self._make_step(
                         step_no, action, element, observation, shot_url, step_llm_ms,
-                        "failed", error="The agent reported a possible issue; no independent verifier confirmed a violation."
+                        "inconclusive", error="The agent reported a possible issue; no independent verifier confirmed a violation."
                     )
                     history.append(step)
                     await self._rec.step(step)
