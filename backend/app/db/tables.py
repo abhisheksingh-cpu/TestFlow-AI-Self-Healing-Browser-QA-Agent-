@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from sqlalchemy import (
     JSON,
     DateTime,
+    Boolean,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -94,6 +95,11 @@ class RunRow(WorkspaceOwned, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     recovery_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    recovery_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    recovery_claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recovery_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    requires_secrets: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    recovery_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
 class StepRow(WorkspaceOwned, Base):
