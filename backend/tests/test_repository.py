@@ -686,3 +686,30 @@ async def test_new_runs_keep_legacy_dispatch_mode_until_queued_dispatch_is_enabl
         assert row.dispatch_mode == "legacy"
         assert row.execution_started_at is None
         assert row.cancel_requested is False
+
+
+async def test_queued_v1_claim_can_start_only_once(repo):
+    from sqlalchemy import update
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1")
+        )
+        await db.commit()
+
+    grant = await repo.claim_queued_attempt(run_id)
+    assert grant is not None
+    assert await repo.start_queued_attempt(grant) is True
+    assert await repo.start_queued_attempt(grant) is False
+    assert await repo.claim_queued_attempt(run_id) is None
+
+    async with repo._sessions() as db:
+        row = await db.get(RunRow, run_id)
+        assert row.status == "running"
+        assert row.execution_started_at is not None
+
+
+async def test_queued_v1_claim_is_not_available_to_legacy_runs(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    assert await repo.claim_queued_attempt(run_id) is None
