@@ -268,6 +268,10 @@ class ActionOutcomeRow(WorkspaceOwned, Base):
     """First-writer-wins terminal knowledge for one action intent."""
 
     __tablename__ = "action_outcomes"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('not_sent', 'succeeded', 'unknown')", name="ck_action_outcome_value"),
+        CheckConstraint("recorded_by IN ('worker', 'reaper', 'finalizer')", name="ck_action_outcome_recorder"),
+    )
 
     intent_id: Mapped[str] = mapped_column(ForeignKey("action_intents.id"), primary_key=True)
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
