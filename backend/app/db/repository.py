@@ -116,14 +116,8 @@ class RunRepository:
                     ContractConfirmationRow.workspace_id == workspace_id,
                 )
             )).scalar_one_or_none()
-            successor = (await session.execute(
-                select(ContractReviewDraftRow.id).where(
-                    ContractReviewDraftRow.supersedes_draft_id == draft_id,
-                    ContractReviewDraftRow.workspace_id == workspace_id,
-                )
-            )).scalar_one_or_none()
-            if confirmation is None or successor is not None:
-                raise PermissionError("The exact contract must be current and explicitly confirmed")
+            if confirmation is None:
+                raise PermissionError("The exact contract must be explicitly confirmed")
             start_url = contract.scope.start_url
             if not start_url:
                 raise ValueError("Confirmed contract has no exact start URL")
@@ -152,6 +146,15 @@ class RunRepository:
                 if existing.request_sha256 != request_sha256:
                     raise ValueError("Idempotency-Key was already used with a different request")
                 return existing.run_id, True
+
+            successor = (await session.execute(
+                select(ContractReviewDraftRow.id).where(
+                    ContractReviewDraftRow.supersedes_draft_id == draft_id,
+                    ContractReviewDraftRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+            if successor is not None:
+                raise PermissionError("A newer contract revision exists; create a new queued request")
 
             run_id = uuid.uuid4().hex
             attempt_id = uuid.uuid4().hex
