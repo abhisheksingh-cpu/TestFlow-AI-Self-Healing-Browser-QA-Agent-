@@ -161,7 +161,11 @@ class RunRepository:
             result = await session.execute(
                 update(RunRow).where(
                     RunRow.id == grant["run_id"],
-                    RunRow.workspace_id == grant["workspace_id"],
+                    (
+                        ((RunRow.workspace_id == "legacy") | RunRow.workspace_id.is_(None))
+                        if grant["workspace_id"] == "legacy"
+                        else RunRow.workspace_id == grant["workspace_id"]
+                    ),
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
@@ -265,7 +269,11 @@ class RunRepository:
         row = (await session.execute(
             select(RunRow).where(
                 RunRow.id == run_id,
-                RunRow.workspace_id == workspace_id,
+                (
+                    ((RunRow.workspace_id == "legacy") | RunRow.workspace_id.is_(None))
+                    if workspace_id == "legacy"
+                    else RunRow.workspace_id == workspace_id
+                ),
                 RunRow.created_by_user_id == grant["actor_id"],
                 RunRow.created_by_membership_id == grant.get("membership_id"),
                 RunRow.recovery_epoch == grant["epoch"],
