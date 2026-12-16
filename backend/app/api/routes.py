@@ -205,7 +205,6 @@ async def _review_response(request: Request, row: ContractReviewDraftRow) -> Con
         confirmation = (await db.execute(
             select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == row.id)
         )).scalar_one_or_none()
-    async with request.app.state.sessions() as db:
         successor_id = (await db.execute(
             select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == row.id)
         )).scalar_one_or_none()
@@ -324,6 +323,8 @@ async def revise_contract_draft(
         raise HTTPException(status_code=409, detail="This draft already has a newer revision")
 
     prior_contract = VerificationContract.model_validate(prior.data)
+    if not verify_contract_hash(prior_contract) or prior_contract.contract_sha256 != prior.contract_sha256:
+        raise HTTPException(status_code=409, detail="Stored contract integrity check failed")
     target_origin = prior_contract.scope.target_origin
     if not target_origin:
         raise HTTPException(status_code=409, detail="The original draft has no target origin")
