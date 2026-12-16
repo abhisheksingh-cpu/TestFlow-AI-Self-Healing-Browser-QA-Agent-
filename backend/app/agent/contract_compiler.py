@@ -258,7 +258,7 @@ async def compile_goal_draft(
     contract = VerificationContract(
         contract_id=str(uuid.uuid4()),
         version=1,
-        schema_version=1,
+        schema_version=2 if scope.start_url else 1,
         verbatim_goal=goal,
         goal_sha256=hashlib.sha256(goal.encode("utf-8")).hexdigest(),
         scope=scope,
