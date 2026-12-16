@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -37,9 +38,27 @@ class SourceSpan(ImmutableModel):
 
 class ContractScope(ImmutableModel):
     target_origin: str | None = None
+    # Exact browser entry point; absent only on historical schema-v1 drafts.
+    start_url: str | None = None
     environment: str | None = None
     account_role: str | None = None
     test_inputs: tuple[tuple[str, str], ...] = ()
+
+    @model_validator(mode="after")
+    def validate_start_url(self) -> "ContractScope":
+        if self.start_url is None:
+            return self
+        parsed = urlsplit(self.start_url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("start_url must be an absolute HTTP(S) URL")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("start_url must not contain embedded credentials")
+        if parsed.fragment:
+            raise ValueError("start_url must not contain a fragment")
+        expected_origin = f"{parsed.scheme}://{parsed.netloc}"
+        if self.target_origin and self.target_origin.rstrip("/") != expected_origin:
+            raise ValueError("start_url origin must match target_origin")
+        return self
 
 
 class VerifierCheck(ImmutableModel):
