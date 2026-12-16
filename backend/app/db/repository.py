@@ -810,7 +810,7 @@ class RunRepository:
                 if result.rowcount != 1:
                     continue
                 outcome = Outcome(status="error", summary=summary)
-                session.add(EventRow(run_id=row.id, type="run_finished", data=outcome.model_dump()))
+                session.add(EventRow(run_id=row.id, workspace_id=row.workspace_id or "legacy", type="run_finished", data=outcome.model_dump()))
                 closed += 1
             await session.commit()
             return closed
