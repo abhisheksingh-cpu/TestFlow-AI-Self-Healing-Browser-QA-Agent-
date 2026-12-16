@@ -401,23 +401,17 @@ class RunManager:
                                 f"Browser run not started: container memory is already at {memory_percent:.0f}% "
                                 "of its limit. Wait for memory to recover and retry."
                             )
-                    await self._repo.set_status(run_id, "running", lease_grant=execution_grant)
-                    await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                     async with self._runtime.new_session() as browser:
                         if execution_grant is not None:
                             active_browser[run_id] = browser
-                            set_guard = getattr(browser, "set_action_guard", None)
-                            if set_guard is not None:
-                                set_guard(lambda: self._repo.assert_execution_authority(execution_grant))
                             if execution_grant.get("dispatch_mode") == "queued_v1":
-                                set_journal = getattr(browser, "set_action_journal", None)
-                                if set_journal is not None:
-                                    set_journal(
-                                        lambda **kwargs: self._repo.begin_action_intent(execution_grant, **kwargs),
-                                        lambda intent_id, **kwargs: self._repo.finish_action_intent(
-                                            execution_grant, intent_id, **kwargs
-                                        ),
-                                    )
+                                _install_queued_v1_browser_safety(browser, self._repo, execution_grant)
+                            else:
+                                set_guard = getattr(browser, "set_action_guard", None)
+                                if callable(set_guard):
+                                    set_guard(lambda: self._repo.assert_execution_authority(execution_grant))
+                        await self._repo.set_status(run_id, "running", lease_grant=execution_grant)
+                        await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                         if pagination_scope is not None:
                             # Explicitly scoped pagination is deterministic and LLM-free.
                             page = getattr(browser, "page", None)
