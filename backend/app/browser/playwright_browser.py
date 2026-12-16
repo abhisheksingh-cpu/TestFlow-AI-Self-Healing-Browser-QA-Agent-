@@ -247,6 +247,7 @@ class PlaywrightSession:
                         probe_errors.append(f"{candidate}: target is not editable")
                         continue
                     selector, target = candidate, locator
+                    selected_index = len(probe_errors)
                     break
                 except PlaywrightError as exc:
                     probe_errors.append(f"{candidate}: {_first_line(exc)}")
