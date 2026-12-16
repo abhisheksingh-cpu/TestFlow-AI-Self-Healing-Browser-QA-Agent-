@@ -1,5 +1,6 @@
 """All database reads and writes for runs live here (the rest of the app never writes SQL)."""
 
+import asyncio
 import uuid
 import hashlib
 import json
@@ -267,6 +268,70 @@ class RunRepository:
             ))
             await session.commit()
         return run_id
+
+    async def request_queued_v1_cancellation(self, run_id: str, *, _retry: bool = True) -> str | None:
+        """Persist cancellation for queued-v1 work without relying on local tasks."""
+        now = utcnow()
+        async with self._sessions() as session:
+            row = (await session.execute(
+                select(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.dispatch_mode == "queued_v1",
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if row is None:
+                return None
+            if row.status == "queued" and row.execution_started_at is None:
+                result = await session.execute(update(RunRow).where(
+                    RunRow.id == run_id, RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued", RunRow.execution_started_at.is_(None),
+                    RunRow.cancel_requested.is_(False),
+                ).values(
+                    status="cancelled", cancel_requested=True,
+                    summary="Cancelled before execution started.", finished_at=now,
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_claim_token=None, recovery_claimed_at=None,
+                    recovery_lease_expires_at=None,
+                ))
+                if result.rowcount != 1:
+                    await session.rollback()
+                    return await self.request_queued_v1_cancellation(run_id, _retry=False) if _retry else None
+                session.add(EventRow(
+                    run_id=run_id, workspace_id=row.workspace_id, type="run_finished",
+                    data={"status": "cancelled", "summary": "Cancelled before execution started."},
+                ))
+                await session.commit()
+                return "cancelled"
+            if row.status == "running" and row.execution_started_at is not None:
+                result = await session.execute(update(RunRow).where(
+                    RunRow.id == run_id, RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running", RunRow.execution_started_at.is_not(None),
+                    RunRow.cancel_requested.is_(False),
+                ).values(cancel_requested=True))
+                if result.rowcount != 1:
+                    await session.rollback()
+                    if _retry:
+                        return await self.request_queued_v1_cancellation(run_id, _retry=False)
+                    # Rollback expires ORM attributes. Re-read the durable flag
+                    # in a fresh async session instead of triggering implicit IO.
+                    async with self._sessions() as check_session:
+                        cancel_requested = (await check_session.execute(
+                            select(RunRow.cancel_requested).where(
+                                RunRow.id == run_id,
+                                RunRow.dispatch_mode == "queued_v1",
+                                RunRow.status == "running",
+                            )
+                        )).scalar_one_or_none()
+                    return "requested" if cancel_requested else None
+                session.add(EventRow(
+                    run_id=run_id, workspace_id=row.workspace_id, type="cancel_requested",
+                    data={"reason": "user_requested", "requested_at": now.isoformat()},
+                ))
+                await session.commit()
+                return "requested"
+            if row.cancel_requested:
+                return "requested"
+            return None
 
     async def claim_queued_attempt(
         self, run_id: str, *, lease_seconds: int = 900
@@ -975,13 +1040,12 @@ class RunRepository:
             }
 
     async def assert_execution_authority(self, grant: dict) -> None:
-        """Fail closed immediately before a browser action if its lease or actor is stale.
-
-        This narrows the stale-worker window; it cannot revoke an action already
-        submitted to the remote site.
-        """
+        """Fence a browser action on lease, membership, and durable cancellation."""
         async with self._sessions() as session:
-            await self._require_execution_lease(session, grant)
+            row = await self._require_execution_lease(session, grant)
+            if row.cancel_requested:
+                await session.rollback()
+                raise asyncio.CancelledError("Run cancellation was requested")
             await session.rollback()
 
     async def heartbeat_execution_lease(
@@ -1159,6 +1223,11 @@ class RunRepository:
                 await self._require_execution_lease(session, lease_grant)
 
             run_row = await session.get(RunRow, run_id)
+            if run_row is not None and run_row.cancel_requested:
+                outcome = outcome.model_copy(update={
+                    "status": "cancelled",
+                    "summary": "Run cancelled by a durable cancellation request.",
+                })
             if run_row is not None and run_row.verification_required:
                 contract_row = (await session.execute(
                     select(VerificationContractRow).where(
@@ -1237,15 +1306,30 @@ class RunRepository:
                         ),
                     })
 
+            queued_v1_fenced = (
+                lease_grant is not None
+                and run_row is not None
+                and run_row.dispatch_mode == "queued_v1"
+            )
             result = await session.execute(
                 update(RunRow)
                 .where(
                     RunRow.id == run_id,
                     RunRow.status.in_(("queued", "running", "needs_approval")),
+                    *([
+                        RunRow.recovery_epoch == lease_grant["epoch"],
+                        RunRow.recovery_claim_token == lease_grant["token"],
+                        RunRow.workspace_id == lease_grant["workspace_id"],
+                        RunRow.created_by_user_id == lease_grant["actor_id"],
+                        RunRow.created_by_membership_id == lease_grant.get("membership_id"),
+                    ] if queued_v1_fenced else []),
                 )
                 .values(
                     status=outcome.status,
+                    recovery_epoch=RunRow.recovery_epoch + (1 if queued_v1_fenced else 0),
                     recovery_claimed_at=None,
+                    recovery_claim_token=None if queued_v1_fenced else RunRow.recovery_claim_token,
+                    recovery_lease_expires_at=None if queued_v1_fenced else RunRow.recovery_lease_expires_at,
                     summary=outcome.summary,
                     bug=outcome.bug.model_dump() if outcome.bug else None,
                     metrics={
