@@ -105,7 +105,7 @@ async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
     await repo.save_checkpoint(run_id, checkpoint)
 
     assert await repo.get_checkpoint(run_id) == checkpoint
-    recoverable = await repo.list_recoverable_runs()
+    recoverable = await repo.list_recoverable_runs(principal="system-recovery")
     assert len(recoverable) == 1
     assert recoverable[0]["id"] == run_id
     assert recoverable[0]["checkpoint"]["url"] == "http://x.test/products"
@@ -124,7 +124,7 @@ async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(rep
         "action": {"action": "click", "element_ref": 2},
     })
 
-    assert await repo.list_recoverable_runs() == []
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
 
@@ -152,7 +152,7 @@ async def test_recovery_persists_workspace_actor_and_requires_current_membership
         current_actor_id.reset(actor_token)
         current_workspace_id.reset(workspace_token)
 
-    candidates = await repo.list_recoverable_runs()
+    candidates = await repo.list_recoverable_runs(principal="system-recovery")
     assert len(candidates) == 1
     assert candidates[0]["workspace_id"] == "workspace-a"
     assert candidates[0]["actor_id"] == "actor-a"
@@ -198,7 +198,7 @@ async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo)
         await db.execute(delete(MembershipRow).where(MembershipRow.id == "membership-b"))
         await db.commit()
 
-    assert await repo.list_recoverable_runs() == []
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
     assert await repo.claim_recovery(run_id, principal="system-recovery") is None
 
 
@@ -280,7 +280,7 @@ async def test_recovery_requires_system_principal_and_never_replays_after_a_step
         await repo.claim_recovery(run_id, principal="workspace-user")
 
     await repo.add_step(run_id, StepRecord(index=1, action="click", status="ok"))
-    assert await repo.list_recoverable_runs() == []
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
     assert await repo.claim_recovery(run_id, principal="system-recovery") is None
 
 
@@ -288,7 +288,7 @@ async def test_recovery_rejects_runs_that_require_transient_secrets(repo):
     run_id = await repo.create_run(
         "https://example.test", "Inspect the account page", requires_secrets=True
     )
-    assert await repo.list_recoverable_runs() == []
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
     assert await repo.claim_recovery(run_id, principal="system-recovery") is None
 
 
