@@ -300,6 +300,7 @@ class PlaywrightSession:
                     intent_id, outcome="not_sent", reason_code="authority_lost",
                     error_class=type(exc).__name__,
                 )
+                record_action_journal("not_sent")
             finally:
                 raise
 
