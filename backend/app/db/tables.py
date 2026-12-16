@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -124,6 +125,32 @@ class RunCheckpointRow(WorkspaceOwned, Base):
 
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
     data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class RunScreenshotRow(WorkspaceOwned, Base):
+    """PNG evidence captured for one run step; stored with the durable run record."""
+
+    __tablename__ = "run_screenshots"
+    __table_args__ = (UniqueConstraint("run_id", "step_index"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    step_index: Mapped[int] = mapped_column(Integer)
+    png: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VisualBaselineRow(WorkspaceOwned, Base):
+    """Workspace-owned visual baseline; survives application instance replacement."""
+
+    __tablename__ = "visual_baselines"
+    __table_args__ = (UniqueConstraint("workspace_id", "baseline_key"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    baseline_key: Mapped[str] = mapped_column(String(64))
+    png: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 

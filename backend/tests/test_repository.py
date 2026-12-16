@@ -190,3 +190,61 @@ async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo)
 
     assert await repo.list_recoverable_runs() == []
     assert await repo.claim_recovery(run_id) is False
+
+
+PNG_FIXTURE = bytes((137, 80, 78, 71, 13, 10, 26, 10)) + b"test-png-payload"
+
+
+async def test_run_screenshots_are_persisted_and_replaceable(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+
+    await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
+    assert await repo.get_screenshot(run_id, 1) == PNG_FIXTURE
+
+    replacement = PNG_FIXTURE + b"-updated"
+    await repo.save_screenshot(run_id, 1, replacement)
+    assert await repo.get_screenshot(run_id, 1) == replacement
+    assert await repo.get_screenshot(run_id, 2) is None
+
+
+async def test_screenshot_storage_rejects_oversized_payloads(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+
+    with pytest.raises(ValueError, match="8 MB"):
+        await repo.save_screenshot(run_id, 1, PNG_FIXTURE + (b"x" * (8 * 1024 * 1024)))
+
+
+async def test_visual_baselines_are_persisted_and_listed_per_workspace(repo):
+    workspace_token = current_workspace_id.set("visual-workspace-a")
+    try:
+        await repo.save_visual_baseline("homepage", PNG_FIXTURE)
+        await repo.save_visual_baseline("homepage", PNG_FIXTURE + b"-v2")
+        await repo.save_visual_baseline("checkout", PNG_FIXTURE)
+        assert await repo.get_visual_baseline("homepage") == PNG_FIXTURE + b"-v2"
+        assert await repo.list_visual_baselines() == ["checkout", "homepage"]
+    finally:
+        current_workspace_id.reset(workspace_token)
+
+    other_workspace_token = current_workspace_id.set("visual-workspace-b")
+    try:
+        assert await repo.get_visual_baseline("homepage") is None
+        assert await repo.list_visual_baselines() == []
+    finally:
+        current_workspace_id.reset(other_workspace_token)
+
+
+async def test_screenshots_cannot_be_read_or_written_across_workspaces(repo):
+    owner_token = current_workspace_id.set("screenshot-workspace-a")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+        await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
+    finally:
+        current_workspace_id.reset(owner_token)
+
+    other_token = current_workspace_id.set("screenshot-workspace-b")
+    try:
+        assert await repo.get_screenshot(run_id, 1) is None
+        with pytest.raises(ValueError, match="active workspace"):
+            await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
+    finally:
+        current_workspace_id.reset(other_token)

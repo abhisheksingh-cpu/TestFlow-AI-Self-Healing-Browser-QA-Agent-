@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from app.api.auth import require_api_key
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
 from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rate_limit
@@ -62,13 +62,6 @@ SuiteExecutionId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 POLL_SECONDS = 0.5
 KEEPALIVE_EVERY = 30
 ACTIVE = ("queued", "running", "needs_approval")
-
-
-def _visual_baseline_directory(request: Request):
-    """Keep legacy API-key baselines in their original location; isolate account workspaces."""
-    root = request.app.state.settings.data_dir / "visual-baselines"
-    workspace_id = current_workspace_id.get()
-    return root if workspace_id in (None, "legacy") else root / workspace_id
 
 
 @router.get("/config", response_model=AppConfig)
@@ -336,22 +329,18 @@ async def quality_insights(
 
 
 @router.get("/visual/baselines")
-async def list_visual_baselines(request: Request) -> dict:
-    folder = _visual_baseline_directory(request)
-    folder.mkdir(parents=True, exist_ok=True)
-    return {"baselines": sorted(path.stem for path in folder.glob("*.png") if path.is_file())}
+async def list_visual_baselines(repo: RunRepository = Depends(get_repo)) -> dict:
+    return {"baselines": await repo.list_visual_baselines()}
 
 
 @router.put("/visual/baselines/{baseline_key}")
-async def save_visual_baseline(baseline_key: str, request: Request) -> dict:
+async def save_visual_baseline(baseline_key: str, request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", baseline_key):
         raise HTTPException(status_code=422, detail="Baseline key must be 1-64 letters, digits, _ or -")
     payload = await request.body()
     if len(payload) > 8 * 1024 * 1024 or not payload.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(status_code=415, detail="Upload a PNG image no larger than 8 MB")
-    folder = _visual_baseline_directory(request)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{baseline_key}.png").write_bytes(payload)
+    await repo.save_visual_baseline(baseline_key, payload)
     await record_activity(request.app.state.sessions, "visual_baseline_saved", details={"baseline": baseline_key, "bytes": len(payload)})
     return {"saved": True, "baseline": baseline_key, "bytes": len(payload)}
 
@@ -363,13 +352,12 @@ async def compare_visual_step(run_id: RunId, step_index: int, baseline: Annotate
     run = await _finished_run(repo, run_id)
     if not any(step.index == step_index for step in run.steps):
         raise HTTPException(status_code=404, detail="Run step not found")
-    root = request.app.state.settings.data_dir
-    baseline_path = _visual_baseline_directory(request) / f"{baseline}.png"
-    actual_path = root / "runs" / run_id / f"step_{step_index}.png"
-    if not baseline_path.is_file() or not actual_path.is_file():
+    baseline_png = await repo.get_visual_baseline(baseline)
+    actual_png = await repo.get_screenshot(run_id, step_index)
+    if baseline_png is None or actual_png is None:
         raise HTTPException(status_code=404, detail="Baseline or run screenshot is missing")
     try:
-        with Image.open(baseline_path) as expected_source, Image.open(actual_path) as actual_source:
+        with Image.open(io.BytesIO(baseline_png)) as expected_source, Image.open(io.BytesIO(actual_png)) as actual_source:
             expected, actual = expected_source.convert("RGB"), actual_source.convert("RGB")
             if expected.size != actual.size:
                 return {"match": False, "reason": "dimension_mismatch", "baseline_size": expected.size, "actual_size": actual.size, "changed_percent": 100.0}
@@ -492,7 +480,6 @@ async def run_report(run_id: RunId, repo: RunRepository = Depends(get_repo), for
 @router.get("/runs/{run_id}/evidence")
 async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> Response:
     run = await _finished_run(repo, run_id)
-    data_dir = request.app.state.settings.data_dir
     events = await repo.get_events_after(run_id, 0, limit=100)
     inventory_event = next((event for event in events if event.type == "pagination_inventory"), None)
     archive = io.BytesIO()
@@ -501,25 +488,24 @@ async def run_evidence_bundle(run_id: RunId, request: Request, repo: RunReposito
         bundle.writestr("run.json", run.model_dump_json(indent=2))
         if inventory_event is not None:
             bundle.writestr("pagination-inventory.json", json.dumps(inventory_event.data, indent=2))
-        screenshot_dir = data_dir / "runs" / run_id
         for step in run.steps:
             if step.screenshot_url:
-                screenshot_path = screenshot_dir / f"step_{step.index}.png"
-                if screenshot_path.is_file():
-                    bundle.write(screenshot_path, f"screenshots/step_{step.index}.png")
+                screenshot_png = await repo.get_screenshot(run_id, step.index)
+                if screenshot_png is not None:
+                    bundle.writestr(f"screenshots/step_{step.index}.png", screenshot_png)
         bundle.writestr("README.txt", "TestFlow evidence bundle\n\nreport.md: human-readable execution report\nrun.json: structured run, step, and metric data\nscreenshots/: captured browser evidence when available\n")
     filename = f"testflow-evidence-{run_id[:8]}.zip"
     return Response(content=archive.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.get("/runs/{run_id}/steps/{index}/screenshot")
-async def step_screenshot(run_id: RunId, index: int, request: Request, repo: RunRepository = Depends(get_repo)) -> FileResponse:
+async def step_screenshot(run_id: RunId, index: int, repo: RunRepository = Depends(get_repo)) -> Response:
     if await repo.get_run(run_id) is None:
         raise HTTPException(status_code=404, detail="Run not found")
-    path = request.app.state.settings.data_dir / "runs" / run_id / f"step_{index}.png"
-    if not path.is_file():
+    png = await repo.get_screenshot(run_id, index)
+    if png is None:
         raise HTTPException(status_code=404, detail="Screenshot not found")
-    return FileResponse(path, media_type="image/png")
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/runs/{run_id}/events")
