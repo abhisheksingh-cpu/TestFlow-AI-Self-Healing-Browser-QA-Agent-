@@ -412,8 +412,13 @@ async def test_readded_member_does_not_regain_authority_over_an_old_run(repo):
     assert await repo.claim_recovery(run_id, principal="system-recovery") is None
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+    async with repo._sessions() as db:
+        terminal_event = (await db.execute(
+            select(EventRow).where(EventRow.run_id == run_id, EventRow.type == "run_finished")
+        )).scalar_one()
+        assert terminal_event.workspace_id == "generation-workspace"
 
-
+    
 async def test_only_system_recovery_principal_can_discover_candidates(repo):
     with pytest.raises(PermissionError, match="system-recovery"):
         await repo.list_recoverable_runs(principal="workspace-user")
@@ -442,8 +447,3 @@ async def test_recovery_attempt_limit_closes_a_never_started_run(repo):
 
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
-    async with repo._sessions() as db:
-        terminal_event = (await db.execute(
-            select(EventRow).where(EventRow.run_id == run_id, EventRow.type == "run_finished")
-        )).scalar_one()
-        assert terminal_event.workspace_id == "generation-workspace"
