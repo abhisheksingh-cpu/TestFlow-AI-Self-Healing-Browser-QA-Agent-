@@ -126,7 +126,7 @@ def test_full_run_is_stored_and_streamed(tmp_path):
             body = "".join(stream.iter_text())
         assert "event: run_started" in body and "event: step_result" in body
         assert "event: run_finished" in body
-        assert '"verdict":"undetermined"' in body
+        assert '"verdict": "undetermined"' in body
 
         assert client.get(f"/api/runs/{run_id}/steps/1/screenshot").status_code == 200
         history = client.get("/api/runs").json()
