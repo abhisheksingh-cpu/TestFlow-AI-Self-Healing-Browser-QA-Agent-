@@ -1,6 +1,6 @@
 /** Shapes of the data the TestFlow API sends. They mirror the backend's Pydantic models. */
 
-export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "failed" | "error" | "cancelled";
+export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
 export interface StepRecord {
   index: number; action: string; element_ref: number | null; element_label: string;
   locator_used: string | null; value_display: string | null; reasoning: string;
@@ -9,14 +9,17 @@ export interface StepRecord {
   evidence?: string | null;
 }
 export interface BugInfo { title: string; expected: string; actual: string; }
+export interface RequirementResult { requirement: string; result: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; resolution?: string | null; }
 export interface Outcome {
   status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
   duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
   llm_seconds?: number; est_cost_usd?: number | null;
+  reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface RunSummary {
   id: string; url: string; goal: string; status: RunStatus; created_at: string;
   finished_at: string | null; summary?: string | null; duration_seconds?: number | null;
+  reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface PendingApproval { index: number; action: string; element_label: string; reasoning: string; }
 export interface CreateRunBody { url: string; goal: string; credentials?: Record<string, string>; max_steps?: number; }
@@ -25,7 +28,7 @@ export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: Sce
 export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "run_finished"] as const;
 export interface SavedTest { id: string; name: string; url: string; goal: string; created_at: string; }
 export interface TestSuite { id: string; name: string; test_ids: string[]; created_at: string; }
-export type SuiteExecutionStatus = "queued" | "running" | "passed" | "failed" | "error" | "cancelled";
+export type SuiteExecutionStatus = "queued" | "running" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
 export interface SuiteExecutionResult { test_id: string; test_name: string; run_id: string | null; status: RunStatus; summary: string | null; }
 export interface SuiteExecution {
   id: string; suite_id: string; suite_name: string; status: SuiteExecutionStatus;
@@ -73,6 +76,9 @@ export interface QualityTestSignal {
   passed: number;
   failed: number;
   errors: number;
+  inconclusive: number;
+  error_rate: number | null;
+  inconclusive_rate: number | null;
   pass_rate: number | null;
   flaky: boolean;
   latest_status: RunStatus;

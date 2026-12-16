@@ -8,7 +8,7 @@ from collections import defaultdict
 from urllib.parse import urlsplit, urlunsplit
 
 
-COMPLETED = {"passed", "failed", "error", "cancelled"}
+COMPLETED = {"passed", "failed", "inconclusive", "error", "cancelled"}
 
 
 def _fingerprint(url: str, goal: str) -> str:
@@ -21,7 +21,7 @@ def _fingerprint(url: str, goal: str) -> str:
 def build_quality_insights(runs) -> dict:
     """Group equivalent URL+goal runs and flag mixed outcomes in recent history."""
     groups: dict[str, list] = defaultdict(list)
-    completed = [run for run in runs if run.status in COMPLETED]
+    completed = [run for run in runs if run.status in COMPLETED and run.status != "cancelled"]
     for run in runs:
         groups[_fingerprint(run.url, run.goal)].append(run)
 
@@ -34,18 +34,23 @@ def build_quality_insights(runs) -> dict:
         passed = sum(r.status == "passed" for r in finished)
         failed = sum(r.status == "failed" for r in finished)
         errors = sum(r.status == "error" for r in finished)
+        inconclusive = sum(r.status == "inconclusive" for r in finished)
+        non_cancelled = [r for r in finished if r.status != "cancelled"]
         outcome_kinds = {r.status for r in finished}
         tests.append({
             "key": key,
             "url": items[0].url,
             "goal": items[0].goal,
             "total_runs": len(items),
-            "completed_runs": len(finished),
+            "completed_runs": len(non_cancelled),
             "passed": passed,
             "failed": failed,
             "errors": errors,
-            "pass_rate": round(passed / len(finished) * 100, 1),
-            "flaky": "passed" in outcome_kinds and bool({"failed", "error"} & outcome_kinds),
+            "inconclusive": inconclusive,
+            "error_rate": round(errors / len(non_cancelled) * 100, 1) if non_cancelled else None,
+            "inconclusive_rate": round(inconclusive / len(non_cancelled) * 100, 1) if non_cancelled else None,
+            "pass_rate": round(passed / len(non_cancelled) * 100, 1) if non_cancelled else None,
+            "flaky": "passed" in outcome_kinds and "failed" in outcome_kinds,
             "latest_status": items[0].status,
             "latest_at": items[0].created_at.isoformat(),
             "statuses": [r.status for r in finished],
@@ -56,7 +61,7 @@ def build_quality_insights(runs) -> dict:
             "id": run.id, "url": run.url, "goal": run.goal, "status": run.status,
             "summary": run.summary, "created_at": run.created_at.isoformat(),
         }
-        for run in runs if run.status in {"failed", "error"}
+        for run in runs if run.status in {"failed", "error", "inconclusive"}
     ][:8]
     return {
         "analyzed_runs": len(runs),

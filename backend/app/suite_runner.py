@@ -10,7 +10,22 @@ from app.models.api import CreateRunRequest, SuiteExecution, SuiteExecutionResul
 from app.runner import RunManager
 
 log = logging.getLogger(__name__)
-TERMINAL_RUNS = {"passed", "failed", "error", "cancelled"}
+TERMINAL_RUNS = {"passed", "failed", "inconclusive", "error", "cancelled"}
+
+
+def rollup_suite_status(statuses: list[str], expected_count: int, *, suite_cancelled: bool = False) -> str:
+    """Conservative suite verdict: success requires every expected child to pass."""
+    if suite_cancelled:
+        return "cancelled"
+    if "failed" in statuses:
+        return "failed"
+    if "error" in statuses:
+        return "error"
+    if expected_count <= 0 or len(statuses) != expected_count:
+        return "inconclusive"
+    if any(status != "passed" for status in statuses):
+        return "inconclusive"
+    return "passed"
 
 
 class SuiteRunManager:
@@ -97,8 +112,8 @@ class SuiteRunManager:
 
                     if status not in TERMINAL_RUNS:
                         await self._runs.cancel(run_id)
-                        result.status = "error"
-                        result.summary = "Timed out while waiting for this test to finish."
+                        result.status = "inconclusive"
+                        result.summary = "Could not verify: the child run exceeded the suite wait budget."
                     else:
                         detail = await self._repo.get_run(run_id)
                         result.status = status
@@ -111,25 +126,20 @@ class SuiteRunManager:
                 await self._save(execution_id, "running", results)
 
             statuses = [item.status for item in results]
-            if statuses and all(status == "passed" for status in statuses):
-                final_status = "passed"
-                summary = f"All {len(results)} tests passed."
-            elif "failed" in statuses:
-                final_status = "failed"
-                summary = f"{statuses.count('passed')} of {len(results)} tests passed; at least one test failed."
-            elif "error" in statuses:
-                final_status = "error"
-                summary = f"{statuses.count('passed')} of {len(results)} tests passed; one or more tests had an execution error."
-            else:
-                final_status = "cancelled"
-                summary = "The suite did not complete."
+            counts = {status: statuses.count(status) for status in ("passed", "failed", "inconclusive", "error", "cancelled")}
+            final_status = rollup_suite_status(statuses, len(tests))
+            summary = (
+                f"{counts['passed']} passed, {counts['failed']} failed, "
+                f"{counts['inconclusive']} inconclusive, {counts['error']} errors, "
+                f"{counts['cancelled']} cancelled out of {len(tests)} expected tests."
+            )
             await self._save(execution_id, final_status, results, summary, finished=True)
         except asyncio.CancelledError:
             await self._save(
                 execution_id,
-                "error",
+                "cancelled",
                 results,
-                "The suite runner stopped before execution completed.",
+                "The suite was cancelled before execution completed.",
                 finished=True,
             )
         except Exception as exc:

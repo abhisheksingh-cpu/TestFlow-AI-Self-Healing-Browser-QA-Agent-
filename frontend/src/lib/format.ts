@@ -34,6 +34,8 @@ export function statusLabel(status: RunStatus, hasBug?: boolean): string {
       if (hasBug === true) return "Bug found";
       if (hasBug === false) return "Not completed";
       return "Failed";
+    case "inconclusive":
+      return "Couldn’t verify";
     case "error":
       return "Error";
     case "cancelled":
@@ -43,7 +45,7 @@ export function statusLabel(status: RunStatus, hasBug?: boolean): string {
     case "running":
       return "Running";
     default:
-      return "Queued";
+      return status === "queued" ? "Queued" : "Unknown status";
   }
 }
 

@@ -23,10 +23,11 @@ export default function QualityInsightsPanel({ enabled }: { enabled: boolean }) 
       </div>
       {error ? <p className="qi-muted mt-3">{error}</p> : !data ? <p className="qi-muted mt-3">Analyzing run history…</p> : (
         <>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-4 gap-2">
             <div className="qi-stat"><strong>{data.flaky_tests}</strong><span className="qi-muted">Flaky tests</span></div>
             <div className="qi-stat"><strong>{data.repeated_tests}</strong><span className="qi-muted">Repeated</span></div>
-            <div className="qi-stat"><strong>{data.completed_runs}</strong><span className="qi-muted">Completed</span></div>
+            <div className="qi-stat"><strong>{data.completed_runs}</strong><span className="qi-muted">Finished</span></div>
+            <div className="qi-stat"><strong>{data.tests.reduce((total, test) => total + test.inconclusive, 0)}</strong><span className="qi-muted">Inconclusive</span></div>
           </div>
           {data.tests.length ? <div className="mt-3">
             <p className="qi-muted mb-1 uppercase tracking-wider">Most relevant test signals</p>
@@ -34,15 +35,15 @@ export default function QualityInsightsPanel({ enabled }: { enabled: boolean }) 
               <div className="qi-test" key={test.key}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-xs font-semibold">{test.goal}</span>
-                  <span className={test.flaky ? "qi-flaky text-[11px] font-semibold" : "qi-stable text-[11px]"}>{test.flaky ? "FLAKY" : `${test.pass_rate}% pass`}</span>
+                  <span className={test.flaky ? "qi-flaky text-[11px] font-semibold" : "qi-stable text-[11px]"}>{test.flaky ? "FLAKY" : `${test.pass_rate === null ? "—" : `${test.pass_rate}% pass`} · {test.inconclusive_rate ?? 0}% inconclusive · {test.error_rate ?? 0}% errors`}</span>
                 </div>
                 <p className="qi-muted mt-1 truncate">{test.url} · {test.completed_runs} completed runs · latest {test.latest_status}</p>
               </div>
             ))}
           </div> : <p className="qi-muted mt-3">Repeat saved tests to build stability history.</p>}
           {data.recent_failures.length > 0 && <div className="mt-3">
-            <p className="qi-muted mb-1 uppercase tracking-wider">Recent failures</p>
-            {data.recent_failures.slice(0, 3).map((failure) => <p key={failure.id} className="truncate py-1 text-xs text-[#d7a0a0]">{failure.status.toUpperCase()} · {failure.goal}</p>)}
+            <p className="qi-muted mb-1 uppercase tracking-wider">Recent outcomes</p>
+            {data.recent_failures.slice(0, 3).map((failure) => <p key={failure.id} className="truncate py-1 text-xs text-neutral-300">{failure.status.toUpperCase()} · {failure.goal}</p>)}
           </div>}
           <p className="qi-muted mt-3">{data.note}</p>
         </>

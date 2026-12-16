@@ -32,3 +32,14 @@ def test_does_not_treat_unfinished_runs_as_failures():
     assert result["completed_runs"] == 0
     assert result["flaky_tests"] == 0
     assert result["tests"] == []
+
+
+def test_inconclusive_is_visible_and_excluded_from_pass_rate_denominator_when_cancelled():
+    result = build_quality_insights([
+        run("passed"), run("inconclusive"), run("cancelled")
+    ])
+    signal = result["tests"][0]
+    assert signal["inconclusive"] == 1
+    assert signal["pass_rate"] == 50.0
+    assert signal["flaky"] is False
+    assert result["recent_failures"][0]["status"] == "inconclusive"

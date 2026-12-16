@@ -142,3 +142,24 @@ def test_pagination_report_exposes_verdict_scope_and_page_evidence():
     assert "abc123" in report
     assert "https://shop.example/catalogue?page=2" in report
     assert "pagination-inventory.json" in report
+
+
+def test_report_explains_inconclusive_requirements_and_resolution():
+    report = markdown_report(make_run(
+        status="inconclusive",
+        reason_code="missing_evidence",
+        verdict_version=2,
+        requirement_results=[{
+            "requirement": "Order confirmation is visible",
+            "result": "undetermined",
+            "reason_code": "missing_evidence",
+            "evidence_refs": ["event:42"],
+            "resolution": "Capture a settled confirmation state",
+        }],
+    ))
+    assert report.startswith("# TestFlow report: INCONCLUSIVE")
+    assert "Could not verify the requested outcome" in report
+    assert "missing evidence" in report
+    assert "## Requirement verification" in report
+    assert "undetermined" in report and "event:42" in report
+    assert "Capture a settled confirmation state" in report
