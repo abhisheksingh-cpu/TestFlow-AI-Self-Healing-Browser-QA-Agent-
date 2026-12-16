@@ -66,7 +66,7 @@ def _is_single_product_report_goal(goal: str) -> bool:
         goal,
         re.IGNORECASE | re.DOTALL,
     )
-    if collection_inventory:
+    if collection_inventory and not _COMPARISON_GOAL.search(goal):
         return False
 
     single_product_target = (
