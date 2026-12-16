@@ -28,7 +28,7 @@ from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_invent
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
-from app.browser.base import ActionError, BrowserPort
+from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
 from app.llm.base import LLMClient
