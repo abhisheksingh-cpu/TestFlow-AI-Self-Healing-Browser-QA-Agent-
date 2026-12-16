@@ -17,12 +17,12 @@ def rollup_suite_status(statuses: list[str], expected_count: int, *, suite_cance
     """Conservative suite verdict: success requires every expected child to pass."""
     if suite_cancelled:
         return "cancelled"
-    if expected_count <= 0 or len(statuses) != expected_count:
-        return "inconclusive"
     if "failed" in statuses:
         return "failed"
     if "error" in statuses:
         return "error"
+    if expected_count <= 0 or len(statuses) != expected_count:
+        return "inconclusive"
     if any(status != "passed" for status in statuses):
         return "inconclusive"
     return "passed"
