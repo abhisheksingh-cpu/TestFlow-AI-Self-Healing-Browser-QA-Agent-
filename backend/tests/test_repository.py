@@ -90,7 +90,7 @@ async def test_orphan_recovery_does_not_close_a_finished_run(repo):
 
 
 
-async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
+async def test_checkpoint_is_durable_but_recovery_only_uses_run_identity(repo):
     run_id = await repo.create_run("http://x.test", "Read product details")
     checkpoint = {
         "version": 1,
@@ -108,7 +108,7 @@ async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
     recoverable = await repo.list_recoverable_runs(principal="system-recovery")
     assert len(recoverable) == 1
     assert recoverable[0]["id"] == run_id
-    assert recoverable[0]["checkpoint"]["url"] == "http://x.test/products"
+    assert "checkpoint" not in recoverable[0]
     assert await repo.fail_orphaned_runs() == 0
     assert (await repo.get_run(run_id)).status == "queued"
 
@@ -324,7 +324,7 @@ async def test_execution_lease_fences_step_writes_after_expiry(repo):
     grant = await repo.claim_execution_lease(run_id, "legacy", None)
     assert grant is not None
     await repo.add_step(
-        run_id, StepRecord(index=1, action="inspect", status="ok"), lease_grant=grant
+        run_id, StepRecord(index=1, action="click", status="ok"), lease_grant=grant
     )
 
     from datetime import timedelta
