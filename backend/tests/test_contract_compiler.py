@@ -167,9 +167,9 @@ async def test_goal_limit_and_empty_goal_are_rejected_before_llm_call():
             llm=llm,
             compiler_model="gemini-test",
         )
-    with pytest.raises(ContractCompilationError, match="5000"):
+    with pytest.raises(ContractCompilationError, match="500"):
         await compile_goal_draft(
-            goal="x" * 5001,
+            goal="x" * 501,
             scope=ContractScope(target_origin="https://shop.example"),
             llm=llm,
             compiler_model="gemini-test",
