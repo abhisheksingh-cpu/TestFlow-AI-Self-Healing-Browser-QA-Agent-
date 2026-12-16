@@ -778,6 +778,24 @@ class GraphAgent(Agent):
                 with self._tracer.span("act", metadata={"step": state["step_index"], "action": action.action}):
                     result = await browser.perform(action, element, value)
                     log_memory("act.after", step=state["step_index"], action=action.action)
+            except ActionOutcomeUnknown as exc:
+                message = redact(str(exc), credentials)
+                step = self._step(state, action, element, "inconclusive", error=message)
+                history = state["history"] + [step.model_dump()]
+                await rec.step(step)
+                await rec.event("action_outcome_unknown", {
+                    "step_index": state["step_index"], "action": action.action,
+                    "reason_code": "ACTION_OUTCOME_UNKNOWN",
+                })
+                return {
+                    "history": history,
+                    "outcome": self._outcome(
+                        "inconclusive", message, history=history,
+                        heals=state["heals"], started=started,
+                        reason_code="ACTION_OUTCOME_UNKNOWN",
+                    ),
+                    "act_error": None,
+                }
             except (ActionError, PlaceholderError) as exc:
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0
