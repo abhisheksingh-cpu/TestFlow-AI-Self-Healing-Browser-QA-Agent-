@@ -211,16 +211,24 @@ class AssistantChatResponse(BaseModel):
 
 
 class ContractDraftRequest(BaseModel):
-    """Request a non-persisted, non-authoritative verification contract draft."""
+    """Request a workspace-owned verification contract draft."""
 
     url: HttpUrl
     goal: str = Field(min_length=10, max_length=500)
 
 
+class ContractDraftRevisionRequest(BaseModel):
+    """A revision creates a new immutable draft; it never edits the prior draft."""
+
+    goal: str = Field(min_length=10, max_length=500)
+
+
 class ContractDraftResponse(BaseModel):
-    """Shadow compiler result; it never authorizes execution or a run verdict."""
+    """Persisted review draft or its confirmed immutable representation."""
 
     status: Literal["draft", "unavailable"]
+    draft_id: str | None = None
+    supersedes_draft_id: str | None = None
     draft: VerificationContract | None = None
     error_code: str | None = None
 
