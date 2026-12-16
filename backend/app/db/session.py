@@ -207,12 +207,6 @@ async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
-        for table_name in ("verification_contracts", "run_evidence", "requirement_assessments"):
-            await conn.exec_driver_sql(
-                f"UPDATE {table_name} SET workspace_id = "
-                f"(SELECT workspace_id FROM runs WHERE runs.id = {table_name}.run_id) "
-                "WHERE workspace_id IS NULL"
-            )
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
             await conn.execute(WorkspaceRow.__table__.insert().values(id="legacy", name="Legacy workspace"))
@@ -221,6 +215,12 @@ async def init_db(engine: AsyncEngine) -> None:
             if "workspace_id" not in columns:
                 await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN workspace_id VARCHAR(32)")
             await conn.exec_driver_sql(f"UPDATE {table} SET workspace_id = 'legacy' WHERE workspace_id IS NULL")
+        for table_name in ("verification_contracts", "run_evidence", "requirement_assessments"):
+            await conn.exec_driver_sql(
+                f"UPDATE {table_name} SET workspace_id = "
+                f"(SELECT workspace_id FROM runs WHERE runs.id = {table_name}.run_id) "
+                "WHERE workspace_id IS NULL"
+            )
         run_columns = await conn.run_sync(lambda c: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns("runs")})
         if "created_by_user_id" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN created_by_user_id VARCHAR(32)")
