@@ -1,9 +1,9 @@
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
+from app.db.tables import EventRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -90,7 +90,7 @@ async def test_orphan_recovery_does_not_close_a_finished_run(repo):
 
 
 
-async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
+async def test_checkpoint_is_durable_but_recovery_only_uses_run_identity(repo):
     run_id = await repo.create_run("http://x.test", "Read product details")
     checkpoint = {
         "version": 1,
@@ -105,10 +105,10 @@ async def test_safe_checkpoint_is_durable_and_preserved_for_recovery(repo):
     await repo.save_checkpoint(run_id, checkpoint)
 
     assert await repo.get_checkpoint(run_id) == checkpoint
-    recoverable = await repo.list_recoverable_runs()
+    recoverable = await repo.list_recoverable_runs(principal="system-recovery")
     assert len(recoverable) == 1
     assert recoverable[0]["id"] == run_id
-    assert recoverable[0]["checkpoint"]["url"] == "http://x.test/products"
+    assert "checkpoint" not in recoverable[0]
     assert await repo.fail_orphaned_runs() == 0
     assert (await repo.get_run(run_id)).status == "queued"
 
@@ -124,7 +124,7 @@ async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(rep
         "action": {"action": "click", "element_ref": 2},
     })
 
-    assert await repo.list_recoverable_runs() == []
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
 
@@ -152,14 +152,24 @@ async def test_recovery_persists_workspace_actor_and_requires_current_membership
         current_actor_id.reset(actor_token)
         current_workspace_id.reset(workspace_token)
 
-    candidates = await repo.list_recoverable_runs()
+    candidates = await repo.list_recoverable_runs(principal="system-recovery")
     assert len(candidates) == 1
     assert candidates[0]["workspace_id"] == "workspace-a"
     assert candidates[0]["actor_id"] == "actor-a"
-    assert await repo.claim_recovery(run_id) is True
-    assert await repo.claim_recovery(run_id) is False
-    await repo.release_recovery_claim(run_id)
-    assert await repo.claim_recovery(run_id) is True
+    grant = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert grant is not None
+    assert grant["workspace_id"] == "workspace-a"
+    assert grant["actor_id"] == "actor-a"
+    assert grant["epoch"] == 1
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+    assert await repo.release_execution_lease(
+        run_id, grant["workspace_id"], grant["epoch"], grant["token"]
+    ) is True
+    next_grant = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert next_grant is not None and next_grant["epoch"] == 2
+    assert await repo.release_execution_lease(
+        run_id, next_grant["workspace_id"], next_grant["epoch"], next_grant["token"]
+    ) is True
 
 
 async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo):
@@ -188,8 +198,8 @@ async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo)
         await db.execute(delete(MembershipRow).where(MembershipRow.id == "membership-b"))
         await db.commit()
 
-    assert await repo.list_recoverable_runs() == []
-    assert await repo.claim_recovery(run_id) is False
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
 
 
 PNG_FIXTURE = bytes((137, 80, 78, 71, 13, 10, 26, 10)) + b"test-png-payload"
@@ -234,11 +244,25 @@ async def test_visual_baselines_are_persisted_and_listed_per_workspace(repo):
 
 
 async def test_screenshots_cannot_be_read_or_written_across_workspaces(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="screenshot-actor", email="screenshot@example.test", password_hash="x"),
+            WorkspaceRow(id="screenshot-workspace-a", name="Screenshot workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="screenshot-membership", user_id="screenshot-actor",
+            workspace_id="screenshot-workspace-a", role="owner"
+        ))
+        await db.commit()
+
     owner_token = current_workspace_id.set("screenshot-workspace-a")
+    actor_token = current_actor_id.set("screenshot-actor")
     try:
         run_id = await repo.create_run("https://example.test", "Inspect the page")
         await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
     finally:
+        current_actor_id.reset(actor_token)
         current_workspace_id.reset(owner_token)
 
     other_token = current_workspace_id.set("screenshot-workspace-b")
@@ -248,3 +272,178 @@ async def test_screenshots_cannot_be_read_or_written_across_workspaces(repo):
             await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
     finally:
         current_workspace_id.reset(other_token)
+
+
+async def test_recovery_requires_system_principal_and_never_replays_after_a_step(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    with pytest.raises(PermissionError, match="system-recovery"):
+        await repo.claim_recovery(run_id, principal="workspace-user")
+
+    await repo.add_step(run_id, StepRecord(index=1, action="click", status="ok"))
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+
+
+async def test_recovery_rejects_runs_that_require_transient_secrets(repo):
+    run_id = await repo.create_run(
+        "https://example.test", "Inspect the account page", requires_secrets=True
+    )
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+
+
+async def test_stale_recovery_worker_cannot_release_a_newer_epoch(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import RunRow, utcnow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    first = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert first is not None
+
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id)
+            .values(recovery_lease_expires_at=utcnow() - timedelta(seconds=1))
+        )
+        await db.commit()
+
+    second = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert second is not None and second["epoch"] > first["epoch"]
+    assert await repo.release_execution_lease(
+        run_id, first["workspace_id"], first["epoch"], first["token"]
+    ) is False
+    assert await repo.release_execution_lease(
+        run_id, second["workspace_id"], second["epoch"], second["token"]
+    ) is True
+
+
+async def test_execution_lease_fences_step_writes_after_expiry(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    await repo.add_step(
+        run_id, StepRecord(index=1, action="click", status="ok"), lease_grant=grant
+    )
+
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import RunRow, utcnow
+
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id)
+            .values(recovery_lease_expires_at=utcnow() - timedelta(seconds=1))
+        )
+        await db.commit()
+
+    with pytest.raises(PermissionError, match="lease"):
+        await repo.add_step(
+            run_id, StepRecord(index=2, action="click", status="ok"), lease_grant=grant
+        )
+
+
+async def test_execution_lease_is_bound_to_current_workspace_membership(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="lease-actor", email="lease@example.test", password_hash="x"),
+            WorkspaceRow(id="lease-workspace", name="Lease workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="lease-membership", user_id="lease-actor",
+            workspace_id="lease-workspace", role="member"
+        ))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("lease-workspace")
+    actor_token = current_actor_id.set("lease-actor")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+        grant = await repo.claim_execution_lease(run_id, "lease-workspace", "lease-actor")
+        assert grant is not None
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    async with repo._sessions() as db:
+        await db.execute(delete(MembershipRow).where(MembershipRow.id == "lease-membership"))
+        await db.commit()
+
+    assert await repo.heartbeat_execution_lease(
+        run_id, grant["workspace_id"], grant["epoch"], grant["token"]
+    ) is False
+    with pytest.raises(PermissionError, match="permission"):
+        await repo.add_event(run_id, "must_not_write", {}, lease_grant=grant)
+
+
+async def test_readded_member_does_not_regain_authority_over_an_old_run(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="generation-actor", email="generation@example.test", password_hash="x"),
+            WorkspaceRow(id="generation-workspace", name="Generation workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="generation-one", user_id="generation-actor",
+            workspace_id="generation-workspace", role="member"
+        ))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("generation-workspace")
+    actor_token = current_actor_id.set("generation-actor")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    async with repo._sessions() as db:
+        await db.execute(delete(MembershipRow).where(MembershipRow.id == "generation-one"))
+        db.add(MembershipRow(
+            id="generation-two", user_id="generation-actor",
+            workspace_id="generation-workspace", role="member"
+        ))
+        await db.commit()
+
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+    assert await repo.fail_orphaned_runs() == 1
+    assert (await repo.get_run(run_id)).status == "error"
+    async with repo._sessions() as db:
+        terminal_event = (await db.execute(
+            select(EventRow).where(EventRow.run_id == run_id, EventRow.type == "run_finished")
+        )).scalar_one()
+        assert terminal_event.workspace_id == "generation-workspace"
+
+    
+async def test_only_system_recovery_principal_can_discover_candidates(repo):
+    with pytest.raises(PermissionError, match="system-recovery"):
+        await repo.list_recoverable_runs(principal="workspace-user")
+
+
+async def test_orphan_sweeper_preserves_a_run_with_a_live_execution_lease(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    assert await repo.set_status(run_id, "running", lease_grant=grant) is True
+
+    assert await repo.fail_orphaned_runs() == 0
+    assert (await repo.get_run(run_id)).status == "running"
+
+
+async def test_recovery_attempt_limit_closes_a_never_started_run(repo):
+    from sqlalchemy import update
+    from app.db.tables import RunRow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(recovery_attempts=3)
+        )
+        await db.commit()
+
+    assert await repo.fail_orphaned_runs() == 1
+    assert (await repo.get_run(run_id)).status == "error"

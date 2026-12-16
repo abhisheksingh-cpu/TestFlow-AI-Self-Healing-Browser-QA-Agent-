@@ -213,9 +213,14 @@ async def update_member_role(member_id: str, request: Request):
     if new_role not in {"admin", "member"}:
         raise HTTPException(422, "Role must be admin or member")
     async with request.app.state.sessions() as db:
+        workspace = (await db.execute(
+            select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
+        )).scalar_one_or_none()
+        if workspace is None:
+            raise HTTPException(404, "Workspace not found")
         member = (await db.execute(select(MembershipRow).where(
             MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
-        ))).scalar_one_or_none()
+        ).with_for_update())).scalar_one_or_none()
         if not member or member.role == "owner":
             raise HTTPException(404, "Workspace member not found")
         member.role = new_role
@@ -233,9 +238,14 @@ async def remove_member(member_id: str, request: Request):
     if member_id == user_id:
         raise HTTPException(409, "You cannot remove your own active membership")
     async with request.app.state.sessions() as db:
+        workspace = (await db.execute(
+            select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
+        )).scalar_one_or_none()
+        if workspace is None:
+            raise HTTPException(404, "Workspace not found")
         member = (await db.execute(select(MembershipRow).where(
             MembershipRow.user_id == member_id, MembershipRow.workspace_id == workspace_id
-        ))).scalar_one_or_none()
+        ).with_for_update())).scalar_one_or_none()
         if not member or member.role == "owner" or (role == "admin" and member.role == "admin"):
             raise HTTPException(404, "Workspace member not found")
         await db.delete(member)

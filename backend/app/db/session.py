@@ -76,5 +76,23 @@ async def init_db(engine: AsyncEngine) -> None:
         run_columns = await conn.run_sync(lambda c: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns("runs")})
         if "created_by_user_id" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN created_by_user_id VARCHAR(32)")
+        if "created_by_membership_id" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN created_by_membership_id VARCHAR(32)")
+        await conn.exec_driver_sql(
+            "UPDATE runs SET created_by_membership_id = "
+            "(SELECT m.id FROM workspace_memberships AS m "
+            "WHERE m.workspace_id = runs.workspace_id AND m.user_id = runs.created_by_user_id) "
+            "WHERE created_by_membership_id IS NULL AND created_by_user_id IS NOT NULL"
+        )
         if "recovery_claimed_at" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_claimed_at TIMESTAMP")
+        if "recovery_lease_expires_at" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_lease_expires_at TIMESTAMP")
+        if "recovery_claim_token" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_claim_token VARCHAR(64)")
+        if "recovery_epoch" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_epoch INTEGER NOT NULL DEFAULT 0")
+        if "requires_secrets" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN requires_secrets BOOLEAN NOT NULL DEFAULT FALSE")
+        if "recovery_attempts" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN recovery_attempts INTEGER NOT NULL DEFAULT 0")

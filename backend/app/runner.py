@@ -90,23 +90,24 @@ def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str
 class DbRecorder:
     """Implements the agent Recorder interface with durable database-backed evidence."""
 
-    def __init__(self, repo: RunRepository, run_id: str, data_dir: Path | None = None) -> None:
+    def __init__(self, repo: RunRepository, run_id: str, data_dir: Path | None = None, lease_grant: dict | None = None) -> None:
         self._repo = repo
         self._run_id = run_id
+        self._lease_grant = lease_grant
 
     async def event(self, type_: str, data: dict) -> None:
-        await self._repo.add_event(self._run_id, type_, data)
+        await self._repo.add_event(self._run_id, type_, data, lease_grant=self._lease_grant)
 
     async def step(self, step: StepRecord) -> None:
-        await self._repo.add_step(self._run_id, step)
+        await self._repo.add_step(self._run_id, step, lease_grant=self._lease_grant)
         await self.event("step_result", step.model_dump())
 
     async def screenshot(self, index: int, png: bytes) -> str:
-        await self._repo.save_screenshot(self._run_id, index, png)
+        await self._repo.save_screenshot(self._run_id, index, png, lease_grant=self._lease_grant)
         return f"/api/runs/{self._run_id}/steps/{index}/screenshot"
 
     async def checkpoint(self, data: dict) -> None:
-        await self._repo.save_checkpoint(self._run_id, data)
+        await self._repo.save_checkpoint(self._run_id, data, lease_grant=self._lease_grant)
 
 
 class RunManager:
@@ -134,25 +135,24 @@ class RunManager:
         self._slots = asyncio.Semaphore(settings.max_concurrent_runs)  # one browser per slot
 
     async def recover_interrupted_runs(self) -> int:
-        """Restart only runs with a durable ready checkpoint and no stored credentials."""
+        """Restart only queued runs proven not to have issued a browser action."""
         if self._settings.agent_engine != "loop":
             return 0
-        recoverable = await self._repo.list_recoverable_runs()
+        candidates = await self._repo.list_recoverable_runs(principal="system-recovery")
         started = 0
-        for item in recoverable:
+        for item in candidates:
             run_id = item["id"]
             if run_id in self._tasks:
                 continue
-            if not await self._repo.claim_recovery(run_id):
+            grant = await self._repo.claim_recovery(run_id, principal="system-recovery")
+            if grant is None:
                 continue
-            checkpoint = item["checkpoint"]
-            max_steps = int(checkpoint.get("max_steps") or self._settings.max_steps_default)
             task = asyncio.create_task(
                 self._execute(
-                    run_id, item["url"], item["goal"], {}, max_steps,
-                    resume_checkpoint=checkpoint,
-                    workspace_id=item["workspace_id"],
-                    actor_id=item["actor_id"],
+                    run_id, item["url"], item["goal"], {}, self._settings.max_steps_default,
+                    workspace_id=grant["workspace_id"],
+                    actor_id=grant["actor_id"],
+                    execution_grant=grant,
                 )
             )
             self._tasks[run_id] = task
@@ -165,15 +165,21 @@ class RunManager:
         assert request.url is not None and request.goal is not None  # a scenario was already turned into these
         url = str(request.url)
         await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
-        run_id = await self._repo.create_run(url, request.goal)
+        workspace_id = current_workspace_id.get() or "legacy"
+        actor_id = current_actor_id.get()
+        run_id = await self._repo.create_run(url, request.goal, requires_secrets=bool(request.credentials))
+        lease_grant = await self._repo.claim_execution_lease(run_id, workspace_id, actor_id)
+        if lease_grant is None:
+            raise PermissionError("The initiating actor no longer has execution permission in this workspace")
         max_steps = min(request.max_steps or self._settings.max_steps_default, 30)
         pagination_scope = request.pagination_scope.model_dump(mode="json") if request.pagination_scope is not None else None
         task = asyncio.create_task(
             self._execute(
                 run_id, url, request.goal, dict(request.credentials or {}), max_steps,
                 pagination_scope=pagination_scope,
-                workspace_id=current_workspace_id.get(),
-                actor_id=current_actor_id.get(),
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                execution_grant=lease_grant,
             )
         )
         self._tasks[run_id] = task
@@ -194,38 +200,66 @@ class RunManager:
 
     async def _execute(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
-        resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
         workspace_id: str | None = None,
         actor_id: str | None = None,
+        execution_grant: dict | None = None,
     ) -> None:
         # Explicitly establish the persisted scope; never rely on request context
         # surviving a process restart or being inherited from another task.
         workspace_token = current_workspace_id.set(workspace_id or "legacy")
         actor_token = current_actor_id.set(actor_id)
+        heartbeat_task: asyncio.Task | None = None
+        if execution_grant is not None:
+            owner_task = asyncio.current_task()
+
+            async def maintain_execution_lease() -> None:
+                while True:
+                    await asyncio.sleep(15)
+                    alive = await self._repo.heartbeat_execution_lease(
+                        run_id,
+                        execution_grant["workspace_id"],
+                        execution_grant["epoch"],
+                        execution_grant["token"],
+                    )
+                    if not alive:
+                        log.error("Execution lease lost for run %s; stopping its worker", run_id)
+                        if owner_task is not None:
+                            owner_task.cancel()
+                        return
+
+            heartbeat_task = asyncio.create_task(maintain_execution_lease())
         try:
             await self._execute_scoped(
                 run_id, url, goal, credentials, max_steps,
-                resume_checkpoint=resume_checkpoint,
                 pagination_scope=pagination_scope,
+                execution_grant=execution_grant,
             )
         finally:
+            if heartbeat_task is not None:
+                heartbeat_task.cancel()
+                await asyncio.gather(heartbeat_task, return_exceptions=True)
             current_actor_id.reset(actor_token)
             current_workspace_id.reset(workspace_token)
-            if resume_checkpoint is not None:
-                await self._repo.release_recovery_claim(run_id)
+            if execution_grant is not None:
+                await self._repo.release_execution_lease(
+                    run_id,
+                    execution_grant["workspace_id"],
+                    execution_grant["epoch"],
+                    execution_grant["token"],
+                )
 
     async def _execute_scoped(
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
-        resume_checkpoint: dict | None = None,
         pagination_scope: dict | None = None,
+        execution_grant: dict | None = None,
     ) -> None:
         settings = self._settings
         start_metrics()  # fresh counters for this run (this task's own context)
-        recorder = DbRecorder(self._repo, run_id, settings.data_dir)
+        recorder = DbRecorder(self._repo, run_id, settings.data_dir, execution_grant)
 
         async def set_status(status: str) -> None:
-            await self._repo.set_status(run_id, status)
+            await self._repo.set_status(run_id, status, lease_grant=execution_grant)
 
         timeout = settings.run_timeout_seconds
         if settings.require_approval:
@@ -257,8 +291,8 @@ class RunManager:
                                 f"Browser run not started: container memory is already at {memory_percent:.0f}% "
                                 "of its limit. Wait for memory to recover and retry."
                             )
-                    await self._repo.set_status(run_id, "running")
-                    await recorder.event("run_resumed" if resume_checkpoint else "run_started", {"url": url, "goal": goal, "max_steps": max_steps, "resumed_from_step": resume_checkpoint.get("step_index", 0) if resume_checkpoint else 0})
+                    await self._repo.set_status(run_id, "running", lease_grant=execution_grant)
+                    await recorder.event("run_started", {"url": url, "goal": goal, "max_steps": max_steps})
                     async with self._runtime.new_session() as browser:
                         if pagination_scope is not None:
                             # Explicitly scoped pagination is deterministic and LLM-free.
@@ -303,10 +337,6 @@ class RunManager:
                                 "browser": browser, "start_url": url, "goal": goal,
                                 "credentials": credentials, "max_steps": max_steps,
                             }
-                            # Graph engine has its own state model; recovery is deliberately enabled
-                            # only for the default loop engine until graph-state restoration is covered.
-                            if resume_checkpoint is not None and settings.agent_engine == "loop":
-                                run_args["resume_checkpoint"] = resume_checkpoint
                             assert agent is not None
                             outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
                     log_memory("run.after_session_close", run_id=run_id)
@@ -322,4 +352,4 @@ class RunManager:
             outcome = Outcome(
                 status="error", summary=unexpected_error_summary(exc, credentials), **metrics_fields(settings)
             )
-        await self._repo.finish_run(run_id, outcome)
+        await self._repo.finish_run(run_id, outcome, lease_grant=execution_grant)

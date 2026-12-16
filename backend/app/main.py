@@ -4,6 +4,7 @@ Dependencies (settings, LLM, browser runtime) can be injected, which is how test
 whole API without a real browser or API key.
 """
 
+import asyncio
 import logging
 import os
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -30,6 +31,25 @@ from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
 
 log = logging.getLogger(__name__)
+
+
+async def _sweep_interrupted_runs(repo: RunRepository, manager: RunManager) -> None:
+    """Periodically close expired unknown-outcome runs and restart safe queued runs."""
+    while True:
+        await asyncio.sleep(30)
+        try:
+            closed = await repo.fail_orphaned_runs()
+            recovered = await manager.recover_interrupted_runs()
+            if closed or recovered:
+                log.warning(
+                    "Recovery sweep closed %d unknown-outcome run(s) and restarted %d never-started run(s)",
+                    closed,
+                    recovered,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Interrupted-run recovery sweep failed; the next interval will retry")
 
 
 def create_app(
@@ -92,7 +112,8 @@ def create_app(
             suite_manager = SuiteRunManager(repo=repo, runs=manager, settings=settings)
             recovered_runs = await manager.recover_interrupted_runs()
             if recovered_runs:
-                log.warning("Automatically resumed %d run(s) from verified safe checkpoints", recovered_runs)
+                log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
+            recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
             app.state.settings = settings
             app.state.sessions = sessions
             app.state.repo = repo
@@ -103,6 +124,8 @@ def create_app(
             app.state.llm = llm_client
             log.info("Agent engine: %s | tracing: %s", settings.agent_engine, type(tracer).__name__)
             yield
+            recovery_sweeper.cancel()
+            await asyncio.gather(recovery_sweeper, return_exceptions=True)
             await suite_manager.shutdown()
             await manager.shutdown()
             await browser_runtime.close()
