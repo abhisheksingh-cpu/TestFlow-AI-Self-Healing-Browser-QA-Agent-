@@ -7,7 +7,8 @@ function Pill({ text, style }: { text: string; style: string }) {
 }
 
 function pillFor(step: StepRecord) {
-  if (step.status === "inconclusive") return <Pill text="INCONCLUSIVE" style="bg-amber-100 text-amber-900" />;\n  if (step.status === "failed") return <Pill text="FAILED" style="bg-red-100 text-red-800" />;
+  if (step.status === "inconclusive") return <Pill text="INCONCLUSIVE" style="bg-amber-100 text-amber-900" />;
+  if (step.status === "failed") return <Pill text="FAILED" style="bg-red-100 text-red-800" />;
   if (step.healed) return <Pill text="HEALED" style="bg-amber-100 text-amber-900" />;
   if (step.action === "done") return <Pill text="DONE" style="bg-green-100 text-green-800" />;
   if (step.action === "report_bug") return <Pill text="POSSIBLE ISSUE" style="bg-amber-100 text-amber-900" />;
