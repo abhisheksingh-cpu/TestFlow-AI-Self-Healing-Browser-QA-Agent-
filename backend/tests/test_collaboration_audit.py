@@ -153,13 +153,12 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         assert other_saved.status_code == 200
         assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
 
-        # Restore the owner's session and confirm its baseline was not replaced.
+        # Restore the owner's session and confirm its baseline and screenshot
+        # remain available and are not replaced by the other workspace.
         client.cookies.clear()
         client.cookies.set("testflow_session", owner_cookie)
         assert client.get("/api/auth/me").json()["workspace"]["id"] == owner.json()["workspace"]["id"]
         assert client.get("/api/visual/baselines").json()["baselines"] == ["homepage"]
-        # This fixture has no captured screenshot; stored evidence isolation
-        # is covered by repository-level tests.
         assert client.get(
             f"/api/runs/{run_id}/steps/1/screenshot"
-        ).status_code == 404
+        ).status_code == 200
