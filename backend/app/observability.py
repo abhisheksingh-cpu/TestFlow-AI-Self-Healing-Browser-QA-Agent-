@@ -55,6 +55,22 @@ def record_usage(input_tokens: int, output_tokens: int) -> None:
         metrics.output_tokens += output_tokens
 
 
+def record_action_journal(outcome: str) -> None:
+    metrics = _current.get()
+    if metrics is None:
+        return
+    if outcome == "intent":
+        metrics.action_intents += 1
+    elif outcome == "succeeded":
+        metrics.action_succeeded += 1
+    elif outcome == "not_sent":
+        metrics.action_not_sent += 1
+    elif outcome == "unknown":
+        metrics.action_unknown += 1
+    elif outcome == "probe_fallback":
+        metrics.action_probe_fallbacks += 1
+
+
 def metrics_fields(settings: Any) -> dict:
     """Metric fields for an Outcome. Cost is only estimated if prices are configured."""
     m = _current.get() or RunMetrics()
