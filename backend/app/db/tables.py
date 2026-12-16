@@ -152,6 +152,8 @@ class RunRow(WorkspaceOwned, Base):
     recovery_epoch: Mapped[int] = mapped_column(Integer, default=0)
     requires_secrets: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     recovery_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    verification_required: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    verification_attempt_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
 
 class StepRow(WorkspaceOwned, Base):

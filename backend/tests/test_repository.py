@@ -3,7 +3,7 @@ from sqlalchemy import delete, select
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import EventRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
+from app.db.tables import EventRow, RunEvidenceRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -24,7 +24,7 @@ async def test_run_lifecycle_is_persisted(repo):
     )
 
     run = await repo.get_run(run_id)
-    assert run.status == "failed" and run.bug.title == "t"
+    assert run.status == "inconclusive" and run.bug.title == "t"
     assert run.steps[0].healed is True and run.metrics["heals"] == 1
     assert (await repo.list_runs())[0].id == run_id
 
@@ -73,8 +73,8 @@ async def test_finish_run_is_idempotent_and_preserves_first_outcome(repo):
 
     run = await repo.get_run(run_id)
     events = await repo.get_events_after(run_id, 0)
-    assert run.status == "failed"
-    assert run.summary == "First result"
+    assert run.status == "inconclusive"
+    assert run.summary == "The run did not establish a contract-backed verdict: missing_confirmed_contract."
     assert [event.type for event in events].count("run_finished") == 1
 
 
@@ -85,7 +85,7 @@ async def test_orphan_recovery_does_not_close_a_finished_run(repo):
     assert await repo.fail_orphaned_runs() == 0
     run = await repo.get_run(run_id)
     events = await repo.get_events_after(run_id, 0)
-    assert run.status == "passed"
+    assert run.status == "inconclusive"
     assert [event.type for event in events].count("run_finished") == 1
 
 
@@ -478,3 +478,39 @@ async def test_recovery_attempt_limit_closes_a_never_started_run(repo):
 
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+
+
+
+async def test_new_run_cannot_pass_without_a_confirmed_contract(repo):
+    run_id = await repo.create_run("https://example.test", "Verify the confirmation message")
+    await repo.finish_run(run_id, Outcome(status="passed", summary="The model says it passed"))
+    run = await repo.get_run(run_id)
+    assert run.status == "inconclusive"
+    assert run.reason_code == "missing_confirmed_contract"
+
+
+async def test_contract_gate_does_not_override_user_cancellation(repo):
+    run_id = await repo.create_run("https://example.test", "Verify the confirmation message")
+    await repo.finish_run(run_id, Outcome(status="cancelled", summary="User cancelled"))
+    run = await repo.get_run(run_id)
+    assert run.status == "cancelled"
+    assert run.summary == "User cancelled"
+
+
+async def test_verification_evidence_rows_are_append_only(repo):
+    run_id = await repo.create_run("https://example.test", "Verify the confirmation message")
+    async with repo._sessions() as db:
+        row = RunEvidenceRow(
+            evidence_id="evidence-immutable",
+            run_id=run_id,
+            attempt_id="attempt-1",
+            contract_sha256="a" * 64,
+            content_sha256="b" * 64,
+            complete=True,
+            data={},
+        )
+        db.add(row)
+        await db.commit()
+        row.complete = False
+        with pytest.raises(ValueError, match="append-only"):
+            await db.commit()

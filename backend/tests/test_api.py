@@ -117,7 +117,7 @@ def test_full_run_is_stored_and_streamed(tmp_path):
 
         run = wait_until_finished(client, run_id)
         assert run["status"] == "inconclusive" and len(run["steps"]) == 2
-        assert run["reason_code"] == "unsupported_check"
+        assert run["reason_code"] == "missing_confirmed_contract"
         assert run["verdict_version"] == 1
         assert run["requirement_results"][0]["verdict"] == "undetermined"
         assert run["steps"][-1]["status"] == "inconclusive"
@@ -152,7 +152,7 @@ def test_evidence_bundle_contains_report_run_data_and_screenshots(tmp_path):
             assert "screenshots/step_1.png" in names
             report_text = bundle.read("report.md").decode()
             assert "INCONCLUSIVE" in report_text
-            assert "undetermined" in report_text and "unsupported_check" in report_text
+            assert "undetermined" in report_text and "missing_confirmed_contract" in report_text
             exported = json.loads(bundle.read("run.json"))
             assert exported["id"] == run_id
             assert exported["status"] == run["status"]

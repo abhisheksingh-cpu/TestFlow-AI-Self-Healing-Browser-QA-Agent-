@@ -72,6 +72,7 @@ class ContractRequirement(ImmutableModel):
     origin: RequirementOrigin
     check: VerifierCheck | None = None
     timing_trigger: str | None = None
+    trigger_step_sequence: int | None = Field(default=None, ge=0)
     observation_window_ms: int | None = Field(default=None, ge=0)
     support: SupportState
     unsupported_reason: str | None = None
