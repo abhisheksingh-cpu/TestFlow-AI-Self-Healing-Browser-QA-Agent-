@@ -99,6 +99,18 @@ class PlaywrightSession:
         """Install a fresh authority check immediately before each browser operation."""
         self._action_guard = guard
 
+    def set_action_journal(
+        self,
+        begin_intent: Callable[..., Awaitable[str]],
+        finish_intent: Callable[..., Awaitable[bool]],
+    ) -> None:
+        """Attach durable journal callbacks for queued-v1 side-effecting actions."""
+        self._action_journal = (begin_intent, finish_intent)
+
+    def set_action_step(self, step_ordinal: int) -> None:
+        """Bind the durable agent step ordinal before the next action."""
+        self._action_step = step_ordinal
+
     async def abort(self) -> None:
         """Close this run's isolated context when its execution lease is lost."""
         try:
