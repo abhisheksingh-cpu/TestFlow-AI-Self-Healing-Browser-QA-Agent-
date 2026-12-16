@@ -63,6 +63,84 @@ class RunRepository:
             await session.commit()
         return run_id
 
+    async def claim_execution_lease(
+        self, run_id: str, workspace_id: str, actor_id: str | None, *, lease_seconds: int = 900
+    ) -> dict | None:
+        """Acquire the single-writer lease for a newly queued run under its initiating actor."""
+        now = utcnow()
+        token = uuid.uuid4().hex
+        async with self._sessions() as session:
+            if workspace_id != "legacy":
+                workspace = (await session.execute(
+                    select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
+                )).scalar_one_or_none()
+                if workspace is None or actor_id is None:
+                    return None
+                membership = (await session.execute(
+                    select(MembershipRow.id).where(
+                        MembershipRow.workspace_id == workspace_id,
+                        MembershipRow.user_id == actor_id,
+                        MembershipRow.role.in_(("owner", "admin", "member")),
+                    ).with_for_update()
+                )).scalar_one_or_none()
+                if membership is None:
+                    return None
+            row = (await session.execute(
+                select(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.workspace_id == workspace_id,
+                    RunRow.created_by_user_id == actor_id,
+                    RunRow.status == "queued",
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if row is None or (
+                row.recovery_lease_expires_at is not None
+                and row.recovery_lease_expires_at > now
+            ):
+                return None
+            row.recovery_epoch = (row.recovery_epoch or 0) + 1
+            row.recovery_claim_token = token
+            row.recovery_claimed_at = now
+            row.recovery_lease_expires_at = now + timedelta(seconds=lease_seconds)
+            await session.commit()
+            return {
+                "run_id": run_id, "workspace_id": workspace_id,
+                "actor_id": actor_id, "epoch": row.recovery_epoch, "token": token,
+            }
+
+    async def _require_execution_lease(self, session: AsyncSession, grant: dict) -> RunRow:
+        """Lock and validate the exact current lease and the actor's live membership."""
+        workspace_id = grant["workspace_id"]
+        run_id = grant["run_id"]
+        if workspace_id != "legacy":
+            workspace = (await session.execute(
+                select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
+            )).scalar_one_or_none()
+            if workspace is None:
+                raise PermissionError("Workspace no longer exists")
+            membership = (await session.execute(
+                select(MembershipRow.id).where(
+                    MembershipRow.workspace_id == workspace_id,
+                    MembershipRow.user_id == grant["actor_id"],
+                    MembershipRow.role.in_(("owner", "admin", "member")),
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if membership is None:
+                raise PermissionError("The initiating actor no longer has permission to execute this run")
+        row = (await session.execute(
+            select(RunRow).where(
+                RunRow.id == run_id,
+                RunRow.workspace_id == workspace_id,
+                RunRow.created_by_user_id == grant["actor_id"],
+                RunRow.recovery_epoch == grant["epoch"],
+                RunRow.recovery_claim_token == grant["token"],
+                RunRow.recovery_lease_expires_at > utcnow(),
+            ).with_for_update()
+        )).scalar_one_or_none()
+        if row is None:
+            raise PermissionError("The run execution lease is no longer valid")
+        return row
+
     async def create_saved_test(self, name: str, url: str, goal: str) -> SavedTest:
         saved = SavedTestRow(id=uuid.uuid4().hex, name=name, url=url, goal=goal)
         async with self._sessions() as session:
