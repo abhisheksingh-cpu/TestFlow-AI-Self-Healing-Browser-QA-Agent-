@@ -1,7 +1,7 @@
 import { statusLabel } from "@/lib/format";
 import type { RunStatus } from "@/lib/types";
 
-const STYLES: Record<RunStatus, string> = {
+const STYLES: Partial<Record<RunStatus, string>> = {
   queued: "border-neutral-300 bg-white text-neutral-600",
   running: "border-neutral-950 bg-neutral-950 text-white",
   needs_approval: "border-neutral-500 bg-neutral-100 text-neutral-950",
