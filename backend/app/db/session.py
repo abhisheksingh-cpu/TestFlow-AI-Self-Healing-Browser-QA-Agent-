@@ -224,6 +224,9 @@ async def init_db(engine: AsyncEngine) -> None:
                 f"(SELECT workspace_id FROM runs WHERE runs.id = {table_name}.run_id) "
                 "WHERE workspace_id IS NULL"
             )
+        spec_columns = await conn.run_sync(lambda c: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns("run_specs")})
+        if "canonical_json" not in spec_columns:
+            await conn.exec_driver_sql("ALTER TABLE run_specs ADD COLUMN canonical_json TEXT")
         run_columns = await conn.run_sync(lambda c: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns("runs")})
         if "created_by_user_id" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN created_by_user_id VARCHAR(32)")

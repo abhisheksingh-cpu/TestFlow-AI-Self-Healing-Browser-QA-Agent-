@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import (EventRow, RunEvidenceRow, RequirementAssessmentRow, VerificationContractRow, RunSpecRow, RunRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id)
+from app.db.tables import (EventRow, RunEvidenceRow, RequirementAssessmentRow, VerificationContractRow, RunSpecRow, RunRow, UserRow, WorkspaceRow, MembershipRow, ContractReviewDraftRow, ContractConfirmationRow, current_workspace_id, current_actor_id)
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -705,14 +705,16 @@ async def test_queued_v1_claim_can_start_only_once(repo):
 
     grant = await repo.claim_queued_attempt(run_id)
     assert grant is not None
-    assert await repo.start_queued_attempt(grant) is True
+    # A row-exists check is not sufficient: no canonical bytes or confirmation
+    # provenance means this attempt must fail closed before execution.
+    assert await repo.start_queued_attempt(grant) is False
     assert await repo.start_queued_attempt(grant) is False
     assert await repo.claim_queued_attempt(run_id) is None
 
     async with repo._sessions() as db:
         row = await db.get(RunRow, run_id)
-        assert row.status == "running"
-        assert row.execution_started_at is not None
+        assert row.status == "error"
+        assert row.execution_started_at is None
 
 
 async def test_queued_v1_claim_is_not_available_to_legacy_runs(repo):
@@ -732,3 +734,100 @@ async def test_queued_v1_without_persisted_spec_cannot_be_claimed(repo):
         await db.commit()
 
     assert await repo.claim_queued_attempt(run_id) is None
+
+
+async def test_queued_v1_start_revalidates_spec_contract_confirmation_and_identity(repo):
+    import hashlib
+    import json
+    from app.agent.contracts import (
+        ContractRequirement, ContractScope, VerificationContract, VerifierCheck,
+        calculate_contract_sha256,
+    )
+
+    actor_id = "queued-start-actor"
+    workspace_id = "queued-start-workspace"
+    membership_id = "queued-start-membership"
+    draft_id = "queued-start-draft"
+    run_url = "https://example.test/checkout?cart=7"
+    goal = "Verify the dashboard title."
+    async with repo._sessions() as db:
+        db.add(UserRow(id=actor_id, email="queued-start@example.test", password_hash="x"))
+        db.add(WorkspaceRow(id=workspace_id, name="Queued start"))
+        await db.flush()
+        db.add(MembershipRow(
+            id=membership_id, workspace_id=workspace_id, user_id=actor_id, role="owner"
+        ))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set(workspace_id)
+    actor_token = current_actor_id.set(actor_id)
+    try:
+        run_id = await repo.create_run(run_url, goal)
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    start_url = run_url
+    draft_contract = VerificationContract(
+        contract_id="queued-start-contract", version=1, schema_version=2,
+        verbatim_goal=goal, goal_sha256=hashlib.sha256(goal.encode()).hexdigest(),
+        scope=ContractScope(target_origin="https://example.test", start_url=start_url),
+        requirements=(ContractRequirement(
+            requirement_id="title-visible", source_text=goal, kind="outcome",
+            origin="explicit", check=VerifierCheck(
+                verifier_id="page.title", verifier_version="1", expected_json='"Dashboard"'
+            ), support="supported", display_text='The page title is "Dashboard".',
+        ),),
+        verifier_registry_version="1",
+    )
+    digest = calculate_contract_sha256(draft_contract)
+    draft_contract = draft_contract.model_copy(update={"contract_sha256": digest})
+    confirmed_at = "2026-12-16T10:00:00+00:00"
+    confirmed_contract = draft_contract.model_copy(update={
+        "confirmed_by": actor_id, "confirmed_at": confirmed_at,
+    })
+    async with repo._sessions() as db:
+        run = await db.get(RunRow, run_id)
+        run.dispatch_mode = "queued_v1"
+        run.verification_required = True
+        db.add(ContractReviewDraftRow(
+            id=draft_id, workspace_id=workspace_id, contract_sha256=digest,
+            data=draft_contract.model_dump(mode="json"), created_by_user_id=actor_id,
+        ))
+        from datetime import datetime
+        db.add(ContractConfirmationRow(
+            id="queued-start-confirmation", workspace_id=workspace_id,
+            draft_id=draft_id, contract_sha256=digest,
+            confirmed_by_user_id=actor_id,
+            confirmed_at=datetime.fromisoformat(confirmed_at),
+        ))
+        db.add(VerificationContractRow(
+            id="queued-start-contract-row", run_id=run_id, workspace_id=workspace_id,
+            contract_id=confirmed_contract.contract_id, version=confirmed_contract.version,
+            contract_sha256=digest, data=confirmed_contract.model_dump(mode="json"),
+        ))
+        spec = {
+            "spec_version": 1, "run_id": run_id, "workspace_id": workspace_id,
+            "actor_id": actor_id, "membership_id": membership_id, "draft_id": draft_id,
+            "contract": confirmed_contract.model_dump(mode="json"),
+            "contract_id": confirmed_contract.contract_id, "contract_revision": 1,
+            "contract_sha256": digest, "start_url": start_url, "goal": goal,
+            "engine": {"max_steps": 5}, "egress_policy": {},
+            "created_at": "2026-12-16T10:00:00+00:00",
+        }
+        canonical = json.dumps(spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        db.add(RunSpecRow(
+            run_id=run_id, workspace_id=workspace_id, actor_id=actor_id,
+            spec_version=1, contract_id=confirmed_contract.contract_id,
+            contract_revision=1, contract_sha256=digest,
+            spec_sha256=hashlib.sha256(canonical.encode()).hexdigest(),
+            canonical_json=canonical, data=spec,
+        ))
+        await db.commit()
+
+    grant = await repo.claim_queued_attempt(run_id)
+    assert grant is not None
+    assert await repo.start_queued_attempt(grant) is True
+    assert await repo.start_queued_attempt(grant) is False
+    run = await repo.get_run(run_id)
+    assert run.status == "running"

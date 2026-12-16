@@ -3,10 +3,10 @@
 import uuid
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -20,6 +20,7 @@ from app.db.tables import (
     RunEvidenceRow,
     RequirementAssessmentRow,
     MembershipRow,
+    UserRow,
     WorkspaceRow,
     EventRow,
     current_workspace_id,
@@ -56,6 +57,13 @@ class StoredEvent(NamedTuple):
     id: int
     type: str
     data: dict
+
+
+def _utc_datetime(value: datetime) -> datetime:
+    """Normalize database timestamps; SQLite drops timezone offsets on read."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class RunRepository:
@@ -161,6 +169,7 @@ class RunRepository:
             spec = {
                 "spec_version": 1,
                 "run_id": run_id,
+                "draft_id": draft_id,
                 "workspace_id": workspace_id,
                 "actor_id": actor_id,
                 "membership_id": membership.id,
@@ -188,6 +197,7 @@ class RunRepository:
             canonical_spec = json.dumps(
                 spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")
+            canonical_spec_text = canonical_spec.decode("utf-8")
             spec_sha256 = hashlib.sha256(canonical_spec).hexdigest()
             session.add(RunRow(
                 id=run_id, url=start_url, goal=contract.verbatim_goal, status="queued",
@@ -329,40 +339,212 @@ class RunRepository:
             }
 
     async def start_queued_attempt(self, grant: dict) -> bool:
-        """Commit the irreversible queued -> started transition exactly once.
+        """Revalidate the immutable request and current authority before the one-way start.
 
-        An expired claim may be reclaimed before this transition. Once started,
-        the status and timestamp prevent every subsequent dispatcher from
-        claiming or starting this run again.
+        The first statement is a fenced no-op UPDATE: it obtains the run-row write
+        lock on PostgreSQL and starts SQLite's write transaction before any reads.
+        No browser may launch unless this method returns after a confirmed commit.
         """
-        now = utcnow()
         async with self._sessions() as session:
-            await self._require_execution_lease(session, grant)
-            result = await session.execute(
+            dialect = session.bind.dialect.name
+            db_now = func.clock_timestamp() if dialect == "postgresql" else func.current_timestamp()
+
+            # Acquire the run fence before reading any mutable authorization state.
+            fence = await session.execute(
                 update(RunRow).where(
                     RunRow.id == grant["run_id"],
-                    (
-                        ((RunRow.workspace_id == "legacy") | RunRow.workspace_id.is_(None))
-                        if grant["workspace_id"] == "legacy"
-                        else RunRow.workspace_id == grant["workspace_id"]
-                    ),
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
-                    select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
+                    RunRow.cancel_requested.is_(False),
                     RunRow.recovery_epoch == grant["epoch"],
                     RunRow.recovery_claim_token == grant["token"],
-                    RunRow.recovery_lease_expires_at > now,
-                ).values(
-                    status="running",
-                    execution_started_at=now,
-                )
+                    RunRow.recovery_lease_expires_at > db_now,
+                    RunRow.created_by_user_id == grant["actor_id"],
+                    RunRow.created_by_membership_id == grant.get("membership_id"),
+                    RunRow.workspace_id == grant["workspace_id"],
+                ).values(recovery_claimed_at=RunRow.recovery_claimed_at)
             )
-            if result.rowcount != 1:
+            if fence.rowcount != 1:
+                await session.rollback()
+                return False
+
+            workspace_id = grant["workspace_id"]
+            if workspace_id != "legacy":
+                workspace = (await session.execute(
+                    select(WorkspaceRow.id).where(
+                        WorkspaceRow.id == workspace_id
+                    ).with_for_update(read=True)
+                )).scalar_one_or_none()
+                membership = (await session.execute(
+                    select(MembershipRow).where(
+                        MembershipRow.workspace_id == workspace_id,
+                        MembershipRow.user_id == grant["actor_id"],
+                        MembershipRow.id == grant.get("membership_id"),
+                        MembershipRow.role.in_(("owner", "admin", "member")),
+                    ).execution_options(populate_existing=True).with_for_update(read=True)
+                )).scalar_one_or_none()
+                actor = (await session.execute(
+                    select(UserRow.id).where(UserRow.id == grant["actor_id"]).with_for_update(read=True)
+                )).scalar_one_or_none()
+                if workspace is None or membership is None or actor is None:
+                    return await self._reject_queued_start(
+                        session, grant, "initiating_membership_revoked",
+                        "The initiating actor no longer has the confirmed workspace membership."
+                    )
+
+            run = (await session.execute(
+                select(RunRow).where(RunRow.id == grant["run_id"])
+                .execution_options(populate_existing=True).with_for_update()
+            )).scalar_one_or_none()
+            spec = (await session.execute(
+                select(RunSpecRow).where(
+                    RunSpecRow.run_id == grant["run_id"],
+                    RunSpecRow.workspace_id == workspace_id,
+                ).with_for_update()
+            )).scalar_one_or_none()
+            contract_row = (await session.execute(
+                select(VerificationContractRow).where(
+                    VerificationContractRow.run_id == grant["run_id"],
+                    VerificationContractRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+
+            reason = None
+            try:
+                if run is None or spec is None or contract_row is None:
+                    raise ValueError("queued run is missing its immutable spec or contract snapshot")
+                if spec.canonical_json is None or spec.spec_version != 1:
+                    raise ValueError("queued run spec has no supported canonical representation")
+                canonical_bytes = spec.canonical_json.encode("utf-8")
+                if hashlib.sha256(canonical_bytes).hexdigest() != spec.spec_sha256:
+                    raise ValueError("queued run spec hash does not match its canonical bytes")
+                spec_data = json.loads(spec.canonical_json)
+                if spec_data != spec.data:
+                    raise ValueError("queued run spec JSON projection differs from canonical bytes")
+                if (
+                    spec_data.get("spec_version") != 1
+                    or spec_data.get("run_id") != run.id
+                    or spec_data.get("workspace_id") != workspace_id
+                    or spec_data.get("actor_id") != grant["actor_id"]
+                    or spec_data.get("membership_id") != grant.get("membership_id")
+                    or spec.actor_id != grant["actor_id"]
+                    or spec.workspace_id != workspace_id
+                    or spec.contract_id != spec_data.get("contract_id")
+                    or spec.contract_revision != spec_data.get("contract_revision")
+                    or spec.contract_sha256 != spec_data.get("contract_sha256")
+                    or run.url != spec_data.get("start_url")
+                    or run.goal != spec_data.get("goal")
+                ):
+                    raise ValueError("queued run spec identity or run bindings do not match")
+                if spec_data.get("draft_id") is None:
+                    raise ValueError("queued run spec does not identify its confirmed draft")
+                contract = VerificationContract.model_validate(spec_data.get("contract"))
+                stored_contract = VerificationContract.model_validate(contract_row.data)
+                if (
+                    not verify_contract_hash(contract)
+                    or not verify_contract_hash(stored_contract)
+                    or contract.contract_sha256 != spec.contract_sha256
+                    or stored_contract.contract_sha256 != spec.contract_sha256
+                    or contract_row.contract_sha256 != spec.contract_sha256
+                    or contract_row.contract_id != spec.contract_id
+                    or contract_row.version != spec.contract_revision
+                    or contract.model_dump(mode="json") != stored_contract.model_dump(mode="json")
+                    or contract.scope.start_url != spec_data.get("start_url")
+                    or contract.verbatim_goal != spec_data.get("goal")
+                ):
+                    raise ValueError("confirmed contract snapshot does not match the queued run spec")
+                draft = (await session.execute(
+                    select(ContractReviewDraftRow).where(
+                        ContractReviewDraftRow.id == spec_data["draft_id"],
+                        ContractReviewDraftRow.workspace_id == workspace_id,
+                    )
+                )).scalar_one_or_none()
+                confirmation = (await session.execute(
+                    select(ContractConfirmationRow).where(
+                        ContractConfirmationRow.draft_id == spec_data["draft_id"],
+                        ContractConfirmationRow.workspace_id == workspace_id,
+                        ContractConfirmationRow.contract_sha256 == spec.contract_sha256,
+                    )
+                )).scalar_one_or_none()
+                draft_contract = (
+                    VerificationContract.model_validate(draft.data) if draft is not None else None
+                )
+                if (
+                    draft is None
+                    or confirmation is None
+                    or draft.contract_sha256 != spec.contract_sha256
+                    or draft_contract is None
+                    or not verify_contract_hash(draft_contract)
+                    or draft_contract.contract_sha256 != contract.contract_sha256
+                    or confirmation.confirmed_by_user_id != contract.confirmed_by
+                    or _utc_datetime(confirmation.confirmed_at) != _utc_datetime(
+                        datetime.fromisoformat(contract.confirmed_at)
+                    )
+                ):
+                    raise ValueError("queued contract no longer matches its exact human confirmation")
+            except (ValueError, TypeError, KeyError) as exc:
+                reason = str(exc)
+
+            if reason is not None:
+                return await self._reject_queued_start(
+                    session, grant, "queued_spec_invalid",
+                    "Queued execution was rejected because its immutable inputs failed revalidation: " + reason
+                )
+
+            started = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    RunRow.workspace_id == workspace_id,
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    RunRow.cancel_requested.is_(False),
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                    RunRow.recovery_lease_expires_at > db_now,
+                    RunRow.created_by_user_id == grant["actor_id"],
+                    RunRow.created_by_membership_id == grant.get("membership_id"),
+                ).values(status="running", execution_started_at=db_now)
+            )
+            if started.rowcount != 1:
                 await session.rollback()
                 return False
             await session.commit()
             return True
+
+    async def _reject_queued_start(
+        self, session: AsyncSession, grant: dict, reason_code: str, summary: str
+    ) -> bool:
+        """Close a definitively invalid queued spec under its exact current fence."""
+        result = await session.execute(
+            update(RunRow).where(
+                RunRow.id == grant["run_id"],
+                RunRow.dispatch_mode == "queued_v1",
+                RunRow.status == "queued",
+                RunRow.execution_started_at.is_(None),
+                RunRow.recovery_epoch == grant["epoch"],
+                RunRow.recovery_claim_token == grant["token"],
+            ).values(
+                status="error", summary=summary,
+                metrics={"reason_code": reason_code},
+                finished_at=utcnow(),
+                recovery_claimed_at=None,
+                recovery_lease_expires_at=None,
+                recovery_claim_token=None,
+                recovery_epoch=RunRow.recovery_epoch + 1,
+            )
+        )
+        if result.rowcount != 1:
+            await session.rollback()
+            return False
+        session.add(EventRow(
+            run_id=grant["run_id"], workspace_id=grant["workspace_id"],
+            type="run_finished",
+            data=Outcome(status="error", summary=summary).model_dump(),
+        ))
+        await session.commit()
+        return False
 
     async def claim_execution_lease(
         self, run_id: str, workspace_id: str, actor_id: str | None, *, lease_seconds: int = 900
