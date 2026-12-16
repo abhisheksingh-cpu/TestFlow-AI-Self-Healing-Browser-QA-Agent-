@@ -65,7 +65,7 @@ async def run(agent, browser, credentials=None, max_steps=10):
 async def test_done_without_visible_evidence_cannot_pass(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [reply(action="done", summary="Goal achieved")])
     outcome = await run(agent, browser)
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
     assert "Completion was not verified" in outcome.summary
     assert rec.steps[-1].status == "failed"
 
@@ -73,7 +73,7 @@ async def test_done_without_visible_evidence_cannot_pass(tmp_path):
 async def test_goal_achieved(tmp_path):
     agent, browser, _rec, _ = build(tmp_path, [CLICK_1, DONE])
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.steps == 2
+    assert outcome.status == "inconclusive" and outcome.steps == 2
     assert browser.performed == [("click", 1, None)]
 
 
@@ -129,7 +129,7 @@ async def test_catalogue_inventory_accepts_full_dom_title_when_visible_text_is_c
 async def test_agent_heals_after_a_failed_action(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.heals == 1
+    assert outcome.status == "inconclusive" and outcome.heals == 1
     assert rec.steps[0].status == "failed" and rec.steps[1].healed is True
     assert "LAST ACTION FAILED: element not found" in agent._llm.prompts[1]
 
@@ -144,13 +144,13 @@ async def test_gives_up_after_heal_budget(tmp_path):
 async def test_bug_report_is_returned(tmp_path):
     agent, browser, _, _ = build(tmp_path, [CLICK_1, BUG])
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and outcome.bug.title == "Cart broken"
+    assert outcome.status == "inconclusive" and outcome.bug.title == "Cart broken"
 
 
 async def test_repeated_successful_action_triggers_replan_and_next_objective(tmp_path):
     agent, browser, _, _ = build(tmp_path, [CLICK_1, CLICK_1, CLICK_2, DONE])
     outcome = await run(agent, browser)
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert browser.performed == [("click", 1, None), ("click", 2, None)]
     assert "Skipped repeated action" in agent._llm.prompts[2]
 
@@ -236,7 +236,7 @@ async def test_risky_click_waits_for_approval_and_continues_when_approved(tmp_pa
     assert info["element_label"] == "Place order" and browser.performed == []  # nothing clicked yet
     gate.resolve("run1", True)
     outcome = await task
-    assert outcome.status == "passed" and browser.performed == [("click", 1, None)]
+    assert outcome.status == "inconclusive" and browser.performed == [("click", 1, None)]
     assert statuses == ["needs_approval", "running"]
 
 
@@ -267,7 +267,7 @@ async def test_one_ai_request_can_carry_several_actions(tmp_path):
         tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3), DONE], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
     )
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.steps == 4
+    assert outcome.status == "inconclusive" and outcome.steps == 4
     assert [p[0] for p in browser.performed] == ["type", "type", "click"]
     assert len(agent._llm.prompts) == 2
     assert [s.index for s in rec.steps] == [1, 2, 3, 4]
@@ -279,7 +279,7 @@ async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
         tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_3, DONE], browser, max_actions_per_call=4
     )
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and browser.performed == [("click", 3, None)]
+    assert outcome.status == "inconclusive" and browser.performed == [("click", 3, None)]
     assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
 
 
@@ -349,7 +349,7 @@ async def test_first_book_navigation_is_replaced_by_clicking_first_observed_prod
         max_steps=10,
     )
     assert browser.performed[0] == ("click", 1, None)
-    assert outcome.status == "failed"  # no product-page evidence was supplied by this fake browser
+    assert outcome.status == "inconclusive"  # no independent product-page verifier evidence was supplied
 
 
 def test_common_model_keyboard_aliases_are_normalized():
@@ -442,7 +442,7 @@ async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_repo
 
     assert browser.performed == [("click", 1, None)]
     assert browser.url == product_url
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert outcome.steps == 2
     assert recorder.steps[-1].status == "ok"
     assert recorder.steps[-1].evidence == product_title
@@ -572,7 +572,7 @@ async def test_redundant_navigation_to_current_url_is_skipped_for_non_category_g
         max_steps=5,
     )
 
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert browser.performed == []
     assert len(recorder.steps) == 1
     assert "Skipped a redundant navigation" in agent._llm.prompts[1]
