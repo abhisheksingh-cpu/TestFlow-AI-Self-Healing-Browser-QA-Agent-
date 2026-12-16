@@ -269,7 +269,7 @@ class RunRepository:
             await session.commit()
         return run_id
 
-    async def request_queued_v1_cancellation(self, run_id: str) -> str | None:
+    async def request_queued_v1_cancellation(self, run_id: str, *, _retry: bool = True) -> str | None:
         """Persist cancellation for queued-v1 work without relying on local tasks."""
         now = utcnow()
         async with self._sessions() as session:
@@ -295,7 +295,7 @@ class RunRepository:
                 ))
                 if result.rowcount != 1:
                     await session.rollback()
-                    return None
+                    return await self.request_queued_v1_cancellation(run_id, _retry=False) if _retry else None
                 session.add(EventRow(
                     run_id=run_id, workspace_id=row.workspace_id, type="run_finished",
                     data={"status": "cancelled", "summary": "Cancelled before execution started."},
@@ -310,6 +310,8 @@ class RunRepository:
                 ).values(cancel_requested=True))
                 if result.rowcount != 1:
                     await session.rollback()
+                    if _retry:
+                        return await self.request_queued_v1_cancellation(run_id, _retry=False)
                     return "requested" if row.cancel_requested else None
                 session.add(EventRow(
                     run_id=run_id, workspace_id=row.workspace_id, type="cancel_requested",
