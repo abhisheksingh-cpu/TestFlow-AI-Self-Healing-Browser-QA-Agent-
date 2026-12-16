@@ -211,7 +211,6 @@ async def create_contract_draft(
         # internals or affect normal run creation and verdict resolution.
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
     except Exception:
-        log.exception("Unexpected shadow contract compilation failure")
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
 
     return ContractDraftResponse(status="draft", draft=draft)
