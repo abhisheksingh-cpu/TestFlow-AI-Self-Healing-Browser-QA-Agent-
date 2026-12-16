@@ -15,6 +15,7 @@ export interface Outcome {
   status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
   duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
   llm_seconds?: number; est_cost_usd?: number | null;
+  reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface RunSummary {
   id: string; url: string; goal: string; status: RunStatus; created_at: string;
