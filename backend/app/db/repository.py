@@ -766,7 +766,11 @@ class RunRepository:
                 # Keep active workers untouched. Expired running/approval states
                 # have unknown external outcomes and must never be replayed.
                 now = utcnow()
-                if row.recovery_lease_expires_at is not None and row.recovery_lease_expires_at > now:
+                lease_expires = row.recovery_lease_expires_at
+                # SQLite returns timezone-aware columns as naive datetimes.
+                if lease_expires is not None and lease_expires.tzinfo is None:
+                    lease_expires = lease_expires.replace(tzinfo=now.tzinfo)
+                if lease_expires is not None and lease_expires > now:
                     continue
                 has_steps = (await session.execute(
                     select(StepRow.id).where(StepRow.run_id == row.id).limit(1)
