@@ -1025,3 +1025,105 @@ async def test_queued_v1_reaper_closes_claim_exhausted_never_started_attempt(rep
     run = await repo.get_run(run_id)
     assert run.status == "error"
     assert "claim attempts" in run.summary
+
+
+async def test_queued_v1_action_journal_unknown_forces_inconclusive_and_is_append_only(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import ActionIntentRow, ActionOutcomeRow, utcnow
+
+    actor_id = "journal-actor"
+    run_id = await repo.create_run("https://example.test/checkout", "Submit an order")
+    token = "journal-lease-token"
+    async with repo._sessions() as db:
+        db.add(UserRow(id=actor_id, email="journal-actor@example.test", password_hash="x"))
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1",
+            status="running",
+            created_by_user_id=actor_id,
+            recovery_epoch=4,
+            recovery_claim_token=token,
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await db.commit()
+
+    grant = {
+        "run_id": run_id,
+        "workspace_id": "legacy",
+        "actor_id": actor_id,
+        "membership_id": None,
+        "epoch": 4,
+        "token": token,
+        "dispatch_mode": "queued_v1",
+    }
+    intent_id = await repo.begin_action_intent(
+        grant,
+        step_ordinal=1,
+        action_kind="click",
+        locator_hash="a" * 64,
+        value_fingerprint=None,
+        page_origin_path="https://example.test/checkout",
+        action_fingerprint="b" * 64,
+    )
+    assert await repo.finish_action_intent(
+        grant, intent_id, outcome="unknown", reason_code="browser_dispatch_error",
+        error_class="TimeoutError",
+    )
+    assert not await repo.finish_action_intent(grant, intent_id, outcome="succeeded")
+
+    await repo.finish_run(run_id, Outcome(status="passed", summary="The agent said it passed"), lease_grant=grant)
+    run = await repo.get_run(run_id)
+    assert run.status == "inconclusive"
+    assert run.metrics["reason_code"] == "ACTION_OUTCOME_UNKNOWN"
+
+    async with repo._sessions() as db:
+        with pytest.raises(Exception):
+            await db.execute(
+                update(ActionIntentRow).where(ActionIntentRow.id == intent_id).values(action_kind="type")
+            )
+            await db.commit()
+        await db.rollback()
+        with pytest.raises(Exception):
+            await db.execute(delete(ActionIntentRow).where(ActionIntentRow.id == intent_id))
+            await db.commit()
+        await db.rollback()
+        outcome = await db.get(ActionOutcomeRow, intent_id)
+        assert outcome.outcome == "unknown"
+
+
+async def test_queued_v1_finalizer_closes_open_action_intent_as_unknown(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import ActionOutcomeRow, utcnow
+
+    actor_id = "journal-open-actor"
+    run_id = await repo.create_run("https://example.test/checkout", "Submit an order")
+    token = "journal-open-token"
+    async with repo._sessions() as db:
+        db.add(UserRow(id=actor_id, email="journal-open@example.test", password_hash="x"))
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1",
+            status="running",
+            created_by_user_id=actor_id,
+            recovery_epoch=3,
+            recovery_claim_token=token,
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await db.commit()
+
+    grant = {
+        "run_id": run_id, "workspace_id": "legacy", "actor_id": actor_id,
+        "membership_id": None, "epoch": 3, "token": token, "dispatch_mode": "queued_v1",
+    }
+    intent_id = await repo.begin_action_intent(
+        grant, step_ordinal=1, action_kind="type", locator_hash="c" * 64,
+        value_fingerprint="d" * 64, page_origin_path="https://example.test/checkout",
+        action_fingerprint="e" * 64,
+    )
+    await repo.finish_run(run_id, Outcome(status="passed", summary="Must not pass"), lease_grant=grant)
+    run = await repo.get_run(run_id)
+    assert run.status == "inconclusive"
+    async with repo._sessions() as db:
+        outcome = await db.get(ActionOutcomeRow, intent_id)
+        assert outcome.outcome == "unknown"
+        assert outcome.recorded_by == "finalizer"
