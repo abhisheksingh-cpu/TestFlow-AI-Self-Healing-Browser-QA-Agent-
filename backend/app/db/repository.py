@@ -169,6 +169,7 @@ class RunRepository:
                 RunRow.recovery_epoch == grant["epoch"],
                 RunRow.recovery_claim_token == grant["token"],
                 RunRow.recovery_lease_expires_at > utcnow(),
+                RunRow.status.in_(("queued", "running", "needs_approval")),
             ).with_for_update()
         )).scalar_one_or_none()
         if row is None:
