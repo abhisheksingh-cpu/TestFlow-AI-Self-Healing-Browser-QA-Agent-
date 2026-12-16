@@ -107,7 +107,7 @@ def test_unconfirmed_contract_cannot_pass():
 def test_missing_contract_cannot_pass():
     assert validate_contract_result(
         contract_data=None, stored_contract_sha256=None, run_id="run-1",
-        attempt_id="attempt-1", evidence_data=[], assessment_data=[]
+        run_url="https://app.example", attempt_id="attempt-1", evidence_data=[], assessment_data=[]
     ) == ("inconclusive", "missing_confirmed_contract")
 
 
