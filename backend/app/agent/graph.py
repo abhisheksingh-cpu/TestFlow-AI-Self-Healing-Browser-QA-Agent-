@@ -765,6 +765,9 @@ class GraphAgent(Agent):
             element = self._element(state, action)
             try:
                 value = substitute_placeholders(action.value, credentials) if action.value else None
+                set_action_step = getattr(browser, "set_action_step", None)
+                if set_action_step is not None:
+                    set_action_step(state["step_index"])
                 await rec.event("action_intent", {
                     "step_index": state["step_index"],
                     "action": action.action,
