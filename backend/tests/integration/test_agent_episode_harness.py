@@ -390,7 +390,9 @@ async def test_policy_injected_episodes_match_independent_oracle(
             }
 
         predicted = actual_status == "passed"
-        if predicted and achieved:
+        if actual_status == "inconclusive":
+            confusion["inconclusive"] += 1
+        elif predicted and achieved:
             confusion["true_positive"] += 1
         elif predicted and not achieved:
             confusion["false_positive"] += 1
