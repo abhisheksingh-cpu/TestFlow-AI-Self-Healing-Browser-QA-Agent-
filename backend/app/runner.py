@@ -227,7 +227,7 @@ class RunManager:
                     )
                     if not alive:
                         log.error("Execution lease lost for run %s; terminating its browser session", run_id)
-                        browser = active_browser.get("session")
+                        browser = active_browser.get(run_id)
                         abort = getattr(browser, "abort", None)
                         if abort is not None:
                             try:
