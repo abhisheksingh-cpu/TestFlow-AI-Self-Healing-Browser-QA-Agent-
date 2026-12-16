@@ -33,7 +33,7 @@ class RemainingTextLLM:
 
     async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
         self.calls += 1
-        masked = json.loads(prompt.split("The goal is supplied as a JSON string:\\n", 1)[1].split("\\nReturn JSON only.", 1)[0])
+        masked = json.loads(prompt.split("The goal is supplied as a JSON string:\n", 1)[1].split("\nReturn JSON only.", 1)[0])
         spans = []
         start = None
         for index, char in enumerate(masked + " "):
