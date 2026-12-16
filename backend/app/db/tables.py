@@ -286,8 +286,8 @@ class ActionOutcomeRow(WorkspaceOwned, Base):
         ),
     )
 
-    intent_id: Mapped[str] = mapped_column(ForeignKey("action_intents.id"), primary_key=True)
-    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    intent_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
     outcome: Mapped[str] = mapped_column(String(16), nullable=False)
     reason_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_class: Mapped[str | None] = mapped_column(String(80), nullable=True)
