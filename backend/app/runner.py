@@ -170,7 +170,7 @@ class RunManager:
         run_id = await self._repo.create_run(url, request.goal, requires_secrets=bool(request.credentials))
         lease_grant = await self._repo.claim_execution_lease(run_id, workspace_id, actor_id)
         if lease_grant is None:
-            raise RuntimeError("TestFlow could not acquire execution authority for this run")
+            raise PermissionError("The initiating actor no longer has execution permission in this workspace")
         max_steps = min(request.max_steps or self._settings.max_steps_default, 30)
         pagination_scope = request.pagination_scope.model_dump(mode="json") if request.pagination_scope is not None else None
         task = asyncio.create_task(
