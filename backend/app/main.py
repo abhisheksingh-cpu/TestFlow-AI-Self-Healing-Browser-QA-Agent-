@@ -37,14 +37,19 @@ async def _sweep_interrupted_runs(repo: RunRepository, manager: RunManager) -> N
     """Periodically close expired unknown-outcome runs and restart safe queued runs."""
     while True:
         await asyncio.sleep(30)
-        closed = await repo.fail_orphaned_runs()
-        recovered = await manager.recover_interrupted_runs()
-        if closed or recovered:
-            log.warning(
-                "Recovery sweep closed %d unknown-outcome run(s) and restarted %d never-started run(s)",
-                closed,
-                recovered,
-            )
+        try:
+            closed = await repo.fail_orphaned_runs()
+            recovered = await manager.recover_interrupted_runs()
+            if closed or recovered:
+                log.warning(
+                    "Recovery sweep closed %d unknown-outcome run(s) and restarted %d never-started run(s)",
+                    closed,
+                    recovered,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Interrupted-run recovery sweep failed; the next interval will retry")
 
 
 def create_app(
