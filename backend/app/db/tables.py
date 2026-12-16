@@ -81,6 +81,57 @@ class ActivityRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class VerificationContractRow(WorkspaceOwned, Base):
+    """Immutable, versioned acceptance contract attached to a run."""
+
+    __tablename__ = "verification_contracts"
+    __table_args__ = (
+        UniqueConstraint("run_id", "contract_id", "version"),
+        UniqueConstraint("contract_sha256"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    contract_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RunEvidenceRow(WorkspaceOwned, Base):
+    """Append-only evidence metadata; binary artifacts remain in their existing stores."""
+
+    __tablename__ = "run_evidence"
+    __table_args__ = (
+        UniqueConstraint("run_id", "attempt_id", "evidence_id"),
+    )
+
+    evidence_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    attempt_id: Mapped[str] = mapped_column(String(64), index=True)
+    contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    complete: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RequirementAssessmentRow(WorkspaceOwned, Base):
+    """Append-only verifier assessment scoped to a requirement and execution attempt."""
+
+    __tablename__ = "requirement_assessments"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    attempt_id: Mapped[str] = mapped_column(String(64), index=True)
+    contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    requirement_id: Mapped[str] = mapped_column(String(120), index=True)
+    verdict: Mapped[str] = mapped_column(String(16))
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RunRow(WorkspaceOwned, Base):
     __tablename__ = "runs"
 
