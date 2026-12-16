@@ -1007,3 +1007,42 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 @media (prefers-reduced-motion: reduce) {
   .coworker-app *, .coworker-app *::before, .coworker-app *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+
+
+/* Chat refinement: remove the brown treatment and return to TestFlow's green palette. */
+.coworker-conversation .chat-assistant {
+  color: #34483a !important;
+  border-color: #e7eee8 !important;
+  background: transparent !important;
+}
+.coworker-conversation .chat-user {
+  color: #245235 !important;
+  background: #eef6ef !important;
+  border: 1px solid #d9e9dc !important;
+  border-radius: 16px 16px 5px 16px !important;
+}
+.coworker-conversation .companion-compose {
+  border-color: #dce9df !important;
+  background: #fbfdfb !important;
+  box-shadow: 0 3px 12px rgba(32, 80, 48, .04) !important;
+}
+.coworker-conversation .companion-input {
+  color: #17211d !important;
+}
+.coworker-conversation .companion-send {
+  background: #287747 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.coworker-conversation .companion-send:hover {
+  background: #1f633a !important;
+}
+.coworker-conversation .chat-markdown strong,
+.coworker-conversation .chat-markdown h1,
+.coworker-conversation .chat-markdown h2,
+.coworker-conversation .chat-markdown h3 {
+  color: #243b2c !important;
+}
+.coworker-conversation .chat-markdown a {
+  color: #287747 !important;
+}
