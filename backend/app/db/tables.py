@@ -94,6 +94,7 @@ class RunRow(WorkspaceOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    created_by_membership_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     recovery_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     recovery_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     recovery_claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
