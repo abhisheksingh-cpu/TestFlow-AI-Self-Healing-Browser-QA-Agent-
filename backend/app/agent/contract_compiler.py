@@ -190,6 +190,11 @@ async def compile_goal_draft(
         check: VerifierCheck | None = None
         unsupported_reason = item.unsupported_reason
         support = item.support
+        if item.kind != "outcome" and support == "supported":
+            support = "unsupported"
+            unsupported_reason = (
+                "This verifier registry cannot yet establish precondition, action, or invariant semantics."
+            )
         if support == "supported":
             if not item.verifier_id or not item.verifier_version or item.expected is None:
                 support = "unsupported"
@@ -233,6 +238,22 @@ async def compile_goal_draft(
             raise ContractCompilationError("an unmapped span is outside the goal")
         unmapped.append((span.start, span.end))
     _validate_coverage(goal, all_spans + unmapped)
+    for start, end in unmapped:
+        source_text = goal[start:end]
+        reason = "This goal text was not mapped to a typed requirement by the compiler."
+        requirements.append(
+            ContractRequirement(
+                requirement_id=f"req-{len(requirements) + 1}",
+                source_spans=(SourceSpan(start=start, end=end),),
+                source_text=source_text,
+                kind="unmapped",
+                origin="inferred",
+                check=None,
+                support="unsupported",
+                unsupported_reason=reason,
+                display_text=f"Not checked: {reason}",
+            )
+        )
 
     contract = VerificationContract(
         contract_id=str(uuid.uuid4()),
