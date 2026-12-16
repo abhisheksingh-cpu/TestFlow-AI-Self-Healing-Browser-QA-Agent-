@@ -74,6 +74,116 @@ class RunRepository:
         self._sessions = sessions
 
 
+
+    async def begin_action_intent(
+        self, grant: dict, *, step_ordinal: int, action_kind: str,
+        locator_hash: str | None, value_fingerprint: str | None,
+        page_origin_path: str, action_fingerprint: str, attempt_no: int = 1,
+    ) -> str:
+        """Commit one fenced action intent before a side-effecting browser call."""
+        if step_ordinal < 1 or attempt_no != 1:
+            raise ValueError("Queued-v1 action ordinals must be positive and single-attempt")
+        intent_id = uuid.uuid4().hex
+        async with self._sessions() as session:
+            run = await self._require_execution_lease(session, grant)
+            if run.dispatch_mode != "queued_v1" or run.status != "running" or run.cancel_requested:
+                raise PermissionError("Action intent refused: queued execution is not authorized")
+            row = ActionIntentRow(
+                id=intent_id,
+                run_id=grant["run_id"],
+                workspace_id=grant["workspace_id"],
+                actor_id=grant["actor_id"],
+                step_ordinal=step_ordinal,
+                attempt_no=attempt_no,
+                action_kind=action_kind,
+                effect_class="side_effecting",
+                locator_hash=locator_hash,
+                value_fingerprint=value_fingerprint,
+                page_origin_path=page_origin_path[:512],
+                action_fingerprint=action_fingerprint,
+                lease_epoch=grant["epoch"],
+                worker_id=hashlib.sha256(grant["token"].encode()).hexdigest()[:16],
+            )
+            session.add(row)
+            await session.commit()
+        return intent_id
+
+    async def finish_action_intent(
+        self, grant: dict, intent_id: str, *, outcome: str,
+        reason_code: str | None = None, error_class: str | None = None,
+    ) -> bool:
+        """Append the first terminal outcome; a stale worker cannot beat a reaper fence."""
+        if outcome not in {"not_sent", "succeeded", "unknown"}:
+            raise ValueError("Invalid action journal outcome")
+        async with self._sessions() as session:
+            intent = (await session.execute(
+                select(ActionIntentRow).where(
+                    ActionIntentRow.id == intent_id,
+                    ActionIntentRow.run_id == grant["run_id"],
+                    ActionIntentRow.workspace_id == grant["workspace_id"],
+                    ActionIntentRow.actor_id == grant["actor_id"],
+                    ActionIntentRow.lease_epoch == grant["epoch"],
+                )
+            )).scalar_one_or_none()
+            if intent is None:
+                return False
+            run = (await session.execute(
+                select(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    RunRow.workspace_id == grant["workspace_id"],
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                    RunRow.created_by_user_id == grant["actor_id"],
+                )
+            )).scalar_one_or_none()
+            if run is None:
+                return False
+            existing = await session.get(ActionOutcomeRow, intent_id)
+            if existing is not None:
+                return False
+            session.add(ActionOutcomeRow(
+                intent_id=intent_id,
+                run_id=grant["run_id"],
+                workspace_id=grant["workspace_id"],
+                outcome=outcome,
+                reason_code=reason_code,
+                error_class=error_class,
+                recorded_by="worker",
+                lease_epoch=grant["epoch"],
+            ))
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                return False
+            return True
+
+    async def _close_open_action_intents(
+        self, session: AsyncSession, run_id: str, workspace_id: str,
+        *, lease_epoch: int, recorded_by: str,
+    ) -> int:
+        intents = (await session.execute(
+            select(ActionIntentRow)
+            .outerjoin(ActionOutcomeRow, ActionOutcomeRow.intent_id == ActionIntentRow.id)
+            .where(
+                ActionIntentRow.run_id == run_id,
+                ActionIntentRow.workspace_id == workspace_id,
+                ActionOutcomeRow.intent_id.is_(None),
+            )
+        )).scalars().all()
+        for intent in intents:
+            session.add(ActionOutcomeRow(
+                intent_id=intent.id,
+                run_id=run_id,
+                workspace_id=workspace_id,
+                outcome="unknown",
+                reason_code="worker_lost_with_open_intent",
+                error_class=None,
+                recorded_by=recorded_by,
+                lease_epoch=lease_epoch,
+            ))
+        return len(intents)
+
     async def create_queued_run_spec(
         self, *, draft_id: str, contract_sha256: str, idempotency_key: str,
         max_steps: int, settings,
