@@ -417,3 +417,28 @@ async def test_readded_member_does_not_regain_authority_over_an_old_run(repo):
 async def test_only_system_recovery_principal_can_discover_candidates(repo):
     with pytest.raises(PermissionError, match="system-recovery"):
         await repo.list_recoverable_runs(principal="workspace-user")
+
+
+async def test_orphan_sweeper_preserves_a_run_with_a_live_execution_lease(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    assert await repo.set_status(run_id, "running", lease_grant=grant) is True
+
+    assert await repo.fail_orphaned_runs() == 0
+    assert (await repo.get_run(run_id)).status == "running"
+
+
+async def test_recovery_attempt_limit_closes_a_never_started_run(repo):
+    from sqlalchemy import update
+    from app.db.tables import RunRow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(recovery_attempts=3)
+        )
+        await db.commit()
+
+    assert await repo.fail_orphaned_runs() == 1
+    assert (await repo.get_run(run_id)).status == "error"
