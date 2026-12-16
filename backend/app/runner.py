@@ -249,6 +249,7 @@ class RunManager:
             if heartbeat_task is not None:
                 heartbeat_task.cancel()
                 await asyncio.gather(heartbeat_task, return_exceptions=True)
+            getattr(self, "_active_browser_sessions", {}).pop(run_id, None)
             current_actor_id.reset(actor_token)
             current_workspace_id.reset(workspace_token)
             if execution_grant is not None:
