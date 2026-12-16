@@ -20,6 +20,11 @@ class RunMetrics:
     input_tokens: int = 0
     output_tokens: int = 0
     llm_seconds: float = 0.0
+    action_intents: int = 0
+    action_succeeded: int = 0
+    action_not_sent: int = 0
+    action_unknown: int = 0
+    action_probe_fallbacks: int = 0
 
 
 _current: ContextVar[RunMetrics | None] = ContextVar("run_metrics", default=None)
