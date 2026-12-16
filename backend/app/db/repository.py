@@ -467,7 +467,8 @@ class RunRepository:
             await session.commit()
             return {
                 "run_id": run_id, "workspace_id": workspace_id or "legacy",
-                "actor_id": actor_id, "epoch": claimed, "token": token,
+                "actor_id": actor_id, "membership_id": row.created_by_membership_id,
+                "epoch": claimed, "token": token,
             }
 
     async def heartbeat_execution_lease(
@@ -748,21 +749,30 @@ class RunRepository:
             rows = list(result.scalars())
             closed = 0
             for row in rows:
-                # Only a queued run with no recorded steps and no secret dependency
-                # can be safely restarted after process loss. A ready checkpoint does
-                # not recreate the browser, cookies, storage, or remote account state.
+                # Keep active workers untouched. Expired running/approval states
+                # have unknown external outcomes and must never be replayed.
+                now = utcnow()
+                if row.recovery_lease_expires_at is not None and row.recovery_lease_expires_at > now:
+                    continue
                 has_steps = (await session.execute(
                     select(StepRow.id).where(StepRow.run_id == row.id).limit(1)
                 )).scalar_one_or_none()
+                membership_ok = row.workspace_id == "legacy"
+                if row.workspace_id != "legacy" and row.created_by_user_id is not None:
+                    membership_ok = (await session.execute(
+                        select(MembershipRow.id).where(
+                            MembershipRow.workspace_id == row.workspace_id,
+                            MembershipRow.user_id == row.created_by_user_id,
+                            MembershipRow.id == row.created_by_membership_id,
+                            MembershipRow.role.in_(("owner", "admin", "member")),
+                        )
+                    )).scalar_one_or_none() is not None
                 if (
                     row.status == "queued"
                     and not row.requires_secrets
                     and has_steps is None
                     and row.recovery_attempts < 3
-                    and (
-                        row.recovery_lease_expires_at is None
-                        or row.recovery_lease_expires_at > utcnow()
-                    )
+                    and membership_ok
                 ):
                     continue
                 summary = "Server restarted before the run finished; this run needs review because no safe checkpoint was available"
