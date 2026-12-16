@@ -63,6 +63,7 @@ def _reject_verification_record_mutations(session, flush_context, instances):
     immutable_types = (
         VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
         ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
+        ActionIntentRow, ActionOutcomeRow,
     )
     if any(isinstance(obj, immutable_types) for obj in session.deleted):
         raise ValueError("Verification contracts, evidence and assessments are append-only")
