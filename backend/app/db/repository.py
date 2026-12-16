@@ -108,6 +108,8 @@ class RunRepository:
                 ).with_for_update()
             )).scalar_one_or_none()
             if row is None or (
+                workspace_id != "legacy" and row.created_by_membership_id != membership
+            ) or (
                 row.recovery_lease_expires_at is not None
                 and row.recovery_lease_expires_at > now
             ):
@@ -119,7 +121,8 @@ class RunRepository:
             await session.commit()
             return {
                 "run_id": run_id, "workspace_id": workspace_id,
-                "actor_id": actor_id, "epoch": row.recovery_epoch, "token": token,
+                "actor_id": actor_id, "membership_id": row.created_by_membership_id,
+                "epoch": row.recovery_epoch, "token": token,
             }
 
     async def _require_execution_lease(self, session: AsyncSession, grant: dict) -> RunRow:
@@ -139,13 +142,14 @@ class RunRepository:
                     MembershipRow.role.in_(("owner", "admin", "member")),
                 ).with_for_update()
             )).scalar_one_or_none()
-            if membership is None:
+            if membership is None or membership != grant.get("membership_id"):
                 raise PermissionError("The initiating actor no longer has permission to execute this run")
         row = (await session.execute(
             select(RunRow).where(
                 RunRow.id == run_id,
                 RunRow.workspace_id == workspace_id,
                 RunRow.created_by_user_id == grant["actor_id"],
+                RunRow.created_by_membership_id == grant.get("membership_id"),
                 RunRow.recovery_epoch == grant["epoch"],
                 RunRow.recovery_claim_token == grant["token"],
                 RunRow.recovery_lease_expires_at > utcnow(),
@@ -359,6 +363,7 @@ class RunRepository:
             membership = select(MembershipRow.id).where(
                 MembershipRow.workspace_id == RunRow.workspace_id,
                 MembershipRow.user_id == RunRow.created_by_user_id,
+                MembershipRow.id == RunRow.created_by_membership_id,
                 MembershipRow.role.in_(("owner", "admin", "member")),
             ).exists()
             has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
@@ -417,7 +422,12 @@ class RunRepository:
             row = (await session.execute(
                 select(RunRow).where(RunRow.id == run_id).with_for_update()
             )).scalar_one_or_none()
-            if row is None or row.workspace_id != workspace_id or row.created_by_user_id != actor_id:
+            if (
+                row is None
+                or row.workspace_id != workspace_id
+                or row.created_by_user_id != actor_id
+                or (workspace_id != "legacy" and row.created_by_membership_id != membership)
+            ):
                 return None
             has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
             conditions = [
@@ -433,6 +443,7 @@ class RunRepository:
                 current_membership = select(MembershipRow.id).where(
                     MembershipRow.workspace_id == workspace_id,
                     MembershipRow.user_id == actor_id,
+                    MembershipRow.id == RunRow.created_by_membership_id,
                     MembershipRow.role.in_(("owner", "admin", "member")),
                 ).exists()
                 conditions.append(current_membership)
@@ -467,6 +478,7 @@ class RunRepository:
             current_membership = select(MembershipRow.id).where(
                 MembershipRow.workspace_id == RunRow.workspace_id,
                 MembershipRow.user_id == RunRow.created_by_user_id,
+                MembershipRow.id == RunRow.created_by_membership_id,
                 MembershipRow.role.in_(("owner", "admin", "member")),
             ).exists()
             current_workspace = select(WorkspaceRow.id).where(
@@ -479,7 +491,7 @@ class RunRepository:
                     RunRow.recovery_epoch == epoch,
                     RunRow.recovery_claim_token == token,
                     RunRow.recovery_lease_expires_at > now,
-                    RunRow.status.in_(("queued", "running")),
+                    RunRow.status.in_(("queued", "running", "needs_approval")),
                     ((RunRow.workspace_id == "legacy") | (current_workspace & current_membership)),
                 ).values(
                     recovery_claimed_at=now,
