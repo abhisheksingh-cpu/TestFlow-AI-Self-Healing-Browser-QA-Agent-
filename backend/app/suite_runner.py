@@ -112,8 +112,16 @@ class SuiteRunManager:
 
                     if status not in TERMINAL_RUNS:
                         await self._runs.cancel(run_id)
-                        result.status = "inconclusive"
-                        result.summary = "Could not verify: the child run exceeded the suite wait budget."
+                        # Re-read after cancellation: a verified failure may have
+                        # completed concurrently with the suite deadline.
+                        status_after_cancel = await self._repo.get_status(run_id)
+                        if status_after_cancel in TERMINAL_RUNS:
+                            detail = await self._repo.get_run(run_id)
+                            result.status = status_after_cancel
+                            result.summary = detail.summary if detail else "Run finished; details are unavailable."
+                        else:
+                            result.status = "inconclusive"
+                            result.summary = "Could not verify: the child run exceeded the suite wait budget."
                     else:
                         detail = await self._repo.get_run(run_id)
                         result.status = status
