@@ -191,9 +191,9 @@ async def compile_goal_draft(
         unsupported_reason = item.unsupported_reason
         support = item.support
         if support == "supported":
-            if not item.verifier_id or not item.verifier_version:
+            if not item.verifier_id or not item.verifier_version or item.expected is None:
                 support = "unsupported"
-                unsupported_reason = "The compiler did not identify an exact verifier ID and version."
+                unsupported_reason = "The compiler did not provide an exact verifier ID/version and expected value."
             elif not is_registered_verifier(item.verifier_id, item.verifier_version):
                 support = "unsupported"
                 unsupported_reason = "The requested verifier ID/version is not registered."
