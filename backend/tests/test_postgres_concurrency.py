@@ -149,7 +149,7 @@ async def test_postgres_populated_contract_migration_scopes_hash_uniqueness(post
             id=f"legacy-contract-{run_a}", run_id=run_a, workspace_id="legacy",
             contract_id="legacy-contract", version=1, contract_sha256=digest, data={},
         ))
-        await session.commit()
+        await session.flush()
 
         await _migrate_verification_contract_uniqueness(connection)
         await session.commit()
