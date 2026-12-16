@@ -77,6 +77,8 @@ export interface QualityTestSignal {
   failed: number;
   errors: number;
   inconclusive: number;
+  error_rate: number | null;
+  inconclusive_rate: number | null;
   pass_rate: number | null;
   flaky: boolean;
   latest_status: RunStatus;
