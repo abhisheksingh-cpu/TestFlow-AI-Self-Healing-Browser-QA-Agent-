@@ -94,6 +94,7 @@ def test_contract_draft_persists_lists_and_confirms_exact_hash(tmp_path):
         assert second["draft_id"] != first["draft_id"]
         assert second["supersedes_draft_id"] == first["draft_id"]
         assert second["draft"]["verbatim_goal"] == REVISED_GOAL
+        assert client.get(f"/api/verification/contract-drafts/{first['draft_id']}").json()["status"] == "superseded"
 
         # Superseded drafts cannot be confirmed; the prior immutable row remains readable.
         rejected = client.post(
@@ -119,6 +120,11 @@ def test_contract_draft_persists_lists_and_confirms_exact_hash(tmp_path):
         )
         assert repeated.status_code == 200
         assert repeated.json()["status"] == "confirmed"
+        locked = client.post(
+            f"/api/verification/contract-drafts/{second['draft_id']}/revisions",
+            json={"goal": GOAL},
+        )
+        assert locked.status_code == 409
         assert client.get("/api/runs").json() == []
 
 
