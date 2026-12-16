@@ -117,10 +117,21 @@ class BugInfo(BaseModel):
     actual: str
 
 
+class RequirementAssessment(BaseModel):
+    """Independent harness assessment of one immutable run requirement."""
+
+    requirement_id: str
+    requirement: str
+    verdict: Literal["supported", "contradicted", "undetermined"]
+    evidence_refs: list[str] = Field(default_factory=list)
+    reason_code: str | None = None
+    explanation: str = ""
+
+
 class Outcome(BaseModel):
     """Final result of a run."""
 
-    status: Literal["passed", "failed", "error", "cancelled"]
+    status: Literal["passed", "failed", "inconclusive", "error", "cancelled"]
     summary: str
     bug: BugInfo | None = None
     steps: int = 0
@@ -132,3 +143,6 @@ class Outcome(BaseModel):
     llm_seconds: float = 0.0
     est_cost_usd: float | None = None
     pagination: dict[str, Any] | None = None
+    reason_code: str | None = None
+    requirement_results: list[RequirementAssessment] = Field(default_factory=list)
+    verdict_version: int | None = None
