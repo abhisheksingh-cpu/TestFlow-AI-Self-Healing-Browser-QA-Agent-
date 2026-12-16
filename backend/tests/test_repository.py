@@ -377,3 +377,43 @@ async def test_execution_lease_is_bound_to_current_workspace_membership(repo):
     ) is False
     with pytest.raises(PermissionError, match="permission"):
         await repo.add_event(run_id, "must_not_write", {}, lease_grant=grant)
+
+
+async def test_readded_member_does_not_regain_authority_over_an_old_run(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="generation-actor", email="generation@example.test", password_hash="x"),
+            WorkspaceRow(id="generation-workspace", name="Generation workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="generation-one", user_id="generation-actor",
+            workspace_id="generation-workspace", role="member"
+        ))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("generation-workspace")
+    actor_token = current_actor_id.set("generation-actor")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    async with repo._sessions() as db:
+        await db.execute(delete(MembershipRow).where(MembershipRow.id == "generation-one"))
+        db.add(MembershipRow(
+            id="generation-two", user_id="generation-actor",
+            workspace_id="generation-workspace", role="member"
+        ))
+        await db.commit()
+
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+    assert await repo.fail_orphaned_runs() == 1
+    assert (await repo.get_run(run_id)).status == "error"
+
+
+async def test_only_system_recovery_principal_can_discover_candidates(repo):
+    with pytest.raises(PermissionError, match="system-recovery"):
+        await repo.list_recoverable_runs(principal="workspace-user")
