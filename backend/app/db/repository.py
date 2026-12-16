@@ -543,6 +543,59 @@ class RunRepository:
                     data=Outcome(status=status, summary=summary).model_dump(),
                 ))
                 reaped += 1
+            # Never leave a repeatedly unclaimed or ancient queued row pending forever.
+            queued_candidates = (await session.execute(
+                select(RunRow).where(
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                    ((RunRow.recovery_attempts >= 5) | (RunRow.created_at <= now - timedelta(hours=24))),
+                ).with_for_update(skip_locked=True)
+            )).scalars().all()
+            for row in queued_candidates:
+                cancelled = bool(row.cancel_requested)
+                status = "cancelled" if cancelled else "error"
+                exhausted = row.recovery_attempts >= 5
+                reason = "claim_attempts_exhausted" if exhausted else "expired_before_start"
+                summary = (
+                    "Queued execution was cancelled before it started."
+                    if cancelled else
+                    "Queued execution expired before it could start; no browser action was issued."
+                    if not exhausted else
+                    "Queued execution exhausted its safe claim attempts before start; no browser action was issued."
+                )
+                result = await session.execute(
+                    update(RunRow).where(
+                        RunRow.id == row.id,
+                        RunRow.dispatch_mode == "queued_v1",
+                        RunRow.status == "queued",
+                        RunRow.execution_started_at.is_(None),
+                        RunRow.recovery_epoch == row.recovery_epoch,
+                        RunRow.cancel_requested.is_(cancelled),
+                        ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                        ((RunRow.recovery_attempts >= 5) | (RunRow.created_at <= now - timedelta(hours=24))),
+                    ).values(
+                        status=status,
+                        summary=summary,
+                        metrics={"reason_code": reason},
+                        finished_at=now,
+                        recovery_epoch=RunRow.recovery_epoch + 1,
+                        recovery_claimed_at=None,
+                        recovery_claim_token=None,
+                        recovery_lease_expires_at=None,
+                    )
+                )
+                if result.rowcount != 1:
+                    continue
+                session.add(EventRow(
+                    run_id=row.id,
+                    workspace_id=row.workspace_id,
+                    type="run_finished",
+                    data=Outcome(status=status, summary=summary).model_dump(),
+                ))
+                reaped += 1
+
             await session.commit()
             return reaped
 
