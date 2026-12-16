@@ -49,6 +49,11 @@ async def test_orphaned_runs_are_closed(repo):
     await repo.set_status(run_id, "running")
     assert await repo.fail_orphaned_runs() == 1
     assert (await repo.get_run(run_id)).status == "error"
+    async with repo._sessions() as db:
+        terminal_event = (await db.execute(
+            select(EventRow).where(EventRow.run_id == run_id, EventRow.type == "run_finished")
+        )).scalar_one()
+        assert terminal_event.workspace_id == "generation-workspace"
 
 
 
