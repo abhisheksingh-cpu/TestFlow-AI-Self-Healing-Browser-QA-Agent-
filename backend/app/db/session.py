@@ -70,10 +70,14 @@ def _reject_verification_record_mutations(session, flush_context, instances):
 @event.listens_for(Session, "before_flush")
 def _assign_workspace_on_insert(session, flush_context, instances):
     workspace_id = current_workspace_id.get()
-    if workspace_id:
-        for obj in session.new:
-            if isinstance(obj, WorkspaceOwned) and obj.workspace_id is None:
+    for obj in session.new:
+        if isinstance(obj, WorkspaceOwned) and obj.workspace_id is None:
+            if workspace_id:
                 obj.workspace_id = workspace_id
+            elif isinstance(obj, (VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow)):
+                # Unauthenticated compatibility runs are explicitly owned by
+                # the legacy workspace rather than left unscoped.
+                obj.workspace_id = "legacy"
 
 async def _migrate_verification_contract_uniqueness(conn) -> None:
     """Make each run own exactly one immutable contract snapshot.
@@ -203,11 +207,12 @@ async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
-        await conn.exec_driver_sql(
-            "UPDATE verification_contracts SET workspace_id = "
-            "(SELECT workspace_id FROM runs WHERE runs.id = verification_contracts.run_id) "
-            "WHERE workspace_id IS NULL"
-        )
+        for table_name in ("verification_contracts", "run_evidence", "requirement_assessments"):
+            await conn.exec_driver_sql(
+                f"UPDATE {table_name} SET workspace_id = "
+                f"(SELECT workspace_id FROM runs WHERE runs.id = {table_name}.run_id) "
+                "WHERE workspace_id IS NULL"
+            )
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
             await conn.execute(WorkspaceRow.__table__.insert().values(id="legacy", name="Legacy workspace"))
