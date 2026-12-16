@@ -40,10 +40,10 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
             start, end = match.span()
             # Reject ambiguous alternatives and negated/qualified assertions.
             suffix = goal[end:]
-            prefix = re.split(r"[.!?;,\\n]|\\b(?:and|but|or)\\b", goal[:start], flags=re.IGNORECASE)[-1]
-            if re.match(r"\\s*(?:or|and\\s+or)\\b", suffix, re.IGNORECASE):
+            prefix = re.split(r"[.!?;,\n]|\b(?:and|but|or)\b", goal[:start], flags=re.IGNORECASE)[-1]
+            if re.match(r"\s*(?:or|and\s+or)\b", suffix, re.IGNORECASE):
                 continue
-            if re.search(r"\\b(?:not|never|without|avoid|don't|do\\s+not)\\b", prefix, re.IGNORECASE):
+            if re.search(r"\b(?:not|never|without|avoid|don't|do\s+not)\b", prefix, re.IGNORECASE):
                 continue
             if any(start < other_end and end > other_start for other_start, other_end in occupied):
                 continue
