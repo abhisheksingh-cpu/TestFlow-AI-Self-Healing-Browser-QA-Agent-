@@ -1675,11 +1675,15 @@ class RunRepository:
                         ActionOutcomeRow.outcome == "unknown",
                     )
                 )).scalar_one()
-                if unknown_actions and outcome.status != "cancelled":
+                if unknown_actions:
                     outcome = outcome.model_copy(update={
-                        "status": "inconclusive",
+                        "status": "cancelled" if outcome.status == "cancelled" else "inconclusive",
                         "reason_code": "ACTION_OUTCOME_UNKNOWN",
                         "summary": (
+                            "The run was cancelled while a browser action may have been in flight. "
+                            "TestFlow cannot confirm whether the target system applied it and did not retry. "
+                            "Check the target system before starting a new run."
+                            if outcome.status == "cancelled" else
                             "TestFlow stopped because a browser action may have been applied, "
                             "but its outcome could not be confirmed. No action was retried. "
                             "Check the target system before starting a new run."
