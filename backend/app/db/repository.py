@@ -369,12 +369,10 @@ class RunRepository:
             row = await session.get(RunCheckpointRow, run_id)
             return dict(row.data) if row else None
 
-    async def list_recoverable_runs(self) -> list[dict]:
-        """Return hints for queued runs that have never issued a browser action.
-
-        A saved browser checkpoint is not a restored browser session. Only a run
-        with no recorded steps may be restarted from its original URL.
-        """
+    async def list_recoverable_runs(self, *, principal: str) -> list[dict]:
+        """Return discovery hints only to the restricted system-recovery principal."""
+        if principal != "system-recovery":
+            raise PermissionError("Only the system-recovery principal may discover interrupted runs")
         async with self._sessions() as session:
             membership = select(MembershipRow.id).where(
                 MembershipRow.workspace_id == RunRow.workspace_id,
