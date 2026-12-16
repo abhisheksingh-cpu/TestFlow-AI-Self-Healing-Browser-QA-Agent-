@@ -312,7 +312,17 @@ class RunRepository:
                     await session.rollback()
                     if _retry:
                         return await self.request_queued_v1_cancellation(run_id, _retry=False)
-                    return "requested" if row.cancel_requested else None
+                    # Rollback expires ORM attributes. Re-read the durable flag
+                    # in a fresh async session instead of triggering implicit IO.
+                    async with self._sessions() as check_session:
+                        cancel_requested = (await check_session.execute(
+                            select(RunRow.cancel_requested).where(
+                                RunRow.id == run_id,
+                                RunRow.dispatch_mode == "queued_v1",
+                                RunRow.status == "running",
+                            )
+                        )).scalar_one_or_none()
+                    return "requested" if cancel_requested else None
                 session.add(EventRow(
                     run_id=run_id, workspace_id=row.workspace_id, type="cancel_requested",
                     data={"reason": "user_requested", "requested_at": now.isoformat()},
