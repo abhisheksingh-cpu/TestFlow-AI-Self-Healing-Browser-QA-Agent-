@@ -33,7 +33,7 @@ def _verdict(run: RunDetail) -> str:
             return "The declared pagination scope or a navigation target was rejected before it could be trusted."
         return "The pagination harness could not establish completeness. This run is inconclusive, not a pass."
     if run.status == "passed":
-        return "The agent completed the goal."
+        return "The harness independently supported every required criterion."
     if run.status == "failed" and run.bug:
         return "The agent believes the site has a bug. See the evidence below."
     if run.status == "failed":
@@ -87,12 +87,12 @@ def markdown_report(run: RunDetail) -> str:
     if getattr(run, "verdict_version", None) is not None:
         lines += [f"**Verdict version:** {run.verdict_version}", ""]
     if getattr(run, "requirement_results", None):
-        lines += ["## Requirement verification", "", "| Requirement | Result | Reason | Evidence references | Resolution |", "|---|---|---|---|---|"]
+        lines += ["## Requirement verification", "", "| Requirement | Verdict | Reason | Evidence references | Explanation |", "|---|---|---|---|---|"]
         for item in run.requirement_results:
             refs = ", ".join(item.get("evidence_refs") or [])
             lines.append(
-                f"| {_cell(item.get('requirement'))} | {_cell(item.get('result'))} | "
-                f"{_cell(item.get('reason_code'))} | {_cell(refs)} | {_cell(item.get('resolution'))} |"
+                f"| {_cell(item.get('requirement'))} | {_cell(item.get('verdict'))} | "
+                f"{_cell(item.get('reason_code'))} | {_cell(refs)} | {_cell(item.get('explanation'))} |"
             )
         lines.append("")
     if proof:

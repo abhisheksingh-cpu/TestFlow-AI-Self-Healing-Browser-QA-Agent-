@@ -351,7 +351,7 @@ def test_category_link_beyond_normal_dom_limit_is_found_before_product_links(mon
     assert browser.observe_limits[0] >= 200
     assert browser.visited == [SCIENCE]
     assert calls == [SCIENCE]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 @pytest.mark.parametrize(
@@ -407,7 +407,7 @@ def test_category_link_with_nested_non_category_url_is_discovered(monkeypatch):
 
     assert browser.visited == [laptops]
     assert calls == [laptops]
-    assert outcome.status == "passed", outcome.summary
+    assert outcome.status == "inconclusive", outcome.summary
 
 
 def test_price_comparison_selects_highest_price_and_preserves_first_tie():

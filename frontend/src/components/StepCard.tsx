@@ -7,16 +7,17 @@ function Pill({ text, style }: { text: string; style: string }) {
 }
 
 function pillFor(step: StepRecord) {
+  if (step.status === "inconclusive") return <Pill text="INCONCLUSIVE" style="bg-amber-100 text-amber-900" />;
   if (step.status === "failed") return <Pill text="FAILED" style="bg-red-100 text-red-800" />;
   if (step.healed) return <Pill text="HEALED" style="bg-amber-100 text-amber-900" />;
   if (step.action === "done") return <Pill text="DONE" style="bg-green-100 text-green-800" />;
-  if (step.action === "report_bug") return <Pill text="BUG REPORTED" style="bg-red-100 text-red-800" />;
+  if (step.action === "report_bug") return <Pill text="POSSIBLE ISSUE" style="bg-amber-100 text-amber-900" />;
   return <Pill text="OK" style="bg-green-100 text-green-800" />;
 }
 
 export default function StepCard({ step }: { step: StepRecord }) {
   return (
-    <li className={`flex gap-4 border-t border-gray-200 px-1 py-4 first:border-t-0 ${step.status === "failed" ? "bg-red-50" : ""}`}>
+    <li className={`flex gap-4 border-t border-gray-200 px-1 py-4 first:border-t-0 ${step.status === "failed" ? "bg-red-50" : step.status === "inconclusive" ? "bg-amber-50" : ""}`}>
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-200 text-sm font-semibold">
         {step.index}
       </span>
@@ -27,7 +28,7 @@ export default function StepCard({ step }: { step: StepRecord }) {
           {pillFor(step)}
         </div>
         {step.reasoning && <p className="text-sm text-gray-700">{step.reasoning}</p>}
-        {step.error && <p className="text-sm text-red-800">{step.error}</p>}
+        {step.error && <p className={`text-sm ${step.status === "inconclusive" ? "text-amber-900" : "text-red-800"}`}>{step.error}</p>}
         {step.screenshot_url && (
           <figure className="mt-3 max-w-2xl overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
             <figcaption className="border-b border-gray-200 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">

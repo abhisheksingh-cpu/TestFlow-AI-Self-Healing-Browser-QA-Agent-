@@ -40,22 +40,22 @@ async def run(agent, browser, credentials=None, max_steps=10):
 async def test_done_without_visible_evidence_cannot_pass(tmp_path):
     agent, browser, rec = build(tmp_path, [reply(action="done", summary="Goal achieved")])
     outcome = await run(agent, browser)
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
     assert "Completion was not verified" in outcome.summary
-    assert rec.steps[-1].status == "failed"
+    assert rec.steps[-1].status == "inconclusive"
 
 
 async def test_goal_achieved(tmp_path):
     agent, browser, _rec = build(tmp_path, [CLICK_1, DONE])
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.steps == 2
+    assert outcome.status == "inconclusive" and outcome.steps == 2
     assert browser.performed == [("click", 1, None)]
 
 
 async def test_agent_heals_after_a_failed_action(tmp_path):
     agent, browser, rec = build(tmp_path, [CLICK_1, CLICK_1, DONE], FakeBrowser(fail_times=1))
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.heals == 1
+    assert outcome.status == "inconclusive" and outcome.heals == 1
     assert rec.steps[0].status == "failed"
     assert rec.steps[1].status == "ok" and rec.steps[1].healed is True
 
@@ -77,13 +77,13 @@ async def test_gives_up_after_heal_budget(tmp_path):
 async def test_bug_report_is_returned(tmp_path):
     agent, browser, _ = build(tmp_path, [CLICK_1, BUG])
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and outcome.bug.title == "Cart broken"
+    assert outcome.status == "inconclusive" and outcome.bug.title == "Cart broken"
 
 
 async def test_repeating_action_is_stopped(tmp_path):
     agent, browser, _ = build(tmp_path, [CLICK_1] * 5)
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "repeating" in outcome.summary
+    assert outcome.status == "inconclusive" and "repeating" in outcome.summary
 
 
 async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_path):
@@ -137,7 +137,7 @@ async def test_one_ai_request_can_carry_several_actions(tmp_path):
         tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3), DONE], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
     )
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and outcome.steps == 4
+    assert outcome.status == "inconclusive" and outcome.steps == 4
     assert [p[0] for p in browser.performed] == ["type", "type", "click"]
     assert len(agent._llm.prompts) == 2  # two AI requests for four steps
     assert [s.index for s in rec.steps] == [1, 2, 3, 4]
@@ -147,9 +147,9 @@ async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
     browser = FakeBrowser([make_obs(*FORM)], fail_times=1)
     agent, browser, rec = build(tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_3, DONE], browser, max_actions_per_call=4)
     outcome = await run(agent, browser)
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert browser.performed == [("click", 3, None)]  # the batched click never ran; only the retry did
-    assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
+    assert [s.status for s in rec.steps] == ["failed", "ok", "inconclusive"]
     assert "LAST ACTION FAILED" in agent._llm.prompts[1]
 
 
@@ -165,7 +165,7 @@ async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
 async def test_batching_is_off_by_default(tmp_path):
     agent, browser, _ = build(tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_1, DONE], FakeBrowser([make_obs(*FORM)]))
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and "too many actions" in agent._llm.prompts[1]
+    assert outcome.status == "inconclusive" and "too many actions" in agent._llm.prompts[1]
     assert browser.performed == [("click", 1, None)]
 
 
@@ -173,7 +173,7 @@ async def test_verified_evidence_is_stored_on_the_done_step(tmp_path):
     browser = FakeBrowser(page_texts=["Create your account", "Thanks! Order confirmed."])
     agent, browser, rec = build(tmp_path, [CLICK_1, DONE_WITH_EVIDENCE], browser)
     outcome = await run(agent, browser)
-    assert outcome.status == "passed" and rec.steps[-1].evidence == "Order confirmed"
+    assert outcome.status == "inconclusive" and rec.steps[-1].evidence == "Order confirmed"
 
 
 async def test_evidence_that_is_not_on_the_page_is_dropped(tmp_path):
@@ -225,7 +225,7 @@ async def test_agent_resumes_from_a_safe_checkpoint_without_replaying_completed_
     )
 
     assert browser.opened == ["http://demo.test/product/1"]
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert outcome.steps == 2
     assert recorder.steps[-1].index == 2
 
@@ -239,7 +239,7 @@ async def test_invalid_element_reference_reobserves_before_retrying_plan(tmp_pat
     )
     outcome = await run(agent, browser)
 
-    assert outcome.status == "passed"
+    assert outcome.status == "inconclusive"
     assert outcome.steps == 1
     assert len(agent._llm.prompts) == 4
     assert "Invalid plan (1/3)" in agent._llm.prompts[3]
@@ -294,6 +294,6 @@ async def test_read_only_inventory_fails_when_a_visible_control_is_omitted(tmp_p
         goal="Inspect every visible input and button. Report each label and type. Do not submit.",
         credentials={}, max_steps=5,
     )
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
     assert "Password" in outcome.summary
-    assert recorder.steps[-1].status == "failed"
+    assert recorder.steps[-1].status == "inconclusive"

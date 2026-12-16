@@ -23,6 +23,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
+from app.agent.verdict import assess_completion, resolve_verdict
 from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_inventory_goal, is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_catalogue_inventory_report, verify_product_report, verify_read_only_report, is_table_inventory_goal, verify_table_inventory_report, table_inventory_evidence
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
@@ -38,6 +39,7 @@ from app.models.agent import (
     Outcome,
     PageElement,
     StepRecord,
+    RequirementAssessment,
 )
 from app.observability import Tracer, current_metrics, metrics_fields
 from app.memory_probe import log_memory
@@ -65,7 +67,7 @@ def _is_single_product_report_goal(goal: str) -> bool:
         goal,
         re.IGNORECASE | re.DOTALL,
     )
-    if collection_inventory:
+    if collection_inventory and not _COMPARISON_GOAL.search(goal):
         return False
 
     single_product_target = (
@@ -270,7 +272,17 @@ class GraphAgent(Agent):
 
     # --- helpers -------------------------------------------------------------------------
     def _outcome(
-        self, status: str, summary: str, *, history: list[dict], heals: int, started: float, bug: BugInfo | None = None
+        self,
+        status: str,
+        summary: str,
+        *,
+        history: list[dict],
+        heals: int,
+        started: float,
+        bug: BugInfo | None = None,
+        reason_code: str | None = None,
+        requirement_results: list | None = None,
+        verdict_version: int | None = None,
     ) -> dict:
         return Outcome(
             status=status,
@@ -279,6 +291,9 @@ class GraphAgent(Agent):
             steps=len(history),
             heals=heals,
             duration_seconds=round(time.monotonic() - started, 2),
+            reason_code=reason_code,
+            requirement_results=requirement_results or [],
+            verdict_version=verdict_version,
             **metrics_fields(self._settings),
         ).model_dump()
 
@@ -677,12 +692,24 @@ class GraphAgent(Agent):
             ):
                 repeats = state.get("repeat_replans", 0) + 1
                 if repeats > 2:
+                    assessment = RequirementAssessment(
+                        requirement_id="goal:completion",
+                        requirement=state["goal"],
+                        verdict="undetermined",
+                        reason_code="budget_exhausted",
+                        explanation="The agent exhausted its bounded replans without advancing the observed page state.",
+                    )
+                    decision = resolve_verdict([assessment])
                     update["outcome"] = self._outcome(
-                        "failed",
-                        "Stopped after repeated duplicate actions despite fresh observations",
+                        decision.status,
+                        "Stopped after repeated duplicate actions despite fresh observations. "
+                        "The requirement remains unverified.",
                         history=state["history"],
                         heals=state["heals"],
                         started=started,
+                        reason_code=decision.reason_code,
+                        requirement_results=[assessment],
+                        verdict_version=1,
                     )
                 else:
                     label = element.text if element else (action.value or action.action)
@@ -805,8 +832,10 @@ class GraphAgent(Agent):
                     allow_existing=read_only,
                 )
             report_error = None
+            verifier_applicable = False
             product_retrieval = _is_single_product_report_goal(state["goal"])
             if action.action == "done" and product_retrieval:
+                verifier_applicable = True
                 listing_texts = [
                     item.get("text", "") for item in state.get("page_evidence", [])
                     if "/category/" in urlparse(item.get("url", "")).path.lower()
@@ -823,12 +852,10 @@ class GraphAgent(Agent):
                     goal=state["goal"], listing_texts=listing_texts,
                     page_star_rating=page_star_rating,
                 )
-                # A fully page-grounded four-field product report is itself the completion
-                # proof. Do not reject it because a separate generic evidence phrase was
-                # already present on the start page or was omitted by the model.
                 if report_error is None:
                     evidence = product_report_evidence(action.summary, page_text)
             elif action.action == "done" and is_catalogue_inventory_goal(state["goal"]):
+                verifier_applicable = True
                 observation = Observation.model_validate(state["observation"])
                 report_error = verify_catalogue_inventory_report(action.summary, observation)
                 if report_error is None:
@@ -836,15 +863,11 @@ class GraphAgent(Agent):
                     if page_url.rstrip("/") != first_url.rstrip("/"):
                         report_error = "The catalogue inventory task changed pages; the first-page URL was not preserved."
                     else:
-                        # Catalogue completion is grounded in the structured DOM cards, not
-                        # page_text: browsers may visually clip a card title while exposing its
-                        # complete title attribute/semantic name in the same captured DOM.
-                        # The inventory verifier has already checked every card's full title,
-                        # price, availability, count, and order before this evidence is accepted.
                         evidence = catalogue_inventory_evidence(observation)
                         if evidence is None:
                             report_error = "The verified catalogue inventory has no complete title evidence in the captured DOM."
             elif action.action == "done" and is_table_inventory_goal(state["goal"]):
+                verifier_applicable = True
                 observation = Observation.model_validate(state["observation"])
                 report_error = verify_table_inventory_report(action.summary, observation)
                 if report_error is None:
@@ -852,37 +875,84 @@ class GraphAgent(Agent):
                     if evidence is None:
                         report_error = "The verified table inventory has no usable header evidence."
             elif action.action == "done" and is_read_only_goal(state["goal"]):
-                report_error = verify_read_only_report(
-                    action.summary, Observation.model_validate(state["observation"]), state["goal"]
+                has_control_scope = bool(re.search(
+                    r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
+                    state["goal"],
+                    re.IGNORECASE,
+                ))
+                verifier_applicable = has_control_scope
+                if verifier_applicable:
+                    report_error = verify_read_only_report(
+                        action.summary, Observation.model_validate(state["observation"]), state["goal"]
+                    )
+
+            error = None
+            if action.action == "done":
+                if report_error:
+                    error = report_error
+                elif evidence is None:
+                    error = "Completion was not verified against an independent harness check."
+                evidence_ref = (
+                    f"run:{self._run_id or 'local'}:step:{state['step_index']}:screenshot:{state['screenshot_url']}"
+                    if verifier_applicable and report_error is None and evidence is not None else None
                 )
-            verified = action.action != "done" or (evidence is not None and report_error is None)
-            error = None if verified else (
-                report_error
-                or "Completion was not verified: the agent did not provide evidence visible on the final page."
-            )
+                assessment, decision = assess_completion(
+                    "goal:completion",
+                    state["goal"],
+                    verifier_applicable=verifier_applicable,
+                    verifier_error=report_error,
+                    evidence_ref=evidence_ref,
+                )
+                step = self._step(
+                    state, action, None, "ok" if decision.status == "passed" else "inconclusive",
+                    evidence=evidence, error=error,
+                )
+                await rec.step(step)
+                history = state["history"] + [step.model_dump()]
+                summary = action.summary or "Goal achieved"
+                if decision.status == "inconclusive":
+                    reason = error or "No independent harness verifier is registered for this goal."
+                    summary = (
+                        f"{action.summary or 'The agent completed its proposed steps.'}\n\n"
+                        f"Verification: INCONCLUSIVE — {reason}"
+                    )
+                outcome = self._outcome(
+                    decision.status,
+                    summary,
+                    history=history,
+                    heals=state["heals"],
+                    started=started,
+                    reason_code=decision.reason_code,
+                    requirement_results=[assessment],
+                    verdict_version=1,
+                )
+                return {"history": history, "outcome": outcome}
+
+            bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
             step = self._step(
-                state, action, None, "ok" if verified else "failed", evidence=evidence, error=error
+                state, action, None, "inconclusive",
+                error="The agent reported a possible issue; no independent verifier confirmed a violation.",
             )
             await rec.step(step)
             history = state["history"] + [step.model_dump()]
-            if action.action == "done":
-                outcome = self._outcome(
-                    "passed" if verified else "failed",
-                    (action.summary or "Goal achieved") if verified else error,
-                    history=history,
-                    heals=state["heals"],
-                    started=started,
-                )
-            else:
-                bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
-                outcome = self._outcome(
-                    "failed",
-                    f"Bug reported: {bug.title}",
-                    history=history,
-                    heals=state["heals"],
-                    started=started,
-                    bug=bug,
-                )
+            assessment, decision = assess_completion(
+                "goal:completion",
+                state["goal"],
+                verifier_applicable=False,
+                verifier_error=None,
+                evidence_ref=None,
+            )
+            outcome = self._outcome(
+                decision.status,
+                f"Possible issue reported by the agent: {bug.title}. Independent verification is required.",
+                history=history,
+                heals=state["heals"],
+                started=started,
+                bug=bug,
+                reason_code=decision.reason_code,
+                requirement_results=[assessment],
+                verdict_version=1,
+            )
             return {"history": history, "outcome": outcome}
 
         def after_observe(state: AgentState) -> str:

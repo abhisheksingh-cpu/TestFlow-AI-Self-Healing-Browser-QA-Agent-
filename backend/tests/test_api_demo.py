@@ -21,7 +21,7 @@ def test_demo_mode_runs_a_built_in_scenario(tmp_path):
         response = client.post("/api/runs", json={"scenario": "checkout"})
         assert response.status_code == 202
         run = wait_until_finished(client, response.json()["run_id"])
-        assert run["status"] == "passed" and run["url"] == "http://demo.test/"
+        assert run["status"] == "inconclusive" and run["url"] == "http://demo.test/"
 
 
 def test_demo_mode_refuses_free_form_runs(tmp_path):

@@ -101,7 +101,7 @@ class StepRecord(BaseModel):
     value_display: str | None = None  # the template ("{{password}}"), never the secret
     reasoning: str = ""
     healed: bool = False
-    status: Literal["ok", "failed"]
+    status: Literal["ok", "failed", "inconclusive"]
     error: str | None = None
     url: str = ""
     screenshot_url: str = ""

@@ -4,12 +4,12 @@ export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "fa
 export interface StepRecord {
   index: number; action: string; element_ref: number | null; element_label: string;
   locator_used: string | null; value_display: string | null; reasoning: string;
-  healed: boolean; status: "ok" | "failed"; error: string | null; url: string;
+  healed: boolean; status: "ok" | "failed" | "inconclusive"; error: string | null; url: string;
   screenshot_url: string; element_role?: string; issues?: string[]; llm_ms?: number;
   evidence?: string | null;
 }
 export interface BugInfo { title: string; expected: string; actual: string; }
-export interface RequirementResult { requirement: string; result: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; resolution?: string | null; }
+export interface RequirementResult { requirement_id: string; requirement: string; verdict: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; explanation?: string; }
 export interface Outcome {
   status: RunStatus; summary: string; bug: BugInfo | null; steps: number; heals: number;
   duration_seconds: number; llm_calls?: number; input_tokens?: number; output_tokens?: number;
