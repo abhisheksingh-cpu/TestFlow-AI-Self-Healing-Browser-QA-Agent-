@@ -292,6 +292,20 @@ async def init_db(engine: AsyncEngine) -> None:
                     f"CREATE TRIGGER IF NOT EXISTS trg_{table_name}_no_delete "
                     f"BEFORE DELETE ON {table_name} BEGIN SELECT RAISE(ABORT, 'action journal is append-only'); END"
                 )
+            await conn.exec_driver_sql(
+                "CREATE TRIGGER IF NOT EXISTS trg_action_intents_workspace_insert "
+                "BEFORE INSERT ON action_intents "
+                "WHEN NOT EXISTS (SELECT 1 FROM runs WHERE runs.id = NEW.run_id AND runs.workspace_id = NEW.workspace_id) "
+                "BEGIN SELECT RAISE(ABORT, 'action intent workspace mismatch'); END"
+            )
+            await conn.exec_driver_sql(
+                "CREATE TRIGGER IF NOT EXISTS trg_action_outcomes_workspace_insert "
+                "BEFORE INSERT ON action_outcomes "
+                "WHEN NOT EXISTS (SELECT 1 FROM action_intents i JOIN runs r "
+                "ON r.id = NEW.run_id AND r.workspace_id = NEW.workspace_id "
+                "WHERE i.id = NEW.intent_id AND i.run_id = NEW.run_id AND i.workspace_id = NEW.workspace_id) "
+                "BEGIN SELECT RAISE(ABORT, 'action outcome workspace mismatch'); END"
+            )
         elif conn.dialect.name == "postgresql":
             await conn.exec_driver_sql(
                 "CREATE OR REPLACE FUNCTION testflow_reject_action_journal_mutation() RETURNS trigger "
