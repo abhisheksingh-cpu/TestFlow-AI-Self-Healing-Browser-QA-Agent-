@@ -158,3 +158,147 @@ async def test_playwright_abort_closes_only_its_isolated_context():
     session = PlaywrightSession(page, Settings())
     await session.abort()
     assert page.context.closed is True
+
+
+@pytest.mark.asyncio
+async def test_queued_v1_click_timeout_is_journaled_unknown_and_never_falls_back():
+    from playwright.async_api import Error as PlaywrightError
+    from app.browser.base import ActionOutcomeUnknown
+    from app.models.agent import PageElement
+
+    class Locator:
+        def __init__(self, *, fail_dispatch=False, fail_probe=False):
+            self.calls = 0
+            self.fail_dispatch = fail_dispatch
+            self.fail_probe = fail_probe
+
+        async def count(self):
+            return 1
+
+        async def is_visible(self):
+            return True
+
+        async def is_enabled(self):
+            return True
+
+        async def click(self, *, trial=False, **_kwargs):
+            if trial:
+                if self.fail_probe:
+                    raise PlaywrightError("probe failed")
+                return
+            self.calls += 1
+            if self.fail_dispatch:
+                raise RuntimeError("timed out after dispatch")
+
+    class Page:
+        url = "https://example.test/checkout?secret=must-not-be-stored"
+
+        def __init__(self):
+            self.targets = {
+                "#primary": Locator(fail_dispatch=True),
+                "#fallback": Locator(),
+            }
+
+        def on(self, *_args):
+            pass
+
+        def locator(self, selector):
+            return self.targets[selector]
+
+        async def wait_for_load_state(self, *_args, **_kwargs):
+            pass
+
+    page = Page()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+    intents = []
+    outcomes = []
+
+    async def begin(**kwargs):
+        intents.append(kwargs)
+        return "intent-1"
+
+    async def finish(intent_id, **kwargs):
+        outcomes.append((intent_id, kwargs))
+        return True
+
+    session.set_action_journal(begin, finish)
+    session.set_action_step(1)
+    element = PageElement(ref=1, role="button", text="Place order", locators=["#primary", "#fallback"])
+    action = AgentAction(action="click", element_ref=1, reasoning="Submit the order")
+
+    with pytest.raises(ActionOutcomeUnknown, match="stopped without retrying"):
+        await session.perform(action, element, None)
+
+    assert len(intents) == 1
+    assert outcomes[0][1]["outcome"] == "unknown"
+    assert page.targets["#primary"].calls == 1
+    assert page.targets["#fallback"].calls == 0
+    assert "secret" not in str(intents)
+
+    with pytest.raises(ActionOutcomeUnknown):
+        await session.perform(action, element, None)
+    assert page.targets["#primary"].calls == 1
+    assert page.targets["#fallback"].calls == 0
+
+
+@pytest.mark.asyncio
+async def test_queued_v1_probe_failure_may_use_next_locator_before_intent():
+    from playwright.async_api import Error as PlaywrightError
+    from app.models.agent import PageElement
+
+    class Locator:
+        def __init__(self, fail_probe=False):
+            self.fail_probe = fail_probe
+            self.dispatched = 0
+
+        async def count(self):
+            return 1
+
+        async def is_visible(self):
+            return True
+
+        async def is_enabled(self):
+            return True
+
+        async def click(self, *, trial=False, **_kwargs):
+            if trial and self.fail_probe:
+                raise PlaywrightError("not actionable")
+            if not trial:
+                self.dispatched += 1
+
+    class Page:
+        url = "https://example.test/"
+        def __init__(self):
+            self.targets = {"#old": Locator(True), "#new": Locator()}
+        def on(self, *_args):
+            pass
+        def locator(self, selector):
+            return self.targets[selector]
+        async def wait_for_load_state(self, *_args, **_kwargs):
+            pass
+
+    page = Page()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+    intents = []
+    outcomes = []
+
+    async def begin(**kwargs):
+        intents.append(kwargs)
+        return "intent-2"
+
+    async def finish(intent_id, **kwargs):
+        outcomes.append(kwargs)
+        return True
+
+    session.set_action_journal(begin, finish)
+    session.set_action_step(2)
+    element = PageElement(ref=1, role="button", text="Continue", locators=["#old", "#new"])
+    action = AgentAction(action="click", element_ref=1, reasoning="Continue")
+    result = await session.perform(action, element, None)
+
+    assert result.locator_used == "#new"
+    assert result.fallback_used is False
+    assert len(intents) == 1
+    assert outcomes == [{"outcome": "succeeded"}]
+    assert page.targets["#old"].dispatched == 0
+    assert page.targets["#new"].dispatched == 1
