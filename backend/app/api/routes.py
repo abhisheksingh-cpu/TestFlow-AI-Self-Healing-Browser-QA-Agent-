@@ -237,6 +237,8 @@ async def create_run(
         run_id = await manager.start_run(body)
     except UrlNotAllowedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
 
     await record_activity(request.app.state.sessions, "run_created", details={"run_id": run_id, "site_host": urlsplit(str(body.url)).hostname})
     return CreateRunResponse(run_id=run_id, status="queued")
