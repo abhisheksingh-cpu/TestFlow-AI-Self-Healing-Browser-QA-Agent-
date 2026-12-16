@@ -268,6 +268,58 @@ class RunRepository:
             await session.commit()
         return run_id
 
+    async def request_queued_v1_cancellation(self, run_id: str) -> str | None:
+        """Persist cancellation for queued-v1 work without relying on local tasks."""
+        now = utcnow()
+        async with self._sessions() as session:
+            row = (await session.execute(
+                select(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.dispatch_mode == "queued_v1",
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if row is None:
+                return None
+            if row.status == "queued" and row.execution_started_at is None:
+                result = await session.execute(update(RunRow).where(
+                    RunRow.id == run_id, RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued", RunRow.execution_started_at.is_(None),
+                    RunRow.cancel_requested.is_(False),
+                ).values(
+                    status="cancelled", cancel_requested=True,
+                    summary="Cancelled before execution started.", finished_at=now,
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_claim_token=None, recovery_claimed_at=None,
+                    recovery_lease_expires_at=None,
+                ))
+                if result.rowcount != 1:
+                    await session.rollback()
+                    return None
+                session.add(EventRow(
+                    run_id=run_id, workspace_id=row.workspace_id, type="run_finished",
+                    data={"status": "cancelled", "summary": "Cancelled before execution started."},
+                ))
+                await session.commit()
+                return "cancelled"
+            if row.status == "running" and row.execution_started_at is not None:
+                result = await session.execute(update(RunRow).where(
+                    RunRow.id == run_id, RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running", RunRow.execution_started_at.is_not(None),
+                    RunRow.cancel_requested.is_(False),
+                ).values(cancel_requested=True))
+                if result.rowcount != 1:
+                    await session.rollback()
+                    return "requested" if row.cancel_requested else None
+                session.add(EventRow(
+                    run_id=run_id, workspace_id=row.workspace_id, type="cancel_requested",
+                    data={"reason": "user_requested", "requested_at": now.isoformat()},
+                ))
+                await session.commit()
+                return "requested"
+            if row.cancel_requested:
+                return "requested"
+            return None
+
     async def claim_queued_attempt(
         self, run_id: str, *, lease_seconds: int = 900
     ) -> dict | None:
