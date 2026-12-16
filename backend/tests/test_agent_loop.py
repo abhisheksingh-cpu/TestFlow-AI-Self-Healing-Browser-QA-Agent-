@@ -297,3 +297,21 @@ async def test_read_only_inventory_fails_when_a_visible_control_is_omitted(tmp_p
     assert outcome.status == "inconclusive"
     assert "Password" in outcome.summary
     assert recorder.steps[-1].status == "inconclusive"
+
+
+async def test_unknown_action_outcome_is_terminal_and_never_replanned(tmp_path):
+    from app.browser.base import ActionOutcomeUnknown
+
+    class UnknownBrowser(FakeBrowser):
+        async def perform(self, action, element, value):
+            self.performed.append((action.action, action.element_ref, value))
+            raise ActionOutcomeUnknown("Action may have been applied; stopped without retrying.")
+
+    agent, browser, recorder = build(tmp_path, [CLICK_1, CLICK_1, DONE], UnknownBrowser())
+    outcome = await run(agent, browser)
+
+    assert outcome.status == "inconclusive"
+    assert outcome.reason_code == "ACTION_OUTCOME_UNKNOWN"
+    assert len(agent._llm.prompts) == 1
+    assert len(browser.performed) == 1
+    assert recorder.steps[-1].status == "inconclusive"

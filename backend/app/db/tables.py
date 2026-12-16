@@ -7,7 +7,9 @@ from sqlalchemy import (
     JSON,
     DateTime,
     Boolean,
+    CheckConstraint,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     LargeBinary,
     String,
@@ -192,6 +194,7 @@ class RunIdempotencyRow(WorkspaceOwned, Base):
 
 class RunRow(WorkspaceOwned, Base):
     __tablename__ = "runs"
+    __table_args__ = (UniqueConstraint("id", "workspace_id", name="uq_runs_id_workspace"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     url: Mapped[str] = mapped_column(Text)
@@ -236,6 +239,64 @@ class EventRow(WorkspaceOwned, Base):
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
     type: Mapped[str] = mapped_column(String(32))
     data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ActionIntentRow(WorkspaceOwned, Base):
+    """Committed, append-only intent before one side-effecting browser dispatch."""
+
+    __tablename__ = "action_intents"
+    __table_args__ = (
+        CheckConstraint("workspace_id IS NOT NULL", name="ck_action_intent_workspace_required"),
+        CheckConstraint("step_ordinal > 0 AND attempt_no = 1", name="ck_action_intent_ordinal_attempt"),
+        CheckConstraint("action_kind IN ('click', 'type', 'press_key')", name="ck_action_intent_kind"),
+        UniqueConstraint("run_id", "step_ordinal", "attempt_no", name="uq_action_intent_step_attempt"),
+        UniqueConstraint("id", "workspace_id", name="uq_action_intent_id_workspace"),
+        UniqueConstraint("id", "run_id", "workspace_id", name="uq_action_intent_id_run_workspace"),
+        ForeignKeyConstraint(
+            ["run_id", "workspace_id"], ["runs.id", "runs.workspace_id"],
+            name="fk_action_intent_run_workspace",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    actor_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    step_ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    action_kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    effect_class: Mapped[str] = mapped_column(String(24), nullable=False, default="side_effecting")
+    locator_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    value_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    page_origin_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    action_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    lease_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    worker_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ActionOutcomeRow(WorkspaceOwned, Base):
+    """First-writer-wins terminal knowledge for one action intent."""
+
+    __tablename__ = "action_outcomes"
+    __table_args__ = (
+        CheckConstraint("workspace_id IS NOT NULL", name="ck_action_outcome_workspace_required"),
+        CheckConstraint("outcome IN ('not_sent', 'succeeded', 'unknown')", name="ck_action_outcome_value"),
+        CheckConstraint("recorded_by IN ('worker', 'reaper', 'finalizer')", name="ck_action_outcome_recorder"),
+        ForeignKeyConstraint(
+            ["intent_id", "run_id", "workspace_id"],
+            ["action_intents.id", "action_intents.run_id", "action_intents.workspace_id"],
+            name="fk_action_outcome_intent_run_workspace",
+        ),
+    )
+
+    intent_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_class: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    lease_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

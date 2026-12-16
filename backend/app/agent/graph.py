@@ -28,7 +28,7 @@ from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_invent
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
-from app.browser.base import ActionError, BrowserPort
+from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
 from app.llm.base import LLMClient
@@ -765,6 +765,9 @@ class GraphAgent(Agent):
             element = self._element(state, action)
             try:
                 value = substitute_placeholders(action.value, credentials) if action.value else None
+                set_action_step = getattr(browser, "set_action_step", None)
+                if set_action_step is not None:
+                    set_action_step(state["step_index"])
                 await rec.event("action_intent", {
                     "step_index": state["step_index"],
                     "action": action.action,
@@ -775,6 +778,24 @@ class GraphAgent(Agent):
                 with self._tracer.span("act", metadata={"step": state["step_index"], "action": action.action}):
                     result = await browser.perform(action, element, value)
                     log_memory("act.after", step=state["step_index"], action=action.action)
+            except ActionOutcomeUnknown as exc:
+                message = redact(str(exc), credentials)
+                step = self._step(state, action, element, "inconclusive", error=message)
+                history = state["history"] + [step.model_dump()]
+                await rec.step(step)
+                await rec.event("action_outcome_unknown", {
+                    "step_index": state["step_index"], "action": action.action,
+                    "reason_code": "ACTION_OUTCOME_UNKNOWN",
+                })
+                return {
+                    "history": history,
+                    "outcome": self._outcome(
+                        "inconclusive", message, history=history,
+                        heals=state["heals"], started=started,
+                        reason_code="ACTION_OUTCOME_UNKNOWN",
+                    ),
+                    "act_error": None,
+                }
             except (ActionError, PlaceholderError) as exc:
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0

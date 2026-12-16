@@ -20,6 +20,11 @@ class RunMetrics:
     input_tokens: int = 0
     output_tokens: int = 0
     llm_seconds: float = 0.0
+    action_intents: int = 0
+    action_succeeded: int = 0
+    action_not_sent: int = 0
+    action_unknown: int = 0
+    action_probe_fallbacks: int = 0
 
 
 _current: ContextVar[RunMetrics | None] = ContextVar("run_metrics", default=None)
@@ -50,6 +55,22 @@ def record_usage(input_tokens: int, output_tokens: int) -> None:
         metrics.output_tokens += output_tokens
 
 
+def record_action_journal(outcome: str) -> None:
+    metrics = _current.get()
+    if metrics is None:
+        return
+    if outcome == "intent":
+        metrics.action_intents += 1
+    elif outcome == "succeeded":
+        metrics.action_succeeded += 1
+    elif outcome == "not_sent":
+        metrics.action_not_sent += 1
+    elif outcome == "unknown":
+        metrics.action_unknown += 1
+    elif outcome == "probe_fallback":
+        metrics.action_probe_fallbacks += 1
+
+
 def metrics_fields(settings: Any) -> dict:
     """Metric fields for an Outcome. Cost is only estimated if prices are configured."""
     m = _current.get() or RunMetrics()
@@ -65,6 +86,11 @@ def metrics_fields(settings: Any) -> dict:
         "input_tokens": m.input_tokens,
         "output_tokens": m.output_tokens,
         "llm_seconds": round(m.llm_seconds, 2),
+        "action_intents": m.action_intents,
+        "action_succeeded": m.action_succeeded,
+        "action_not_sent": m.action_not_sent,
+        "action_unknown": m.action_unknown,
+        "action_probe_fallbacks": m.action_probe_fallbacks,
         "est_cost_usd": cost,
     }
 

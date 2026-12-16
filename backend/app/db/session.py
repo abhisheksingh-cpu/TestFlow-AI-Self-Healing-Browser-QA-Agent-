@@ -7,6 +7,7 @@ from app.db.tables import (
     WorkspaceOwned, current_workspace_id, WorkspaceRow,
     VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
     ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
+    ActionIntentRow, ActionOutcomeRow,
 )
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -62,6 +63,7 @@ def _reject_verification_record_mutations(session, flush_context, instances):
     immutable_types = (
         VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
         ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
+        ActionIntentRow, ActionOutcomeRow,
     )
     if any(isinstance(obj, immutable_types) for obj in session.deleted):
         raise ValueError("Verification contracts, evidence and assessments are append-only")
@@ -208,6 +210,19 @@ async def _migrate_verification_contract_uniqueness(conn) -> None:
 async def init_db(engine: AsyncEngine) -> None:
     """Create schema and attach pre-account records to a legacy workspace."""
     async with engine.begin() as conn:
+        # Existing databases need the referenced composite key before create_all
+        # creates the new action-intent foreign key.
+        existing_tables = await conn.run_sync(lambda c: set(sa_inspect(c).get_table_names()))
+        if "runs" in existing_tables:
+            run_columns = await conn.run_sync(
+                lambda c: {column["name"] for column in sa_inspect(c).get_columns("runs")}
+            )
+            if "workspace_id" not in run_columns:
+                await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN workspace_id VARCHAR(32)")
+            await conn.exec_driver_sql("UPDATE runs SET workspace_id = 'legacy' WHERE workspace_id IS NULL")
+            await conn.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_id_workspace_idx ON runs (id, workspace_id)"
+            )
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
@@ -218,6 +233,11 @@ async def init_db(engine: AsyncEngine) -> None:
             if "workspace_id" not in columns:
                 await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN workspace_id VARCHAR(32)")
             await conn.exec_driver_sql(f"UPDATE {table} SET workspace_id = 'legacy' WHERE workspace_id IS NULL")
+
+        # Add after legacy workspace-column migration so existing databases are supported.
+        await conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_id_workspace_idx ON runs (id, workspace_id)"
+        )
         for table_name in ("verification_contracts", "run_evidence", "requirement_assessments"):
             await conn.exec_driver_sql(
                 f"UPDATE {table_name} SET workspace_id = "
@@ -260,3 +280,41 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN execution_started_at TIMESTAMP")
         if "cancel_requested" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN cancel_requested BOOLEAN NOT NULL DEFAULT FALSE")
+
+        # Database-level append-only protection also covers direct SQL writes.
+        if conn.dialect.name == "sqlite":
+            for table_name in ("action_intents", "action_outcomes"):
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER IF NOT EXISTS trg_{table_name}_no_update "
+                    f"BEFORE UPDATE ON {table_name} BEGIN SELECT RAISE(ABORT, 'action journal is append-only'); END"
+                )
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER IF NOT EXISTS trg_{table_name}_no_delete "
+                    f"BEFORE DELETE ON {table_name} BEGIN SELECT RAISE(ABORT, 'action journal is append-only'); END"
+                )
+            await conn.exec_driver_sql(
+                "CREATE TRIGGER IF NOT EXISTS trg_action_intents_workspace_insert "
+                "BEFORE INSERT ON action_intents "
+                "WHEN NOT EXISTS (SELECT 1 FROM runs WHERE runs.id = NEW.run_id AND runs.workspace_id = NEW.workspace_id) "
+                "BEGIN SELECT RAISE(ABORT, 'action intent workspace mismatch'); END"
+            )
+            await conn.exec_driver_sql(
+                "CREATE TRIGGER IF NOT EXISTS trg_action_outcomes_workspace_insert "
+                "BEFORE INSERT ON action_outcomes "
+                "WHEN NOT EXISTS (SELECT 1 FROM action_intents i JOIN runs r "
+                "ON r.id = NEW.run_id AND r.workspace_id = NEW.workspace_id "
+                "WHERE i.id = NEW.intent_id AND i.run_id = NEW.run_id AND i.workspace_id = NEW.workspace_id) "
+                "BEGIN SELECT RAISE(ABORT, 'action outcome workspace mismatch'); END"
+            )
+        elif conn.dialect.name == "postgresql":
+            await conn.exec_driver_sql(
+                "CREATE OR REPLACE FUNCTION testflow_reject_action_journal_mutation() RETURNS trigger "
+                "LANGUAGE plpgsql AS $action_journal$ BEGIN RAISE EXCEPTION 'action journal is append-only'; END; $action_journal$"
+            )
+            for table_name in ("action_intents", "action_outcomes"):
+                await conn.exec_driver_sql(f"DROP TRIGGER IF EXISTS trg_{table_name}_append_only ON {table_name}")
+                await conn.exec_driver_sql(
+                    f"CREATE TRIGGER trg_{table_name}_append_only BEFORE UPDATE OR DELETE ON {table_name} "
+                    "FOR EACH ROW EXECUTE FUNCTION testflow_reject_action_journal_mutation()"
+                )
+

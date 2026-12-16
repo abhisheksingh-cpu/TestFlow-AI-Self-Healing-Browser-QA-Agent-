@@ -9,7 +9,7 @@ import os
 import uuid
 
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
@@ -167,3 +167,93 @@ async def test_postgres_populated_contract_migration_scopes_hash_uniqueness(post
         with pytest.raises(IntegrityError):
             await session.commit()
         await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_postgres_duplicate_action_intents_have_one_winner(postgres_repo):
+    from datetime import timedelta
+    from app.db.tables import utcnow
+
+    run_id, actor_id, workspace_id, membership_id = await _create_actor_run(postgres_repo)
+    token = uuid.uuid4().hex
+    async with postgres_repo._sessions() as session:
+        await session.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running", execution_started_at=utcnow(),
+            recovery_epoch=1, recovery_claim_token=token,
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await session.commit()
+    grant = {
+        "run_id": run_id, "workspace_id": workspace_id, "actor_id": actor_id,
+        "membership_id": membership_id, "epoch": 1, "token": token,
+        "dispatch_mode": "queued_v1",
+    }
+    barrier = asyncio.Barrier(2)
+
+    async def insert_intent():
+        await barrier.wait()
+        try:
+            return await postgres_repo.begin_action_intent(
+                grant, step_ordinal=1, action_kind="click", locator_hash="a" * 64,
+                value_fingerprint=None, page_origin_path="https://example.test/checkout",
+                action_fingerprint="b" * 64,
+            )
+        except (IntegrityError, PermissionError):
+            return None
+
+    results = await asyncio.gather(insert_intent(), insert_intent())
+    assert sum(result is not None for result in results) == 1
+
+
+@pytest.mark.asyncio
+async def test_postgres_action_outcome_races_reaper_with_one_append_only_winner(postgres_repo):
+    from datetime import timedelta
+    from app.db.tables import ActionOutcomeRow, utcnow
+
+    run_id, actor_id, workspace_id, membership_id = await _create_actor_run(postgres_repo)
+    token = uuid.uuid4().hex
+    async with postgres_repo._sessions() as session:
+        await session.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running", execution_started_at=utcnow(),
+            recovery_epoch=1, recovery_claim_token=token,
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await session.commit()
+    grant = {
+        "run_id": run_id, "workspace_id": workspace_id, "actor_id": actor_id,
+        "membership_id": membership_id, "epoch": 1, "token": token,
+        "dispatch_mode": "queued_v1",
+    }
+    intent_id = await postgres_repo.begin_action_intent(
+        grant, step_ordinal=1, action_kind="click", locator_hash="c" * 64,
+        value_fingerprint=None, page_origin_path="https://example.test/checkout",
+        action_fingerprint="d" * 64,
+    )
+    async with postgres_repo._sessions() as session:
+        await session.execute(update(RunRow).where(RunRow.id == run_id).values(
+            recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
+        ))
+        await session.commit()
+
+    barrier = asyncio.Barrier(2)
+
+    async def worker_outcome():
+        await barrier.wait()
+        return await postgres_repo.finish_action_intent(grant, intent_id, outcome="succeeded")
+
+    async def reap():
+        await barrier.wait()
+        return await postgres_repo.reap_expired_queued_v1_runs()
+
+    await asyncio.gather(worker_outcome(), reap())
+    # A skipped reaper pass may see the worker holding the row lock; the next
+    # pass closes the started attempt without ever creating a second outcome.
+    await postgres_repo.reap_expired_queued_v1_runs()
+    async with postgres_repo._sessions() as session:
+        outcomes = (await session.execute(
+            select(ActionOutcomeRow).where(ActionOutcomeRow.intent_id == intent_id)
+        )).scalars().all()
+        run = await session.get(RunRow, run_id)
+    assert len(outcomes) == 1
+    assert outcomes[0].outcome in {"succeeded", "unknown"}
+    assert run.status == "inconclusive"

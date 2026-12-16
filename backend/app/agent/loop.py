@@ -16,7 +16,7 @@ from app.agent.verdict import assess_completion, resolve_verdict
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
-from app.browser.base import ActionError, BrowserPort
+from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
 from app.llm.base import LLMClient
@@ -406,7 +406,27 @@ class Agent:
                 })
                 try:
                     value = substitute_placeholders(action.value, credentials) if action.value else None
+                    set_action_step = getattr(browser, "set_action_step", None)
+                    if set_action_step is not None:
+                        set_action_step(step_no)
                     result = await browser.perform(action, element, value)
+                except ActionOutcomeUnknown as exc:
+                    message = redact(str(exc), credentials)
+                    step = self._make_step(
+                        step_no, action, element, observation, shot_url, step_llm_ms,
+                        "inconclusive", error=message,
+                    )
+                    history.append(step)
+                    await self._rec.step(step)
+                    await self._rec.event("action_outcome_unknown", {
+                        "step_index": step_no, "action": action.action,
+                        "reason_code": "ACTION_OUTCOME_UNKNOWN",
+                    })
+                    return outcome(
+                        "inconclusive",
+                        message,
+                        reason_code="ACTION_OUTCOME_UNKNOWN",
+                    )
                 except (ActionError, PlaceholderError) as exc:
                     last_error = redact(str(exc), credentials)
                     failures_in_row += 1
