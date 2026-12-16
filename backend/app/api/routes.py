@@ -413,10 +413,16 @@ async def confirm_contract_draft(draft_id: str, request: Request) -> ContractDra
         db.add(confirmation)
         try:
             await db.commit()
+            confirmed_at = confirmation.confirmed_at.isoformat()
         except IntegrityError:
             await db.rollback()
-            raise HTTPException(status_code=409, detail="This contract was confirmed concurrently") from None
-        confirmed_at = confirmation.confirmed_at.isoformat()
+            raced = (await db.execute(
+                select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == draft_id)
+            )).scalar_one_or_none()
+            if raced is None:
+                raise HTTPException(status_code=409, detail="This contract could not be confirmed concurrently") from None
+            actor_id = raced.confirmed_by_user_id
+            confirmed_at = raced.confirmed_at.isoformat()
     return ContractDraftResponse(
         status="confirmed",
         draft_id=row.id,
