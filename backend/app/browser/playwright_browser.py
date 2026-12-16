@@ -279,6 +279,14 @@ class PlaywrightSession:
 
         try:
             await self._assert_action_authority()
+        except asyncio.CancelledError:
+            try:
+                await finish_intent(
+                    intent_id, outcome="not_sent", reason_code="cancelled_before_dispatch",
+                    error_class="CancelledError",
+                )
+            finally:
+                raise
         except Exception as exc:
             try:
                 await finish_intent(
