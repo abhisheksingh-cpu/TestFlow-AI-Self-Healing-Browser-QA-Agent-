@@ -277,6 +277,14 @@ class ActionOutcomeRow(WorkspaceOwned, Base):
     __table_args__ = (
         CheckConstraint("outcome IN ('not_sent', 'succeeded', 'unknown')", name="ck_action_outcome_value"),
         CheckConstraint("recorded_by IN ('worker', 'reaper', 'finalizer')", name="ck_action_outcome_recorder"),
+        ForeignKeyConstraint(
+            ["intent_id", "workspace_id"], ["action_intents.id", "action_intents.workspace_id"],
+            name="fk_action_outcome_intent_workspace",
+        ),
+        ForeignKeyConstraint(
+            ["run_id", "workspace_id"], ["runs.id", "runs.workspace_id"],
+            name="fk_action_outcome_run_workspace",
+        ),
     )
 
     intent_id: Mapped[str] = mapped_column(ForeignKey("action_intents.id"), primary_key=True)
