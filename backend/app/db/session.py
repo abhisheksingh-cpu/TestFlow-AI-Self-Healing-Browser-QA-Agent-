@@ -139,6 +139,10 @@ async def _migrate_verification_contract_uniqueness(conn) -> None:
                 "SELECT sql FROM sqlite_master WHERE type='trigger' "
                 "AND tbl_name='verification_contracts' AND sql IS NOT NULL"
             )).scalars().all()
+            indexes = (await conn.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND tbl_name='verification_contracts' AND sql IS NOT NULL"
+            )).scalars().all()
             await conn.exec_driver_sql(
                 "CREATE TABLE verification_contracts__new ("
                 "id VARCHAR(64) NOT NULL PRIMARY KEY, "
@@ -162,6 +166,8 @@ async def _migrate_verification_contract_uniqueness(conn) -> None:
             await conn.exec_driver_sql(
                 "ALTER TABLE verification_contracts__new RENAME TO verification_contracts"
             )
+            for index_sql in indexes:
+                await conn.exec_driver_sql(index_sql)
             for trigger_sql in triggers:
                 await conn.exec_driver_sql(trigger_sql)
     elif dialect == "postgresql":
