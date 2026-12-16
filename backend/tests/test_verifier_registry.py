@@ -105,3 +105,21 @@ def test_invalid_verifier_mode_is_undetermined_not_a_failure():
     )
     assert result.verdict == "undetermined"
     assert result.reason_code == "invalid_verifier_parameters"
+
+
+def test_assessment_links_the_exact_requirement_evidence_and_verifier_version():
+    from app.agent.verifiers import assess_requirement
+
+    verifier = check("page.title", "1", {"match": "contains"}, "Order confirmed")
+    assessment = assess_requirement(
+        requirement_id="requirement-order-confirmed",
+        evidence_id="evidence-123",
+        check=verifier,
+        snapshot={"title": "Order confirmed - Store"},
+        assessed_at="2026-12-16T12:00:00Z",
+    )
+    assert assessment.requirement_id == "requirement-order-confirmed"
+    assert assessment.evidence_id == "evidence-123"
+    assert assessment.verdict == "supported"
+    assert assessment.verifier_version == "1"
+    assert assessment.reason_code == "check_matched"
