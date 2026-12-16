@@ -216,6 +216,13 @@ class ContractDraftRequest(BaseModel):
     url: HttpUrl
     goal: str = Field(min_length=10, max_length=500)
 
+    @field_validator("url")
+    @classmethod
+    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
+        if value.username is not None or value.password is not None:
+            raise ValueError("Target URL must not contain embedded credentials")
+        return value
+
 
 class ContractDraftRevisionRequest(BaseModel):
     """A revision creates a new immutable draft; it never edits the prior draft."""
