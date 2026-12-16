@@ -13,6 +13,7 @@ from app.agent.contracts import (
     VerificationContract,
     calculate_contract_sha256,
 )
+from app.agent.verifiers import is_registered_verifier
 
 
 def validate_contract_result(
@@ -64,6 +65,10 @@ def validate_contract_result(
         return "inconclusive", "missing_outcome_requirement"
     if len(requirements) != len(contract.requirements):
         return "inconclusive", "duplicate_requirement_id"
+    for requirement in contract.requirements:
+        if requirement.support == "supported" and requirement.check is not None:
+            if not is_registered_verifier(requirement.check.verifier_id, requirement.check.verifier_version):
+                return "inconclusive", "unsupported_verifier"
 
     evidence_by_id: dict[str, EvidenceRecord] = {}
     for raw in evidence_data:
