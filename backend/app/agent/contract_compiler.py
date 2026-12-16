@@ -181,12 +181,21 @@ async def compile_goal_draft(
         )
         try:
             raw = await asyncio.wait_for(llm.complete(prompt), timeout=timeout_seconds)
-            payload = _CompilerReply.model_validate_json(_strip_fences(raw))
-        except TimeoutError:
+        except TimeoutError as exc:
+            if not extracted:
+                raise ContractCompilationError("compiler timed out") from exc
             compiler_unavailable = True
-        except Exception:
-            # Deterministic checks remain useful when Gemini is unavailable or malformed.
+        except Exception as exc:
+            if not extracted:
+                raise ContractCompilationError("compiler unavailable") from exc
             compiler_unavailable = True
+        else:
+            try:
+                payload = _CompilerReply.model_validate_json(_strip_fences(raw))
+            except (ValidationError, ValueError) as exc:
+                # A malformed response is a compiler contract violation, not provider
+                # unavailability. Never turn invalid model output into a valid draft.
+                raise ContractCompilationError("compiler response schema is invalid") from exc
 
     requirements: list[ContractRequirement] = []
     all_spans: list[tuple[int, int]] = []
