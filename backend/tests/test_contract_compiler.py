@@ -110,6 +110,9 @@ async def test_unmapped_spans_are_preserved_as_coverage_disclosure_without_becom
     )
     assert draft.requirements[0].support == "unsupported"
     assert draft.requirements[0].display_text.startswith("Not checked:")
+    assert draft.requirements[1].kind == "unmapped"
+    assert draft.requirements[1].source_text == goal[6:]
+    assert draft.requirements[1].support == "unsupported"
 
 
 @pytest.mark.asyncio
@@ -172,3 +175,25 @@ async def test_goal_limit_and_empty_goal_are_rejected_before_llm_call():
             llm=llm,
             compiler_model="gemini-test",
         )
+
+
+@pytest.mark.asyncio
+async def test_action_requirement_is_not_misrepresented_as_proven_by_final_page_state():
+    goal = "Click Submit"
+    item = supported(0, len(goal), verifier="element.state", params={
+        "role": "button",
+        "accessible_name": "Submit",
+        "state_key": "pressed",
+    }, expected=True)
+    item["kind"] = "action"
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://shop.example"),
+        llm=FakeLLM(response([item])),
+        compiler_model="gemini-test",
+    )
+    requirement = draft.requirements[0]
+    assert requirement.kind == "action"
+    assert requirement.support == "unsupported"
+    assert requirement.check is None
+    assert "cannot yet establish" in requirement.unsupported_reason
