@@ -16,7 +16,7 @@ from app.agent.verdict import assess_completion, resolve_verdict
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
-from app.browser.base import ActionError, BrowserPort
+from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
 from app.llm.base import LLMClient
