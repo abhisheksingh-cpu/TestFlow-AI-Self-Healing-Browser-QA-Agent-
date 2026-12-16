@@ -292,7 +292,7 @@ class RunRepository:
             await session.commit()
             return len(rows)
 
-    async def set_status(self, run_id: str, status: str) -> bool:
+    async def set_status(self, run_id: str, status: str, *, lease_grant: dict | None = None) -> bool:
         """Apply only forward, non-terminal run transitions.
 
         The conditional UPDATE makes this safe when cancellation, approval and
@@ -307,6 +307,8 @@ class RunRepository:
             raise ValueError(f"Unsupported active run status: {status}")
 
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             result = await session.execute(
                 update(RunRow)
                 .where(RunRow.id == run_id, RunRow.status.in_(sources))
@@ -315,9 +317,11 @@ class RunRepository:
             await session.commit()
             return result.rowcount == 1
 
-    async def save_checkpoint(self, run_id: str, data: dict) -> None:
+    async def save_checkpoint(self, run_id: str, data: dict, *, lease_grant: dict | None = None) -> None:
         """Atomically replace the latest checkpoint. Call only at explicit execution boundaries."""
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             row = await session.get(RunCheckpointRow, run_id)
             if row is None:
                 session.add(RunCheckpointRow(run_id=run_id, data=data))
@@ -441,7 +445,7 @@ class RunRepository:
                 "actor_id": actor_id, "epoch": claimed, "token": token,
             }
 
-    async def heartbeat_recovery_claim(
+    async def heartbeat_execution_lease(
         self, run_id: str, workspace_id: str, epoch: int, token: str, *, lease_seconds: int = 900
     ) -> bool:
         now = utcnow()
@@ -471,7 +475,7 @@ class RunRepository:
             await session.commit()
             return result.rowcount == 1
 
-    async def release_recovery_claim(
+    async def release_execution_lease(
         self, run_id: str, workspace_id: str, epoch: int, token: str
     ) -> bool:
         """Release only the exact lease; a stale worker cannot clear a newer claim."""
@@ -491,13 +495,15 @@ class RunRepository:
             await session.commit()
             return result.rowcount == 1
 
-    async def save_screenshot(self, run_id: str, step_index: int, png: bytes) -> None:
+    async def save_screenshot(self, run_id: str, step_index: int, png: bytes, *, lease_grant: dict | None = None) -> None:
         """Persist a bounded PNG only when the run belongs to the active workspace."""
         # Browser adapters and test doubles may provide opaque screenshot bytes.
         if len(png) > 8 * 1024 * 1024:
             raise ValueError("Screenshot must be no larger than 8 MB")
         workspace_id = current_workspace_id.get() or "legacy"
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             run = (await session.execute(
                 select(RunRow.id).where(RunRow.id == run_id, RunRow.workspace_id == workspace_id)
             )).scalar_one_or_none()
@@ -579,13 +585,17 @@ class RunRepository:
             row = await session.get(RunRow, run_id)
             return row.status if row else None
 
-    async def add_step(self, run_id: str, step: StepRecord) -> None:
+    async def add_step(self, run_id: str, step: StepRecord, *, lease_grant: dict | None = None) -> None:
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             session.add(StepRow(run_id=run_id, step_index=step.index, data=step.model_dump()))
             await session.commit()
 
-    async def add_event(self, run_id: str, type_: str, data: dict) -> int:
+    async def add_event(self, run_id: str, type_: str, data: dict, *, lease_grant: dict | None = None) -> int:
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             row = EventRow(run_id=run_id, type=type_, data=data)
             session.add(row)
             await session.commit()
@@ -601,10 +611,12 @@ class RunRepository:
             )
             return [StoredEvent(r.id, r.type, r.data) for r in result.scalars()]
 
-    async def finish_run(self, run_id: str, outcome: Outcome) -> None:
+    async def finish_run(self, run_id: str, outcome: Outcome, *, lease_grant: dict | None = None) -> None:
         """Set the final status AND append run_finished in ONE transaction,
         so a reader never sees a finished run without its closing event."""
         async with self._sessions() as session:
+            if lease_grant is not None:
+                await self._require_execution_lease(session, lease_grant)
             result = await session.execute(
                 update(RunRow)
                 .where(
