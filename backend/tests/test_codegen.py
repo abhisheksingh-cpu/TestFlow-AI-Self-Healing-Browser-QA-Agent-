@@ -151,10 +151,10 @@ def test_report_explains_inconclusive_requirements_and_resolution():
         verdict_version=2,
         requirement_results=[{
             "requirement": "Order confirmation is visible",
-            "result": "undetermined",
+            "verdict": "undetermined",
             "reason_code": "missing_evidence",
             "evidence_refs": ["event:42"],
-            "resolution": "Capture a settled confirmation state",
+            "explanation": "Capture a settled confirmation state",
         }],
     ))
     assert report.startswith("# TestFlow report: INCONCLUSIVE")
