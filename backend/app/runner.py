@@ -214,7 +214,7 @@ class RunManager:
         if execution_grant is not None:
             owner_task = asyncio.current_task()
 
-            async def maintain_recovery_lease() -> None:
+            async def maintain_execution_lease() -> None:
                 while True:
                     await asyncio.sleep(15)
                     alive = await self._repo.heartbeat_execution_lease(
@@ -224,12 +224,12 @@ class RunManager:
                         execution_grant["token"],
                     )
                     if not alive:
-                        log.error("Recovery lease lost for run %s; stopping its worker", run_id)
+                        log.error("Execution lease lost for run %s; stopping its worker", run_id)
                         if owner_task is not None:
                             owner_task.cancel()
                         return
 
-            heartbeat_task = asyncio.create_task(maintain_recovery_lease())
+            heartbeat_task = asyncio.create_task(maintain_execution_lease())
         try:
             await self._execute_scoped(
                 run_id, url, goal, credentials, max_steps,
