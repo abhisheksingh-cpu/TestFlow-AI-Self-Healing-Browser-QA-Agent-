@@ -131,8 +131,8 @@ async def test_persisted_action_intent_blocks_automatic_recovery(repo):
     ) is True
     assert await repo.fail_orphaned_runs() == 1
     run = await repo.get_run(run_id)
-    assert run.status == "inconclusive"
-    assert "outcome may be unknown" in run.summary
+    assert run.status == "error"
+    assert "outcome is unknown" in run.summary
 
 
 async def test_terminal_run_rejects_new_fenced_action_intents(repo):
