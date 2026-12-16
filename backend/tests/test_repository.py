@@ -718,3 +718,17 @@ async def test_queued_v1_claim_can_start_only_once(repo):
 async def test_queued_v1_claim_is_not_available_to_legacy_runs(repo):
     run_id = await repo.create_run("https://example.test", "Inspect the page")
     assert await repo.claim_queued_attempt(run_id) is None
+
+
+
+async def test_queued_v1_without_persisted_spec_cannot_be_claimed(repo):
+    from sqlalchemy import update
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1")
+        )
+        await db.commit()
+
+    assert await repo.claim_queued_attempt(run_id) is None
