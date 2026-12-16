@@ -318,7 +318,7 @@ def test_suite_execution_runs_on_server_and_persists_results(tmp_path):
         execution = wait_for_suite(client, execution_id)
 
         assert execution["status"] == "passed"
-        assert execution["summary"] == "All 1 tests passed."
+        assert execution["summary"] == "1 passed, 0 failed, 0 inconclusive, 0 errors, 0 cancelled out of 1 expected tests."
         assert len(execution["results"]) == 1
         assert execution["results"][0]["test_name"] == "Smoke test"
         assert execution["results"][0]["status"] == "passed"
