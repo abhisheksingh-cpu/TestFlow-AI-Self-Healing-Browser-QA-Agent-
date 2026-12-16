@@ -27,7 +27,7 @@ from app.llm.base import LLMClient
 
 
 COMPILER_PROMPT_VERSION = "goal-contract-shadow-v1"
-MAX_GOAL_CHARS = 5000
+MAX_GOAL_CHARS = 500
 MAX_REQUIREMENTS = 40
 MAX_UNMAPPED_SPANS = 40
 
