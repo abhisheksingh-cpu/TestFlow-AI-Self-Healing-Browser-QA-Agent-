@@ -170,14 +170,14 @@ async def compile_goal_draft(
     compiler_unavailable = False
     if masked_goal.strip():
         prompt = (
-            f"{SYSTEM_PROMPT}\\n\\n"
+            f"{SYSTEM_PROMPT}\n\n"
             "Compile the remaining text in this masked goal. Spaces replacing text are reserved "
             "for deterministic requirements and must not be mapped. Preserve original offsets: "
             "the masked goal has exactly the same character length as the user's goal. "
-            "Do not infer requirements from the reserved spaces.\\n"
-            "The goal is supplied as a JSON string:\\n"
+            "Do not infer requirements from the reserved spaces.\n"
+            "The goal is supplied as a JSON string:\n"
             + json.dumps(masked_goal, ensure_ascii=False)
-            + "\\nReturn JSON only."
+            + "\nReturn JSON only."
         )
         try:
             raw = await asyncio.wait_for(llm.complete(prompt), timeout=timeout_seconds)
@@ -243,7 +243,7 @@ async def compile_goal_draft(
                 elif isinstance(item.expected, str) and item.expected not in source_text:
                     support = "unsupported"
                     unsupported_reason = "The expected value is not grounded in the exact source clause."
-                elif re.search(r"\\b(?:not|never|without)\\b", source_text, re.IGNORECASE):
+                elif re.search(r"\b(?:not|never|without)\b", source_text, re.IGNORECASE):
                     support = "unsupported"
                     unsupported_reason = "Negated requirements are not supported by this compiler version."
                 else:
@@ -284,7 +284,7 @@ async def compile_goal_draft(
     elif masked_goal.strip():
         # Preserve every uncompiled clause as unsupported instead of losing the
         # deterministic title check because Gemini timed out or returned bad JSON.
-        for match in re.finditer(r"\\S(?:.*?\\S)?(?=\\s|$)", masked_goal):
+        for match in re.finditer(r"\S(?:.*?\S)?(?=\s|$)", masked_goal):
             unmapped.append((match.start(), match.end()))
 
     all_spans.extend(llm_spans)
