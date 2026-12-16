@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.tables import (
     ActivityRow,
     MembershipRow,
+    WorkspaceRow,
     EventRow,
     current_workspace_id,
     current_actor_id,
@@ -50,13 +51,14 @@ class RunRepository:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
 
-    async def create_run(self, url: str, goal: str) -> str:
+    async def create_run(self, url: str, goal: str, *, requires_secrets: bool = False) -> str:
         run_id = uuid.uuid4().hex
         async with self._sessions() as session:
             session.add(RunRow(
                 id=run_id, url=url, goal=goal, status="queued",
                 workspace_id=current_workspace_id.get() or "legacy",
                 created_by_user_id=current_actor_id.get(),
+                requires_secrets=requires_secrets,
             ))
             await session.commit()
         return run_id
@@ -252,20 +254,25 @@ class RunRepository:
             return dict(row.data) if row else None
 
     async def list_recoverable_runs(self) -> list[dict]:
-        """Return safe checkpoints only when the original workspace still exists for the actor."""
+        """Return hints for queued runs that have never issued a browser action.
+
+        A saved browser checkpoint is not a restored browser session. Only a run
+        with no recorded steps may be restarted from its original URL.
+        """
         async with self._sessions() as session:
             membership = select(MembershipRow.id).where(
                 MembershipRow.workspace_id == RunRow.workspace_id,
                 MembershipRow.user_id == RunRow.created_by_user_id,
             ).exists()
+            has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
             result = await session.execute(
-                select(RunRow, RunCheckpointRow)
-                .join(RunCheckpointRow, RunCheckpointRow.run_id == RunRow.id)
-                .where(
-                    RunRow.status.in_(("queued", "running", "needs_approval")),
-                    RunCheckpointRow.data["phase"].as_string() == "ready",
-                    RunCheckpointRow.data["has_credentials"].as_boolean() == False,
-                    ((RunRow.workspace_id == "legacy") | ((RunRow.created_by_user_id.is_not(None)) & membership)),
+                select(RunRow).where(
+                    RunRow.status == "queued",
+                    RunRow.requires_secrets.is_(False),
+                    ~has_steps,
+                    ((RunRow.workspace_id == "legacy") | (
+                        (RunRow.created_by_user_id.is_not(None)) & membership
+                    )),
                 )
             )
             return [
@@ -273,42 +280,126 @@ class RunRepository:
                     "id": run.id, "url": run.url, "goal": run.goal,
                     "workspace_id": run.workspace_id or "legacy",
                     "actor_id": run.created_by_user_id,
-                    "checkpoint": dict(checkpoint.data),
                 }
-                for run, checkpoint in result.all()
+                for run in result.scalars()
             ]
 
-    async def claim_recovery(self, run_id: str, *, lease_seconds: int = 900) -> bool:
-        """Atomically claim one recovery candidate; stale leases become eligible after a crash."""
+    async def claim_recovery(
+        self, run_id: str, *, principal: str, lease_seconds: int = 900, max_attempts: int = 3
+    ) -> dict | None:
+        """Claim a never-started run for the restricted system-recovery principal."""
+        if principal != "system-recovery":
+            raise PermissionError("Only the system-recovery principal may claim interrupted runs")
         now = utcnow()
-        stale_before = now - timedelta(seconds=lease_seconds)
+        token = uuid.uuid4().hex
         async with self._sessions() as session:
-            row = await session.get(RunRow, run_id)
-            if row is None:
-                return False
-            membership = select(MembershipRow.id).where(
-                MembershipRow.workspace_id == row.workspace_id,
-                MembershipRow.user_id == row.created_by_user_id,
-            ).exists()
+            # Read the immutable tenant key, then lock rows in the global order:
+            # workspace -> membership -> run. SQLite ignores FOR UPDATE; the
+            # conditional UPDATE below still provides a single atomic claimant.
+            identity = (await session.execute(
+                select(RunRow.workspace_id, RunRow.created_by_user_id).where(RunRow.id == run_id)
+            )).one_or_none()
+            if identity is None:
+                return None
+            workspace_id, actor_id = identity
+            if workspace_id != "legacy":
+                workspace = (await session.execute(
+                    select(WorkspaceRow.id).where(WorkspaceRow.id == workspace_id).with_for_update()
+                )).scalar_one_or_none()
+                if workspace is None or actor_id is None:
+                    return None
+                membership = (await session.execute(
+                    select(MembershipRow.id).where(
+                        MembershipRow.workspace_id == workspace_id,
+                        MembershipRow.user_id == actor_id,
+                    ).with_for_update()
+                )).scalar_one_or_none()
+                if membership is None:
+                    return None
+            row = (await session.execute(
+                select(RunRow).where(RunRow.id == run_id).with_for_update()
+            )).scalar_one_or_none()
+            if row is None or row.workspace_id != workspace_id or row.created_by_user_id != actor_id:
+                return None
+            has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
             conditions = [
                 RunRow.id == run_id,
-                RunRow.status.in_(("queued", "running", "needs_approval")),
-                ((RunRow.recovery_claimed_at.is_(None)) | (RunRow.recovery_claimed_at < stale_before)),
+                RunRow.workspace_id == workspace_id,
+                RunRow.status == "queued",
+                RunRow.requires_secrets.is_(False),
+                RunRow.recovery_attempts < max_attempts,
+                ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                ~has_steps,
             ]
-            if row.workspace_id != "legacy":
-                conditions.extend([RunRow.created_by_user_id.is_not(None), membership])
+            if workspace_id != "legacy":
+                current_membership = select(MembershipRow.id).where(
+                    MembershipRow.workspace_id == workspace_id,
+                    MembershipRow.user_id == actor_id,
+                ).exists()
+                conditions.append(current_membership)
             result = await session.execute(
-                update(RunRow).where(*conditions).values(recovery_claimed_at=now)
+                update(RunRow).where(*conditions).values(
+                    recovery_claimed_at=now,
+                    recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
+                    recovery_claim_token=token,
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_attempts=RunRow.recovery_attempts + 1,
+                )
+            )
+            if result.rowcount != 1:
+                await session.rollback()
+                return None
+            claimed = (await session.execute(
+                select(RunRow.recovery_epoch).where(
+                    RunRow.id == run_id, RunRow.recovery_claim_token == token
+                )
+            )).scalar_one()
+            await session.commit()
+            return {
+                "run_id": run_id, "workspace_id": workspace_id or "legacy",
+                "actor_id": actor_id, "epoch": claimed, "token": token,
+            }
+
+    async def heartbeat_recovery_claim(
+        self, run_id: str, workspace_id: str, epoch: int, token: str, *, lease_seconds: int = 900
+    ) -> bool:
+        now = utcnow()
+        async with self._sessions() as session:
+            result = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.workspace_id == workspace_id,
+                    RunRow.recovery_epoch == epoch,
+                    RunRow.recovery_claim_token == token,
+                    RunRow.recovery_lease_expires_at > now,
+                    RunRow.status.in_(("queued", "running")),
+                ).values(
+                    recovery_claimed_at=now,
+                    recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
+                )
             )
             await session.commit()
             return result.rowcount == 1
 
-    async def release_recovery_claim(self, run_id: str) -> None:
+    async def release_recovery_claim(
+        self, run_id: str, workspace_id: str, epoch: int, token: str
+    ) -> bool:
+        """Release only the exact lease; a stale worker cannot clear a newer claim."""
         async with self._sessions() as session:
-            await session.execute(
-                update(RunRow).where(RunRow.id == run_id).values(recovery_claimed_at=None)
+            result = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == run_id,
+                    RunRow.workspace_id == workspace_id,
+                    RunRow.recovery_epoch == epoch,
+                    RunRow.recovery_claim_token == token,
+                ).values(
+                    recovery_claimed_at=None,
+                    recovery_lease_expires_at=None,
+                    recovery_claim_token=None,
+                )
             )
             await session.commit()
+            return result.rowcount == 1
 
     async def save_screenshot(self, run_id: str, step_index: int, png: bytes) -> None:
         """Persist a bounded PNG only when the run belongs to the active workspace."""
