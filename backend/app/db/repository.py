@@ -263,6 +263,7 @@ class RunRepository:
             membership = select(MembershipRow.id).where(
                 MembershipRow.workspace_id == RunRow.workspace_id,
                 MembershipRow.user_id == RunRow.created_by_user_id,
+                MembershipRow.role.in_(("owner", "admin", "member")),
             ).exists()
             has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
             result = await session.execute(
@@ -312,6 +313,7 @@ class RunRepository:
                     select(MembershipRow.id).where(
                         MembershipRow.workspace_id == workspace_id,
                         MembershipRow.user_id == actor_id,
+                        MembershipRow.role.in_(("owner", "admin", "member")),
                     ).with_for_update()
                 )).scalar_one_or_none()
                 if membership is None:
@@ -335,6 +337,7 @@ class RunRepository:
                 current_membership = select(MembershipRow.id).where(
                     MembershipRow.workspace_id == workspace_id,
                     MembershipRow.user_id == actor_id,
+                    MembershipRow.role.in_(("owner", "admin", "member")),
                 ).exists()
                 conditions.append(current_membership)
             result = await session.execute(
