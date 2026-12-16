@@ -134,6 +134,16 @@ async def test_persisted_action_intent_blocks_automatic_recovery(repo):
     assert "outcome is unknown" in run.summary
 
 
+async def test_terminal_run_rejects_new_fenced_action_intents(repo):
+    run_id = await repo.create_run("http://x.test", "Submit a form")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    await repo.set_status(run_id, "running", lease_grant=grant)
+    await repo.finish_run(run_id, Outcome(status="cancelled", summary="Cancelled"), lease_grant=grant)
+    with pytest.raises(PermissionError, match="lease is no longer valid"):
+        await repo.add_event(run_id, "action_intent", {"action": "click"}, lease_grant=grant)
+
+
 async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(repo):
     run_id = await repo.create_run("http://x.test", "Submit a form")
     await repo.set_status(run_id, "running")
