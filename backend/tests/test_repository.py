@@ -1127,3 +1127,80 @@ async def test_queued_v1_finalizer_closes_open_action_intent_as_unknown(repo):
         outcome = await db.get(ActionOutcomeRow, intent_id)
         assert outcome.outcome == "unknown"
         assert outcome.recorded_by == "finalizer"
+
+
+async def test_queued_v1_reaper_closes_open_action_intents_as_unknown(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import ActionIntentRow, ActionOutcomeRow, utcnow
+
+    actor_id = "journal-reaper-actor"
+    run_id = await repo.create_run("https://example.test/checkout", "Submit an order")
+    async with repo._sessions() as db:
+        db.add(UserRow(id=actor_id, email="journal-reaper@example.test", password_hash="x"))
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running", created_by_user_id=actor_id,
+            recovery_epoch=9, recovery_claim_token="expired-journal-token",
+            execution_started_at=utcnow() - timedelta(minutes=2),
+            recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
+        ))
+        db.add(ActionIntentRow(
+            id="journal-reaper-intent", run_id=run_id, workspace_id="legacy",
+            actor_id=actor_id, step_ordinal=1, attempt_no=1,
+            action_kind="click", effect_class="side_effecting",
+            locator_hash="1" * 64, value_fingerprint=None,
+            page_origin_path="https://example.test/checkout",
+            action_fingerprint="2" * 64, lease_epoch=9, worker_id="worker-a",
+        ))
+        await db.commit()
+
+    assert await repo.reap_expired_queued_v1_runs() == 1
+    run = await repo.get_run(run_id)
+    assert run.status == "inconclusive"
+    async with repo._sessions() as db:
+        outcome = await db.get(ActionOutcomeRow, "journal-reaper-intent")
+        assert outcome.outcome == "unknown"
+        assert outcome.reason_code == "worker_lost_with_open_intent"
+        assert outcome.recorded_by == "reaper"
+
+
+async def test_action_intent_rejects_duplicate_step_and_cross_workspace_reference(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import ActionIntentRow, utcnow
+
+    actor_id = "journal-fence-actor"
+    run_id = await repo.create_run("https://example.test/checkout", "Submit an order")
+    token = "journal-fence-token"
+    async with repo._sessions() as db:
+        db.add(UserRow(id=actor_id, email="journal-fence@example.test", password_hash="x"))
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running", created_by_user_id=actor_id,
+            recovery_epoch=2, recovery_claim_token=token,
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await db.commit()
+    grant = {
+        "run_id": run_id, "workspace_id": "legacy", "actor_id": actor_id,
+        "membership_id": None, "epoch": 2, "token": token, "dispatch_mode": "queued_v1",
+    }
+    args = {
+        "step_ordinal": 1, "action_kind": "click", "locator_hash": "3" * 64,
+        "value_fingerprint": None, "page_origin_path": "https://example.test/checkout",
+        "action_fingerprint": "4" * 64,
+    }
+    await repo.begin_action_intent(grant, **args)
+    with pytest.raises(IntegrityError):
+        await repo.begin_action_intent(grant, **args)
+
+    async with repo._sessions() as db:
+        db.add(ActionIntentRow(
+            id="cross-workspace-intent", run_id=run_id, workspace_id="another-workspace",
+            actor_id=actor_id, step_ordinal=2, attempt_no=1,
+            action_kind="click", effect_class="side_effecting",
+            locator_hash=None, value_fingerprint=None,
+            page_origin_path="https://example.test/",
+            action_fingerprint="5" * 64, lease_epoch=2, worker_id="worker-a",
+        ))
+        with pytest.raises(IntegrityError):
+            await db.commit()
