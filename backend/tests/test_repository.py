@@ -1005,3 +1005,23 @@ async def test_queued_v1_reaper_does_not_close_a_renewed_lease(repo):
 
     assert await repo.reap_expired_queued_v1_runs() == 0
     assert (await repo.get_run(run_id)).status == "running"
+
+
+async def test_queued_v1_reaper_closes_claim_exhausted_never_started_attempt(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import utcnow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", recovery_attempts=5,
+            recovery_epoch=5, recovery_claim_token="expired-claim",
+            recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
+        ))
+        await db.commit()
+
+    assert await repo.reap_expired_queued_v1_runs() == 1
+    run = await repo.get_run(run_id)
+    assert run.status == "error"
+    assert "claim attempts" in run.summary
