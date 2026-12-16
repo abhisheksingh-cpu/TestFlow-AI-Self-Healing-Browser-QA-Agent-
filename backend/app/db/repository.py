@@ -130,7 +130,6 @@ class RunRepository:
             request_data = {
                 "draft_id": draft_id,
                 "contract_sha256": contract_sha256,
-                "draft_id": draft_id,
                 "start_url": start_url,
                 "goal": contract.verbatim_goal,
                 "max_steps": max_steps,
