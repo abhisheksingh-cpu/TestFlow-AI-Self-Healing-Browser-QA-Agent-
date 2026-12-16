@@ -134,6 +134,20 @@ class RunRepository:
         if outcome not in {"not_sent", "succeeded", "unknown"}:
             raise ValueError("Invalid action journal outcome")
         async with self._sessions() as session:
+            fence = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    RunRow.workspace_id == grant["workspace_id"],
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running",
+                    RunRow.created_by_user_id == grant["actor_id"],
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                ).values(id=RunRow.id).execution_options(synchronize_session=False)
+            )
+            if fence.rowcount != 1:
+                await session.rollback()
+                return False
             intent = (await session.execute(
                 select(ActionIntentRow).where(
                     ActionIntentRow.id == intent_id,
