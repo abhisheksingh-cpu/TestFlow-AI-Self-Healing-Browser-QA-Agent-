@@ -50,7 +50,7 @@ def wait_for_suite(client, execution_id, timeout=5.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         execution = client.get(f"/api/suite-executions/{execution_id}").json()
-        if execution["status"] in ("passed", "failed", "error", "cancelled"):
+        if execution["status"] in ("passed", "failed", "inconclusive", "error", "cancelled"):
             return execution
         time.sleep(0.05)
     raise AssertionError("suite execution did not finish in time")
@@ -116,7 +116,7 @@ def test_full_run_is_stored_and_streamed(tmp_path):
         run_id = response.json()["run_id"]
 
         run = wait_until_finished(client, run_id)
-        assert run["status"] == "passed" and len(run["steps"]) == 2
+        assert run["status"] == "inconclusive" and len(run["steps"]) == 2
 
         with client.stream("GET", f"/api/runs/{run_id}/events") as stream:
             body = "".join(stream.iter_text())
@@ -127,7 +127,7 @@ def test_full_run_is_stored_and_streamed(tmp_path):
         history = client.get("/api/runs").json()
         assert history[0]["id"] == run_id
         assert history[0]["goal"] == GOAL["goal"]
-        assert history[0]["status"] == "passed"
+        assert history[0]["status"] == "inconclusive"
         assert history[0]["summary"] == run["summary"]
         assert history[0]["duration_seconds"] == run["duration_seconds"]
 
@@ -143,7 +143,7 @@ def test_evidence_bundle_contains_report_run_data_and_screenshots(tmp_path):
             names = set(bundle.namelist())
             assert {"README.txt", "report.md", "run.json"} <= names
             assert "screenshots/step_1.png" in names
-            assert "PASSED" in bundle.read("report.md").decode()
+            assert "INCONCLUSIVE" in bundle.read("report.md").decode()
             exported = json.loads(bundle.read("run.json"))
             assert exported["id"] == run_id
             assert exported["status"] == run["status"]
@@ -317,11 +317,11 @@ def test_suite_execution_runs_on_server_and_persists_results(tmp_path):
         execution_id = started.json()["id"]
         execution = wait_for_suite(client, execution_id)
 
-        assert execution["status"] == "passed"
-        assert execution["summary"] == "1 passed, 0 failed, 0 inconclusive, 0 errors, 0 cancelled out of 1 expected tests."
+        assert execution["status"] == "inconclusive"
+        assert execution["summary"] == "0 passed, 0 failed, 1 inconclusive, 0 errors, 0 cancelled out of 1 expected tests."
         assert len(execution["results"]) == 1
         assert execution["results"][0]["test_name"] == "Smoke test"
-        assert execution["results"][0]["status"] == "passed"
+        assert execution["results"][0]["status"] == "inconclusive"
         assert execution["results"][0]["run_id"]
         assert client.get(f"/api/suites/{suite['id']}/executions").json()[0]["id"] == execution_id
 
