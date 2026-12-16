@@ -69,3 +69,54 @@ def resolve_verdict(
 
     # Fail closed for malformed or future assessment values.
     return VerdictDecision("inconclusive", "unsupported_check")
+
+
+
+def assess_completion(
+    requirement_id: str,
+    requirement: str,
+    *,
+    verifier_applicable: bool,
+    verifier_error: str | None,
+    evidence_ref: str | None,
+) -> tuple[RequirementAssessment, VerdictDecision]:
+    """Translate a terminal verifier result into a conservative requirement verdict.
+
+    A rejected/malformed report is not proof that the application violated the
+    requirement. Only a supported, applicable harness verifier plus a same-run
+    evidence reference can establish support. Unsupported goal shapes and missing
+    evidence remain undetermined.
+    """
+    if not verifier_applicable:
+        assessment = RequirementAssessment(
+            requirement_id=requirement_id,
+            requirement=requirement,
+            verdict="undetermined",
+            reason_code="unsupported_check",
+            explanation="No independent harness verifier is registered for this requirement.",
+        )
+    elif verifier_error:
+        assessment = RequirementAssessment(
+            requirement_id=requirement_id,
+            requirement=requirement,
+            verdict="undetermined",
+            reason_code="verifier_rejected_report",
+            explanation=verifier_error[:500],
+        )
+    elif not evidence_ref:
+        assessment = RequirementAssessment(
+            requirement_id=requirement_id,
+            requirement=requirement,
+            verdict="undetermined",
+            reason_code="missing_evidence",
+            explanation="The verifier did not produce a usable same-run evidence reference.",
+        )
+    else:
+        assessment = RequirementAssessment(
+            requirement_id=requirement_id,
+            requirement=requirement,
+            verdict="supported",
+            evidence_refs=[evidence_ref],
+            explanation="The independent harness verifier accepted the report against captured browser evidence.",
+        )
+    return assessment, resolve_verdict([assessment])
