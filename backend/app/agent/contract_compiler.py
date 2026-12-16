@@ -98,9 +98,9 @@ Do not claim that this decomposition preserves the user's intent. A human must r
 
 def _strip_fences(raw: str) -> str:
     text = raw.strip()
-    if text.startswith("\`\`\`"):
-        text = text.split("\\n", 1)[1] if "\\n" in text else text[3:]
-        text = text.rsplit("\`\`\`", 1)[0]
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        text = text.rsplit("```", 1)[0]
     return text.strip()
 
 
@@ -158,9 +158,9 @@ async def compile_goal_draft(
         raise ContractCompilationError("compiler_model is required")
 
     prompt = (
-        f"{SYSTEM_PROMPT}\\n\\n"
-        "Compile this exact user goal. Do not rewrite it:\\n"
-        "<user_goal>\\n" + goal + "\\n</user_goal>\\n"
+        f"{SYSTEM_PROMPT}\n\n"
+        "Compile this exact user goal. Do not rewrite it:\n"
+        "<user_goal>\n" + goal + "\n</user_goal>\n"
         "Return JSON only."
     )
     try:
