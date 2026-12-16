@@ -257,7 +257,7 @@ class ActionIntentRow(WorkspaceOwned, Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
     actor_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     step_ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
     attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
