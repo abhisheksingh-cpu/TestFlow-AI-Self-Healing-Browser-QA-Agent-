@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, with_loader_criteria
 from app.db.tables import (
     WorkspaceOwned, current_workspace_id, WorkspaceRow,
     VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
-    ContractReviewDraftRow, ContractConfirmationRow,
+    ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
 )
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -59,7 +59,10 @@ def _scope_workspace_queries(state):
 
 @event.listens_for(Session, "before_flush")
 def _reject_verification_record_mutations(session, flush_context, instances):
-    immutable_types = (VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow, ContractReviewDraftRow, ContractConfirmationRow)
+    immutable_types = (
+        VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
+        ContractReviewDraftRow, ContractConfirmationRow, RunSpecRow, RunIdempotencyRow,
+    )
     if any(isinstance(obj, immutable_types) for obj in session.deleted):
         raise ValueError("Verification contracts, evidence and assessments are append-only")
     for obj in session.dirty:
