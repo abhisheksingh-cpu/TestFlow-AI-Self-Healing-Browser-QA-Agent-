@@ -19,7 +19,8 @@ function Tile({ label, value }: { label: string; value: string }) {
 
 const VERDICT: Record<string, string> = {
   passed: "The agent completed the goal.",
-  failed: "The agent could not complete the goal. This does not prove the site is broken.",
+  failed: "Valid evidence shows that at least one requirement was not met.",
+  inconclusive: "Couldn’t verify the requested outcome. The available evidence was incomplete or insufficient.",
   error: "The run hit a technical problem. This is not a verdict on the site.",
   cancelled: "The run was cancelled before it finished.",
 };
@@ -128,6 +129,8 @@ export default function ResultPanel({ state, onSaved }: { state: RunState; onSav
       </div>
       <p className="mt-1 text-sm text-gray-800">{VERDICT[outcome.status] ?? ""}</p>
       {outcome.summary && <p className="mt-2 text-sm text-gray-700">{outcome.summary}</p>}
+      {outcome.reason_code && <p className="mt-1 text-xs text-gray-600">Reason: {outcome.reason_code.replaceAll("_", " ")}</p>}
+      {outcome.requirement_results?.length ? <div className="mt-3 rounded-lg border border-neutral-200 p-3"><h3 className="text-sm font-semibold">Requirement verification</h3><ul className="mt-2 space-y-2">{outcome.requirement_results.map((item, index) => <li key={`${index}-${item.requirement}`} className="text-xs"><span className="font-semibold">{item.result.toUpperCase()}</span> · {item.requirement}{item.resolution ? <p className="mt-1 text-gray-600">To resolve: {item.resolution}</p> : null}</li>)}</ul></div> : null}
 
       {outcome.bug && (
         <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950">
