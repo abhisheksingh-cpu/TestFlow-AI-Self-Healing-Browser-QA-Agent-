@@ -1,15 +1,22 @@
 """All database reads and writes for runs live here (the rest of the app never writes SQL)."""
 
 import uuid
+import hashlib
+import json
 from datetime import timedelta
 from typing import NamedTuple
 
-from sqlalchemy import delete, select, update\nfrom sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
     ActivityRow,
-    VerificationContractRow,\n    RunSpecRow,\n    RunIdempotencyRow,\n    ContractReviewDraftRow,\n    ContractConfirmationRow,
+    VerificationContractRow,
+    RunSpecRow,
+    RunIdempotencyRow,
+    ContractReviewDraftRow,
+    ContractConfirmationRow,
     RunEvidenceRow,
     RequirementAssessmentRow,
     MembershipRow,
@@ -29,7 +36,8 @@ from app.db.tables import (
     WorkflowRow,
     utcnow,
 )
-from app.models.agent import Outcome, StepRecord\nfrom app.agent.contracts import VerificationContract, verify_contract_hash
+from app.models.agent import Outcome, StepRecord
+from app.agent.contracts import VerificationContract, verify_contract_hash
 from app.models.api import (
     RunDetail,
     RunSummary,
@@ -53,6 +61,170 @@ class StoredEvent(NamedTuple):
 class RunRepository:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
+
+
+    async def create_queued_run_spec(
+        self, *, draft_id: str, contract_sha256: str, idempotency_key: str,
+        max_steps: int, settings,
+    ) -> tuple[str, bool]:
+        """Atomically persist a confirmed contract snapshot, run and immutable spec.
+
+        This method only queues work. It deliberately does not call RunManager,
+        create a task, or launch a browser.
+        """
+        workspace_id = current_workspace_id.get()
+        actor_id = current_actor_id.get()
+        if not workspace_id or workspace_id == "legacy" or not actor_id:
+            raise PermissionError("A signed-in workspace actor is required")
+        if not idempotency_key or len(idempotency_key) > 128:
+            raise ValueError("Idempotency-Key must contain 1 to 128 characters")
+
+        async with self._sessions() as session:
+            workspace = (await session.execute(
+                select(WorkspaceRow).where(WorkspaceRow.id == workspace_id).with_for_update()
+            )).scalar_one_or_none()
+            membership = (await session.execute(
+                select(MembershipRow).where(
+                    MembershipRow.workspace_id == workspace_id,
+                    MembershipRow.user_id == actor_id,
+                    MembershipRow.role.in_(("owner", "admin", "member")),
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if workspace is None or membership is None:
+                raise PermissionError("A current execution-capable workspace membership is required")
+
+            draft = (await session.execute(
+                select(ContractReviewDraftRow).where(
+                    ContractReviewDraftRow.id == draft_id,
+                    ContractReviewDraftRow.workspace_id == workspace_id,
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if draft is None:
+                raise LookupError("Confirmed contract draft not found")
+            contract = VerificationContract.model_validate(draft.data)
+            if (
+                draft.contract_sha256 != contract_sha256
+                or contract.contract_sha256 != contract_sha256
+                or not verify_contract_hash(contract)
+            ):
+                raise ValueError("Contract hash does not match the stored immutable draft")
+
+            confirmation = (await session.execute(
+                select(ContractConfirmationRow).where(
+                    ContractConfirmationRow.draft_id == draft_id,
+                    ContractConfirmationRow.contract_sha256 == contract_sha256,
+                    ContractConfirmationRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+            successor = (await session.execute(
+                select(ContractReviewDraftRow.id).where(
+                    ContractReviewDraftRow.supersedes_draft_id == draft_id,
+                    ContractReviewDraftRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+            if confirmation is None or successor is not None:
+                raise PermissionError("The exact contract must be current and explicitly confirmed")
+            start_url = contract.scope.start_url
+            if not start_url:
+                raise ValueError("Confirmed contract has no exact start URL")
+            confirmed_contract = contract.model_copy(update={
+                "confirmed_by": confirmation.confirmed_by_user_id,
+                "confirmed_at": confirmation.confirmed_at.isoformat(),
+            })
+
+            request_data = {
+                "draft_id": draft_id,
+                "contract_sha256": contract_sha256,
+                "start_url": start_url,
+                "goal": contract.verbatim_goal,
+                "max_steps": max_steps,
+            }
+            request_sha256 = hashlib.sha256(json.dumps(
+                request_data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")).hexdigest()
+            existing = (await session.execute(
+                select(RunIdempotencyRow).where(
+                    RunIdempotencyRow.workspace_id == workspace_id,
+                    RunIdempotencyRow.idempotency_key == idempotency_key,
+                ).with_for_update()
+            )).scalar_one_or_none()
+            if existing is not None:
+                if existing.request_sha256 != request_sha256:
+                    raise ValueError("Idempotency-Key was already used with a different request")
+                return existing.run_id, True
+
+            run_id = uuid.uuid4().hex
+            attempt_id = uuid.uuid4().hex
+            spec = {
+                "spec_version": 1,
+                "run_id": run_id,
+                "workspace_id": workspace_id,
+                "actor_id": actor_id,
+                "membership_id": membership.id,
+                "contract": confirmed_contract.model_dump(mode="json"),
+                "contract_id": contract.contract_id,
+                "contract_revision": contract.version,
+                "contract_sha256": contract_sha256,
+                "start_url": start_url,
+                "goal": contract.verbatim_goal,
+                "engine": {
+                    "model": settings.active_model,
+                    "max_steps": max_steps,
+                    "run_timeout_seconds": settings.run_timeout_seconds,
+                    "browser_engine": settings.browser_engine,
+                    "headless": settings.headless,
+                    "page_timeout_ms": settings.page_timeout_ms,
+                    "action_timeout_ms": settings.action_timeout_ms,
+                },
+                "egress_policy": {
+                    "allow_private_urls": settings.allow_private_urls,
+                    "allowed_domains": sorted(settings.allowed_domain_set),
+                },
+                "created_at": utcnow().isoformat(),
+            }
+            canonical_spec = json.dumps(
+                spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+            spec_sha256 = hashlib.sha256(canonical_spec).hexdigest()
+            session.add(RunRow(
+                id=run_id, url=start_url, goal=contract.verbatim_goal, status="queued",
+                workspace_id=workspace_id, created_by_user_id=actor_id,
+                created_by_membership_id=membership.id, verification_required=True,
+                verification_attempt_id=attempt_id, dispatch_mode="queued_v1",
+            ))
+            session.add(VerificationContractRow(
+                id=uuid.uuid4().hex, run_id=run_id, workspace_id=workspace_id,
+                contract_id=contract.contract_id, version=contract.version,
+                contract_sha256=contract_sha256, data=confirmed_contract.model_dump(mode="json"),
+            ))
+            session.add(RunSpecRow(
+                run_id=run_id, workspace_id=workspace_id, actor_id=actor_id,
+                spec_version=1, contract_id=contract.contract_id,
+                contract_revision=contract.version, contract_sha256=contract_sha256,
+                spec_sha256=spec_sha256, data=spec,
+            ))
+            session.add(RunIdempotencyRow(
+                id=uuid.uuid4().hex, workspace_id=workspace_id,
+                idempotency_key=idempotency_key, request_sha256=request_sha256,
+                run_id=run_id,
+            ))
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                async with self._sessions() as retry:
+                    raced = (await retry.execute(
+                        select(RunIdempotencyRow).where(
+                            RunIdempotencyRow.workspace_id == workspace_id,
+                            RunIdempotencyRow.idempotency_key == idempotency_key,
+                        )
+                    )).scalar_one_or_none()
+                    if raced and raced.request_sha256 == request_sha256:
+                        return raced.run_id, True
+                    if raced:
+                        raise ValueError("Idempotency-Key was already used with a different request") from None
+                raise
+            return run_id, False
 
     async def create_run(self, url: str, goal: str, *, requires_secrets: bool = False) -> str:
         run_id = uuid.uuid4().hex
