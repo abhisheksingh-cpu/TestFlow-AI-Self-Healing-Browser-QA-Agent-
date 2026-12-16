@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from playwright.async_api import Browser, Page, Playwright, async_playwright
@@ -69,6 +69,7 @@ class PlaywrightSession:
     def __init__(self, page: Page, settings: Settings) -> None:
         self._page = page
         self._settings = settings
+        self._action_guard: Callable[[], Awaitable[None]] | None = None
         self._issues: deque[str] = deque(maxlen=10)  # console errors and failed requests
         page.on("console", self._on_console)
         page.on("pageerror", lambda exc: self._issues.append(f"Page error: {str(exc)[:150]}"))
@@ -87,6 +88,21 @@ class PlaywrightSession:
     def page(self) -> Page:
         """Expose the isolated page to deterministic, non-agent browser subsystems."""
         return self._page
+
+    def set_action_guard(self, guard: Callable[[], Awaitable[None]]) -> None:
+        """Install a fresh authority check immediately before each browser operation."""
+        self._action_guard = guard
+
+    async def abort(self) -> None:
+        """Close this run's isolated context when its execution lease is lost."""
+        try:
+            await self._page.context.close()
+        except PlaywrightError:
+            pass
+
+    async def _assert_action_authority(self) -> None:
+        if self._action_guard is not None:
+            await self._action_guard()
 
     @property
     def url(self) -> str:
@@ -158,6 +174,7 @@ class PlaywrightSession:
         return await self._page.locator(".product_main .star-rating").get_attribute("class")
 
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
+        await self._assert_action_authority()
         try:
             if action.action == "click" and element:
                 result = await self._with_fallback(
@@ -244,6 +261,7 @@ class PlaywrightSession:
         """Tier 1 self-healing: try each locator of the element until one works."""
         errors: list[str] = []
         for index, selector in enumerate(element.locators):
+            await self._assert_action_authority()
             target = self._page.locator(selector)
             try:
                 if await target.count() == 0:
