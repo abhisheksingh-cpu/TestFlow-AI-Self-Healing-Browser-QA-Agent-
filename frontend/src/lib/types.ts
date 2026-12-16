@@ -51,7 +51,6 @@ export interface AssistantTestPlan {
   risks: string[];
 }
 
-
 export interface WorkflowEvent {
   kind: "navigate" | "click" | "submit";
   url: string;
@@ -96,3 +95,44 @@ export interface QualityInsights {
 }
 
 export interface VisualCompareResult { match: boolean; reason: string; changed_percent: number; threshold_percent?: number; width?: number; height?: number; }
+
+export interface VerificationRequirement {
+  requirement_id: string;
+  source_text: string;
+  display_text: string;
+  kind: string;
+  origin: string;
+  support: "supported" | "unsupported";
+  unsupported_reason?: string | null;
+  check?: {
+    verifier_id: string;
+    verifier_version: string;
+    parameters_json: string;
+    expected_json?: string | null;
+  } | null;
+}
+export interface VerificationContract {
+  contract_id: string;
+  version: number;
+  schema_version: number;
+  verbatim_goal: string;
+  scope: {
+    target_origin?: string | null;
+    start_url?: string | null;
+    environment?: string | null;
+    account_role?: string | null;
+  };
+  requirements: VerificationRequirement[];
+  verifier_registry_version: string;
+  confirmed_by?: string | null;
+  confirmed_at?: string | null;
+  contract_sha256?: string | null;
+}
+export interface ContractDraftResponse {
+  status: "draft" | "confirmed" | "superseded" | "unavailable";
+  draft_id: string | null;
+  supersedes_draft_id?: string | null;
+  superseded_by_draft_id?: string | null;
+  draft: VerificationContract | null;
+  error_code?: string | null;
+}
