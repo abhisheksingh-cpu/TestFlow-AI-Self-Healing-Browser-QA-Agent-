@@ -181,8 +181,17 @@ class RunRepository:
                 "start_url": start_url,
                 "goal": contract.verbatim_goal,
                 "engine": {
+                    "llm_provider": settings.llm_provider,
                     "model": settings.active_model,
+                    "fallback_model": settings.gemini_fallback_model if settings.llm_provider == "gemini" else "",
+                    "use_vision": settings.use_vision,
+                    "agent_engine": settings.agent_engine,
+                    "require_approval": settings.require_approval,
+                    "approval_timeout_seconds": settings.approval_timeout_seconds,
                     "max_steps": max_steps,
+                    "max_actions_per_call": settings.max_actions_per_call,
+                    "max_heal_attempts": settings.max_heal_attempts,
+                    "max_elements": settings.max_elements,
                     "run_timeout_seconds": settings.run_timeout_seconds,
                     "browser_engine": settings.browser_engine,
                     "headless": settings.headless,
@@ -350,6 +359,7 @@ class RunRepository:
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
+                    RunRow.recovery_attempts < 5,
                     select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
                     ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
                 ).with_for_update()
@@ -380,6 +390,7 @@ class RunRepository:
                     RunRow.dispatch_mode == "queued_v1",
                     RunRow.status == "queued",
                     RunRow.execution_started_at.is_(None),
+                    RunRow.recovery_attempts < 5,
                     select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists(),
                     RunRow.recovery_epoch == row.recovery_epoch,
                     ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
@@ -388,6 +399,7 @@ class RunRepository:
                     recovery_claim_token=token,
                     recovery_claimed_at=now,
                     recovery_lease_expires_at=now + timedelta(seconds=lease_seconds),
+                    recovery_attempts=RunRow.recovery_attempts + 1,
                 )
             )
             if result.rowcount != 1:
@@ -402,6 +414,201 @@ class RunRepository:
                 "epoch": next_epoch,
                 "token": token,
             }
+
+    async def list_queued_v1_run_ids(self, *, limit: int = 50) -> list[str]:
+        """Return discovery hints; claim_queued_attempt remains the atomic authority."""
+        now = utcnow()
+        has_spec = select(RunSpecRow.run_id).where(RunSpecRow.run_id == RunRow.id).exists()
+        async with self._sessions() as session:
+            result = await session.execute(
+                select(RunRow.id).where(
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    RunRow.cancel_requested.is_(False),
+                    RunRow.recovery_attempts < 5,
+                    has_spec,
+                    ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                ).order_by(RunRow.created_at).limit(max(1, min(limit, 100)))
+            )
+            return list(result.scalars())
+
+    async def get_queued_run_spec(self, run_id: str) -> dict:
+        """Load and verify canonical queued inputs; never execute the JSON projection alone."""
+        async with self._sessions() as session:
+            row = (await session.execute(
+                select(RunSpecRow).where(
+                    RunSpecRow.run_id == run_id,
+                    RunSpecRow.workspace_id == RunRow.workspace_id,
+                ).join(RunRow, RunRow.id == RunSpecRow.run_id)
+            )).scalar_one_or_none()
+            if row is None or row.canonical_json is None or row.spec_version != 1:
+                raise ValueError("Queued run has no supported immutable execution spec")
+            canonical = row.canonical_json.encode("utf-8")
+            if hashlib.sha256(canonical).hexdigest() != row.spec_sha256:
+                raise ValueError("Queued run spec hash does not match its canonical bytes")
+            data = json.loads(row.canonical_json)
+            if data != row.data or data.get("run_id") != run_id:
+                raise ValueError("Queued run spec projection or identity does not match")
+            if (
+                data.get("spec_version") != row.spec_version
+                or data.get("workspace_id") != row.workspace_id
+                or data.get("actor_id") != row.actor_id
+                or data.get("contract_id") != row.contract_id
+                or data.get("contract_revision") != row.contract_revision
+                or data.get("contract_sha256") != row.contract_sha256
+            ):
+                raise ValueError("Queued run spec columns do not match canonical inputs")
+            return data
+
+    async def reject_queued_attempt(
+        self, grant: dict, *, reason_code: str, summary: str
+    ) -> bool:
+        """Fail a queued attempt before the irreversible start under its exact claim."""
+        async with self._sessions() as session:
+            result = await session.execute(
+                update(RunRow).where(
+                    RunRow.id == grant["run_id"],
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    RunRow.recovery_epoch == grant["epoch"],
+                    RunRow.recovery_claim_token == grant["token"],
+                    RunRow.workspace_id == grant["workspace_id"],
+                ).values(
+                    status="error",
+                    summary=summary[:2000],
+                    metrics={"reason_code": reason_code},
+                    finished_at=utcnow(),
+                    recovery_epoch=RunRow.recovery_epoch + 1,
+                    recovery_claimed_at=None,
+                    recovery_claim_token=None,
+                    recovery_lease_expires_at=None,
+                )
+            )
+            if result.rowcount != 1:
+                await session.rollback()
+                return False
+            session.add(EventRow(
+                run_id=grant["run_id"],
+                workspace_id=grant["workspace_id"],
+                type="run_finished",
+                data=Outcome(status="error", summary=summary[:2000]).model_dump(),
+            ))
+            await session.commit()
+            return True
+
+    async def reap_expired_queued_v1_runs(self) -> int:
+        """Close expired started attempts as unknown; never redispatch or replay them."""
+        now = utcnow()
+        async with self._sessions() as session:
+            candidates = (await session.execute(
+                select(RunRow).where(
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running",
+                    RunRow.execution_started_at.is_not(None),
+                    RunRow.recovery_lease_expires_at.is_not(None),
+                    RunRow.recovery_lease_expires_at <= now,
+                ).with_for_update(skip_locked=True)
+            )).scalars().all()
+            reaped = 0
+            for row in candidates:
+                cancelled = bool(row.cancel_requested)
+                status = "cancelled" if cancelled else "error"
+                summary = (
+                    "Queued execution was cancelled after its worker lease expired."
+                    if cancelled else
+                    "Execution worker lease expired after start; the remote action outcome is unknown. "
+                    "This attempt was not replayed."
+                )
+                conditions = [
+                    RunRow.id == row.id,
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "running",
+                    RunRow.execution_started_at.is_not(None),
+                    RunRow.recovery_epoch == row.recovery_epoch,
+                    RunRow.recovery_claim_token == row.recovery_claim_token,
+                    RunRow.recovery_lease_expires_at <= now,
+                    RunRow.cancel_requested.is_(cancelled),
+                ]
+                result = await session.execute(
+                    update(RunRow).where(*conditions).values(
+                        status=status,
+                        summary=summary,
+                        metrics={"reason_code": "worker_lease_expired"},
+                        finished_at=now,
+                        recovery_epoch=RunRow.recovery_epoch + 1,
+                        recovery_claimed_at=None,
+                        recovery_claim_token=None,
+                        recovery_lease_expires_at=None,
+                    )
+                .execution_options(synchronize_session=False)
+                )
+                if result.rowcount != 1:
+                    continue
+                session.add(EventRow(
+                    run_id=row.id,
+                    workspace_id=row.workspace_id,
+                    type="run_finished",
+                    data=Outcome(status=status, summary=summary).model_dump(),
+                ))
+                reaped += 1
+            # Never leave a repeatedly unclaimed or ancient queued row pending forever.
+            queued_candidates = (await session.execute(
+                select(RunRow).where(
+                    RunRow.dispatch_mode == "queued_v1",
+                    RunRow.status == "queued",
+                    RunRow.execution_started_at.is_(None),
+                    ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                    ((RunRow.recovery_attempts >= 5) | (RunRow.created_at <= now - timedelta(hours=24))),
+                ).with_for_update(skip_locked=True)
+            )).scalars().all()
+            for row in queued_candidates:
+                cancelled = bool(row.cancel_requested)
+                status = "cancelled" if cancelled else "error"
+                exhausted = row.recovery_attempts >= 5
+                reason = "claim_attempts_exhausted" if exhausted else "expired_before_start"
+                summary = (
+                    "Queued execution was cancelled before it started."
+                    if cancelled else
+                    "Queued execution expired before it could start; no browser action was issued."
+                    if not exhausted else
+                    "Queued execution exhausted its safe claim attempts before start; no browser action was issued."
+                )
+                result = await session.execute(
+                    update(RunRow).where(
+                        RunRow.id == row.id,
+                        RunRow.dispatch_mode == "queued_v1",
+                        RunRow.status == "queued",
+                        RunRow.execution_started_at.is_(None),
+                        RunRow.recovery_epoch == row.recovery_epoch,
+                        RunRow.cancel_requested.is_(cancelled),
+                        ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
+                        ((RunRow.recovery_attempts >= 5) | (RunRow.created_at <= now - timedelta(hours=24))),
+                    ).values(
+                        status=status,
+                        summary=summary,
+                        metrics={"reason_code": reason},
+                        finished_at=now,
+                        recovery_epoch=RunRow.recovery_epoch + 1,
+                        recovery_claimed_at=None,
+                        recovery_claim_token=None,
+                        recovery_lease_expires_at=None,
+                    )
+                .execution_options(synchronize_session=False)
+                )
+                if result.rowcount != 1:
+                    continue
+                session.add(EventRow(
+                    run_id=row.id,
+                    workspace_id=row.workspace_id,
+                    type="run_finished",
+                    data=Outcome(status=status, summary=summary).model_dump(),
+                ))
+                reaped += 1
+
+            await session.commit()
+            return reaped
 
     async def start_queued_attempt(self, grant: dict) -> bool:
         """Revalidate the immutable request and current authority before the one-way start.

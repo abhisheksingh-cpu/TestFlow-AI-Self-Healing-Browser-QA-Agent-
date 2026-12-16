@@ -905,3 +905,123 @@ async def test_queued_v1_finalizer_turns_durable_cancel_into_cancelled_terminal_
     run = await repo.get_run(run_id)
     assert run.status == "cancelled"
     assert run.summary == "Run cancelled by a durable cancellation request."
+
+
+async def test_queued_v1_discovery_and_spec_loader_verify_canonical_inputs(repo):
+    import hashlib
+    import json
+    from sqlalchemy import update
+    from app.db.tables import RunSpecRow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    data = {
+        "spec_version": 1, "run_id": run_id, "workspace_id": "legacy",
+        "actor_id": "queued-actor", "contract_id": "contract-a",
+        "contract_revision": 1, "contract_sha256": "c" * 64,
+    }
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1"))
+        db.add(RunSpecRow(
+            run_id=run_id, workspace_id="legacy", actor_id="queued-actor",
+            spec_version=1, contract_id="contract-a", contract_revision=1,
+            contract_sha256="c" * 64, spec_sha256=hashlib.sha256(canonical.encode()).hexdigest(),
+            canonical_json=canonical, data=data,
+        ))
+        await db.commit()
+
+    assert await repo.list_queued_v1_run_ids() == [run_id]
+    assert await repo.get_queued_run_spec(run_id) == data
+
+
+async def test_queued_v1_spec_loader_rejects_tampered_canonical_bytes(repo):
+    import hashlib
+    import json
+    from sqlalchemy import update
+    from app.db.tables import RunSpecRow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    data = {
+        "spec_version": 1, "run_id": run_id, "workspace_id": "legacy",
+        "actor_id": "queued-actor", "contract_id": "contract-a",
+        "contract_revision": 1, "contract_sha256": "c" * 64,
+    }
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1"))
+        db.add(RunSpecRow(
+            run_id=run_id, workspace_id="legacy", actor_id="queued-actor",
+            spec_version=1, contract_id="contract-a", contract_revision=1,
+            contract_sha256="c" * 64, spec_sha256=hashlib.sha256(canonical.encode()).hexdigest(),
+            canonical_json=canonical + " ", data=data,
+        ))
+        await db.commit()
+
+    with pytest.raises(ValueError, match="hash"):
+        await repo.get_queued_run_spec(run_id)
+
+
+async def test_queued_v1_reaper_closes_expired_started_attempt_without_replay(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import utcnow
+
+    run_id = await repo.create_run("https://example.test", "Submit a form")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running",
+            execution_started_at=utcnow() - timedelta(minutes=2),
+            recovery_epoch=7, recovery_claim_token="stale-token",
+            recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
+        ))
+        await db.commit()
+
+    assert await repo.reap_expired_queued_v1_runs() == 1
+    run = await repo.get_run(run_id)
+    assert run.status == "error"
+    assert "outcome is unknown" in run.summary
+    async with repo._sessions() as db:
+        row = await db.get(RunRow, run_id)
+        assert row.recovery_epoch == 8
+        assert row.recovery_claim_token is None
+        assert row.recovery_lease_expires_at is None
+    assert await repo.reap_expired_queued_v1_runs() == 0
+
+
+async def test_queued_v1_reaper_does_not_close_a_renewed_lease(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import utcnow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", status="running",
+            execution_started_at=utcnow() - timedelta(minutes=2),
+            recovery_epoch=2, recovery_claim_token="live-token",
+            recovery_lease_expires_at=utcnow() + timedelta(minutes=5),
+        ))
+        await db.commit()
+
+    assert await repo.reap_expired_queued_v1_runs() == 0
+    assert (await repo.get_run(run_id)).status == "running"
+
+
+async def test_queued_v1_reaper_closes_claim_exhausted_never_started_attempt(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import utcnow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(
+            dispatch_mode="queued_v1", recovery_attempts=5,
+            recovery_epoch=5, recovery_claim_token="expired-claim",
+            recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
+        ))
+        await db.commit()
+
+    assert await repo.reap_expired_queued_v1_runs() == 1
+    run = await repo.get_run(run_id)
+    assert run.status == "error"
+    assert "claim attempts" in run.summary

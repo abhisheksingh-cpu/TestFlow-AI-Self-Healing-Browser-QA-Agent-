@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     run_timeout_seconds: int = 180
     max_heal_attempts: int = 2
     max_concurrent_runs: int = 1
+    queued_v1_dispatch_enabled: bool = False  # opt-in until the worker canary is approved
+    queued_v1_poll_interval_seconds: float = 2.0
+    queued_v1_claim_limit: int = 20
     pagination_enabled: bool = False  # opt-in production pagination; disabled until graph integration is deployed
 
     # Week 2: agent engine, human approval, tracing, cost

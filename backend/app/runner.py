@@ -186,6 +186,100 @@ class RunManager:
         task.add_done_callback(lambda _t: self._tasks.pop(run_id, None))
         return run_id
 
+    async def dispatch_queued_v1_once(self) -> int:
+        """Claim and start queued-v1 attempts only when a browser slot is available."""
+        available = max(0, self._settings.max_concurrent_runs - len(self._tasks))
+        if available == 0:
+            return 0
+        candidates = await self._repo.list_queued_v1_run_ids(
+            limit=min(available, self._settings.queued_v1_claim_limit)
+        )
+        dispatched = 0
+        for run_id in candidates:
+            if len(self._tasks) >= self._settings.max_concurrent_runs:
+                break
+            grant = await self._repo.claim_queued_attempt(run_id)
+            if grant is None:
+                continue
+            try:
+                spec = await self._repo.get_queued_run_spec(run_id)
+                engine = spec.get("engine") or {}
+                expected = {
+                    "llm_provider": self._settings.llm_provider,
+                    "model": self._settings.active_model,
+                    "fallback_model": self._settings.gemini_fallback_model if self._settings.llm_provider == "gemini" else "",
+                    "use_vision": self._settings.use_vision,
+                    "agent_engine": self._settings.agent_engine,
+                    "require_approval": self._settings.require_approval,
+                    "approval_timeout_seconds": self._settings.approval_timeout_seconds,
+                    "max_actions_per_call": self._settings.max_actions_per_call,
+                    "max_heal_attempts": self._settings.max_heal_attempts,
+                    "max_elements": self._settings.max_elements,
+                    "run_timeout_seconds": self._settings.run_timeout_seconds,
+                    "browser_engine": self._settings.browser_engine,
+                    "headless": self._settings.headless,
+                    "page_timeout_ms": self._settings.page_timeout_ms,
+                    "action_timeout_ms": self._settings.action_timeout_ms,
+                }
+                egress = spec.get("egress_policy") or {}
+                expected_egress = {
+                    "allow_private_urls": self._settings.allow_private_urls,
+                    "allowed_domains": sorted(self._settings.allowed_domain_set),
+                }
+                if any(engine.get(key) != value for key, value in expected.items()):
+                    await self._repo.reject_queued_attempt(
+                        grant,
+                        reason_code="queued_engine_configuration_changed",
+                        summary="Queued execution was not started because the worker configuration differs from the immutable run spec.",
+                    )
+                    continue
+                if egress != expected_egress:
+                    await self._repo.reject_queued_attempt(
+                        grant,
+                        reason_code="queued_egress_configuration_changed",
+                        summary="Queued execution was not started because the worker egress policy differs from the immutable run spec.",
+                    )
+                    continue
+                url = spec.get("start_url")
+                goal = spec.get("goal")
+                max_steps = engine.get("max_steps")
+                if not isinstance(url, str) or not isinstance(goal, str) or not isinstance(max_steps, int) or not 1 <= max_steps <= 30:
+                    await self._repo.reject_queued_attempt(
+                        grant,
+                        reason_code="queued_engine_inputs_invalid",
+                        summary="Queued execution was not started because its immutable engine inputs are invalid.",
+                    )
+                    continue
+                await validate_url(url, allow_private=self._settings.allow_private_urls)
+            except (ValueError, UrlNotAllowedError) as exc:
+                await self._repo.reject_queued_attempt(
+                    grant,
+                    reason_code="queued_spec_or_url_invalid",
+                    summary="Queued execution was rejected before start: " + str(exc),
+                )
+                continue
+
+            # A committed start is irreversible. If task creation or the process
+            # fails afterward, the lease reaper closes the attempt; it is never replayed.
+            if not await self._repo.start_queued_attempt(grant):
+                continue
+            task = asyncio.create_task(
+                self._execute(
+                    run_id,
+                    url,
+                    goal,
+                    {},
+                    max_steps,
+                    workspace_id=grant["workspace_id"],
+                    actor_id=grant["actor_id"],
+                    execution_grant=grant,
+                )
+            )
+            self._tasks[run_id] = task
+            task.add_done_callback(lambda _task, key=run_id: self._tasks.pop(key, None))
+            dispatched += 1
+        return dispatched
+
     async def cancel(self, run_id: str) -> bool:
         task = self._tasks.get(run_id)
         if task is None:

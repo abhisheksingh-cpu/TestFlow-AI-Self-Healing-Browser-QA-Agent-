@@ -33,6 +33,21 @@ from app.suite_runner import SuiteRunManager
 log = logging.getLogger(__name__)
 
 
+async def _dispatch_queued_v1(repo: RunRepository, manager: RunManager, settings: Settings) -> None:
+    """Opt-in durable dispatcher and stale-start reaper for queued-v1 attempts."""
+    while True:
+        try:
+            reaped = await repo.reap_expired_queued_v1_runs()
+            dispatched = await manager.dispatch_queued_v1_once()
+            if reaped or dispatched:
+                log.info("Queued-v1 worker reaped %d expired attempt(s) and dispatched %d attempt(s)", reaped, dispatched)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Queued-v1 dispatcher cycle failed; the next interval will retry")
+        await asyncio.sleep(max(0.5, settings.queued_v1_poll_interval_seconds))
+
+
 async def _sweep_interrupted_runs(repo: RunRepository, manager: RunManager) -> None:
     """Periodically close expired unknown-outcome runs and restart safe queued runs."""
     while True:
@@ -114,6 +129,10 @@ def create_app(
             if recovered_runs:
                 log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
             recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
+            queued_dispatcher = (
+                asyncio.create_task(_dispatch_queued_v1(repo, manager, settings))
+                if settings.queued_v1_dispatch_enabled else None
+            )
             app.state.settings = settings
             app.state.sessions = sessions
             app.state.repo = repo
@@ -126,6 +145,9 @@ def create_app(
             yield
             recovery_sweeper.cancel()
             await asyncio.gather(recovery_sweeper, return_exceptions=True)
+            if queued_dispatcher is not None:
+                queued_dispatcher.cancel()
+                await asyncio.gather(queued_dispatcher, return_exceptions=True)
             await suite_manager.shutdown()
             await manager.shutdown()
             await browser_runtime.close()
