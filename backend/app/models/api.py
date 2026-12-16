@@ -241,6 +241,14 @@ class ContractDraftRevisionRequest(BaseModel):
         return value
 
 
+class QueuedRunRequest(BaseModel):
+    """Create a queued-v1 run from one exact, human-confirmed contract."""
+
+    draft_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    contract_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    max_steps: int | None = Field(default=None, ge=1, le=30)
+
+
 class ContractDraftResponse(BaseModel):
     """Persisted review draft or its confirmed immutable representation."""
 

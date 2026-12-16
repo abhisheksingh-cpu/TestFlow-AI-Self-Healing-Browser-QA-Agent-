@@ -11,7 +11,7 @@ from PIL import Image, ImageChops
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Header
 from app.api.auth import require_api_key
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
@@ -56,6 +56,7 @@ from app.models.api import (
     ContractDraftRequest,
     ContractDraftRevisionRequest,
     ContractDraftResponse,
+    QueuedRunRequest,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
@@ -521,6 +522,40 @@ async def create_run(
         raise HTTPException(status_code=403, detail=str(exc)) from None
 
     await record_activity(request.app.state.sessions, "run_created", details={"run_id": run_id, "site_host": urlsplit(str(body.url)).hostname})
+    return CreateRunResponse(run_id=run_id, status="queued")
+
+
+@router.post(
+    "/runs/queued",
+    status_code=202,
+    response_model=CreateRunResponse,
+    dependencies=[Depends(rate_limit)],
+)
+async def create_queued_run(
+    body: QueuedRunRequest,
+    request: Request,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
+    repo: RunRepository = Depends(get_repo),
+) -> CreateRunResponse:
+    """Persist a confirmed run specification without starting browser execution."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Queued-v1 runs are unavailable in replay demo mode")
+    settings = request.app.state.settings
+    max_steps = body.max_steps or settings.max_steps_default
+    try:
+        run_id, _replayed = await repo.create_queued_run_spec(
+            draft_id=body.draft_id,
+            contract_sha256=body.contract_sha256,
+            idempotency_key=idempotency_key,
+            max_steps=max_steps,
+            settings=settings,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     return CreateRunResponse(run_id=run_id, status="queued")
 
 

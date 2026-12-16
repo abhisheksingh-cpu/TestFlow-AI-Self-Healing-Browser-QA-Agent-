@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
 from app.db.session import init_db, make_engine, make_session_factory
-from app.db.tables import (EventRow, RunEvidenceRow, RequirementAssessmentRow, VerificationContractRow, RunRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id)
+from app.db.tables import (EventRow, RunEvidenceRow, RequirementAssessmentRow, VerificationContractRow, RunSpecRow, RunRow, UserRow, WorkspaceRow, MembershipRow, current_workspace_id, current_actor_id)
 from app.models.agent import BugInfo, Outcome, StepRecord
 
 
@@ -696,6 +696,11 @@ async def test_queued_v1_claim_can_start_only_once(repo):
         await db.execute(
             update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1")
         )
+        db.add(RunSpecRow(
+            run_id=run_id, workspace_id="legacy", actor_id="legacy-worker",
+            spec_version=1, contract_id="contract", contract_revision=1,
+            contract_sha256="a" * 64, spec_sha256="b" * 64, data={"spec_version": 1},
+        ))
         await db.commit()
 
     grant = await repo.claim_queued_attempt(run_id)
@@ -712,4 +717,18 @@ async def test_queued_v1_claim_can_start_only_once(repo):
 
 async def test_queued_v1_claim_is_not_available_to_legacy_runs(repo):
     run_id = await repo.create_run("https://example.test", "Inspect the page")
+    assert await repo.claim_queued_attempt(run_id) is None
+
+
+
+async def test_queued_v1_without_persisted_spec_cannot_be_claimed(repo):
+    from sqlalchemy import update
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow).where(RunRow.id == run_id).values(dispatch_mode="queued_v1")
+        )
+        await db.commit()
+
     assert await repo.claim_queued_attempt(run_id) is None
