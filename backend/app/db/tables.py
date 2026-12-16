@@ -181,6 +181,9 @@ class RunRow(WorkspaceOwned, Base):
     recovery_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     verification_required: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     verification_attempt_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    dispatch_mode: Mapped[str] = mapped_column(String(24), default="legacy", nullable=False, index=True)
+    execution_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class StepRow(WorkspaceOwned, Base):
