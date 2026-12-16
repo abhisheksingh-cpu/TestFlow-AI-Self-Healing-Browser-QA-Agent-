@@ -248,3 +248,9 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN verification_required BOOLEAN NOT NULL DEFAULT FALSE")
         if "verification_attempt_id" not in run_columns:
             await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN verification_attempt_id VARCHAR(64)")
+        if "dispatch_mode" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN dispatch_mode VARCHAR(24) NOT NULL DEFAULT 'legacy'")
+        if "execution_started_at" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN execution_started_at TIMESTAMP")
+        if "cancel_requested" not in run_columns:
+            await conn.exec_driver_sql("ALTER TABLE runs ADD COLUMN cancel_requested BOOLEAN NOT NULL DEFAULT FALSE")
