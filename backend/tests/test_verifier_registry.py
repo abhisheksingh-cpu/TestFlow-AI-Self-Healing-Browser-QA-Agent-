@@ -1,0 +1,107 @@
+import pytest
+
+from app.agent.contracts import VerifierCheck
+from app.agent.verifiers import evaluate_verifier, is_registered_verifier
+
+
+def check(verifier_id, version, params, expected):
+    import json
+    return VerifierCheck(
+        verifier_id=verifier_id,
+        verifier_version=version,
+        parameters_json=json.dumps(params),
+        expected_json=json.dumps(expected),
+    )
+
+
+def test_registry_is_version_pinned_and_unknown_versions_are_not_registered():
+    assert is_registered_verifier("element.text", "2")
+    assert not is_registered_verifier("element.text", "999")
+    result = evaluate_verifier(check("element.text", "999", {}, "Success"), {})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "unsupported_verifier"
+
+
+def test_page_title_contains_and_exact_modes():
+    snapshot = {"title": "Order confirmed - Example"}
+    assert evaluate_verifier(
+        check("page.title", "1", {"match": "contains"}, "Order confirmed"), snapshot
+    ).verdict == "supported"
+    assert evaluate_verifier(
+        check("page.title", "1", {"match": "exact"}, "Order confirmed"), snapshot
+    ).verdict == "contradicted"
+
+
+def test_page_url_origin_comparison_is_case_insensitive_for_host():
+    result = evaluate_verifier(
+        check("page.url", "1", {"match": "origin"}, "https://EXAMPLE.test"),
+        {"url": "https://example.test/cart"},
+    )
+    assert result.verdict == "supported"
+
+
+def test_page_text_missing_snapshot_is_undetermined():
+    result = evaluate_verifier(check("page.text", "1", {}, "Payment complete"), {})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "missing_observation"
+
+
+def test_element_state_requires_unique_semantic_target():
+    snapshot = {
+        "elements": [
+            {
+                "semantic_role": "checkbox",
+                "accessible_name": "Terms",
+                "context": "Checkout",
+                "state": {"checked": True},
+            }
+        ]
+    }
+    result = evaluate_verifier(
+        check(
+            "element.state", "1",
+            {"role": "checkbox", "accessible_name": "Terms", "container": "Checkout", "state_key": "checked"},
+            True,
+        ),
+        snapshot,
+    )
+    assert result.verdict == "supported"
+
+
+def test_element_target_missing_or_ambiguous_never_guesses():
+    descriptor = {"role": "button", "accessible_name": "Submit", "state_key": "pressed"}
+    check_value = check("element.state", "1", descriptor, True)
+    assert evaluate_verifier(check_value, {"elements": []}).reason_code == "target_not_found"
+
+    duplicate = {
+        "elements": [
+            {"semantic_role": "button", "accessible_name": "Submit", "state": {"pressed": True}},
+            {"semantic_role": "button", "accessible_name": "Submit", "state": {"pressed": True}},
+        ]
+    }
+    result = evaluate_verifier(check_value, duplicate)
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "target_ambiguous"
+
+
+def test_element_state_not_exposed_is_undetermined():
+    snapshot = {
+        "elements": [
+            {"semantic_role": "button", "accessible_name": "Submit", "state": {"pressed": None}}
+        ]
+    }
+    result = evaluate_verifier(
+        check("element.state", "1", {"role": "button", "accessible_name": "Submit", "state_key": "pressed"}, True),
+        snapshot,
+    )
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "state_not_observed"
+
+
+def test_invalid_verifier_mode_is_undetermined_not_a_failure():
+    result = evaluate_verifier(
+        check("page.text", "1", {"match": "fuzzy"}, "success"),
+        {"visible_text": "success"},
+    )
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "invalid_verifier_parameters"
