@@ -19,7 +19,7 @@ def mean(values: list[float]) -> float:
 
 def summarize_runs(rows: list[tuple[str, dict]]) -> dict:
     """rows = [(status, metrics_dict), ...] -> monitoring numbers."""
-    finished = [m for status, m in rows if status in ("passed", "failed", "error") and m]
+    finished = [m for status, m in rows if status in ("passed", "failed", "inconclusive", "error") and m]
     durations = [m.get("duration_seconds", 0.0) for m in finished]
     costs = [m["est_cost_usd"] for m in finished if m.get("est_cost_usd") is not None]
     return {
