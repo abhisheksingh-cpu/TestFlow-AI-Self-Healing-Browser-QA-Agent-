@@ -209,6 +209,21 @@ class AssistantChatResponse(BaseModel):
     context: str
 
 
+class ContractDraftRequest(BaseModel):
+    """Request a non-persisted, non-authoritative verification contract draft."""
+
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=500)
+
+
+class ContractDraftResponse(BaseModel):
+    """Shadow compiler result; it never authorizes execution or a run verdict."""
+
+    status: Literal["draft", "unavailable"]
+    draft: Any | None = None
+    error_code: str | None = None
+
+
 class AssistantPlanRequest(BaseModel):
     url: HttpUrl
     goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
