@@ -99,6 +99,33 @@ class VerificationContractRow(WorkspaceOwned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ContractReviewDraftRow(WorkspaceOwned, Base):
+    """Immutable, workspace-owned compiler draft awaiting explicit human review."""
+
+    __tablename__ = "contract_review_drafts"
+    __table_args__ = (UniqueConstraint("contract_sha256"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    supersedes_draft_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContractConfirmationRow(WorkspaceOwned, Base):
+    """Append-only human attestation for one exact immutable draft hash."""
+
+    __tablename__ = "contract_confirmations"
+    __table_args__ = (UniqueConstraint("draft_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    draft_id: Mapped[str] = mapped_column(ForeignKey("contract_review_drafts.id"), index=True)
+    contract_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    confirmed_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RunEvidenceRow(WorkspaceOwned, Base):
     """Append-only evidence metadata; binary artifacts remain in their existing stores."""
 
