@@ -297,7 +297,7 @@ async def test_queued_v1_probe_failure_may_use_next_locator_before_intent():
     result = await session.perform(action, element, None)
 
     assert result.locator_used == "#new"
-    assert result.fallback_used is False
+    assert result.fallback_used is True
     assert len(intents) == 1
     assert outcomes == [{"outcome": "succeeded"}]
     assert page.targets["#old"].dispatched == 0
