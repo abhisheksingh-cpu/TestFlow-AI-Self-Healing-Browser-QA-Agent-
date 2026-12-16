@@ -241,7 +241,7 @@ async def create_contract_draft(
     try:
         draft = await compile_goal_draft(
             goal=body.goal,
-            scope=ContractScope(target_origin=target_origin),
+            scope=ContractScope(target_origin=target_origin, start_url=str(body.url)),
             llm=request.app.state.llm,
             compiler_model=settings.active_model,
             timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
@@ -328,12 +328,22 @@ async def revise_contract_draft(
     target_origin = prior_contract.scope.target_origin
     if not target_origin:
         raise HTTPException(status_code=409, detail="The original draft has no target origin")
+    start_url = str(body.url) if body.url is not None else prior_contract.scope.start_url
+    if not start_url:
+        raise HTTPException(status_code=409, detail="This historical draft has no exact start URL; provide url when creating its revision")
+    parsed_start = urlsplit(start_url)
+    if parsed_start.scheme not in ("http", "https") or not parsed_start.hostname:
+        raise HTTPException(status_code=422, detail="Revision start URL must be an absolute HTTP(S) URL")
+    if parsed_start.username is not None or parsed_start.password is not None or parsed_start.fragment:
+        raise HTTPException(status_code=422, detail="Revision start URL must not contain credentials or a fragment")
+    target_origin = f"{parsed_start.scheme}://{parsed_start.netloc}"
     settings = request.app.state.settings
     try:
         draft = await compile_goal_draft(
             goal=body.goal,
             scope=ContractScope(
                 target_origin=target_origin,
+                start_url=start_url,
                 environment=prior_contract.scope.environment,
                 account_role=prior_contract.scope.account_role,
                 test_inputs=prior_contract.scope.test_inputs,
@@ -397,6 +407,8 @@ async def confirm_contract_draft(draft_id: str, request: Request) -> ContractDra
         contract = VerificationContract.model_validate(row.data)
         if not verify_contract_hash(contract) or contract.contract_sha256 != row.contract_sha256:
             raise HTTPException(status_code=409, detail="Stored contract integrity check failed")
+        if contract.schema_version < 2 or not contract.scope.start_url:
+            raise HTTPException(status_code=409, detail="This historical contract has no confirmed exact start URL; create a revision and reconfirm it")
         successor = (await db.execute(
             select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == draft_id)
         )).scalar_one_or_none()

@@ -228,6 +228,17 @@ class ContractDraftRevisionRequest(BaseModel):
     """A revision creates a new immutable draft; it never edits the prior draft."""
 
     goal: str = Field(min_length=10, max_length=500)
+    # Required to migrate historical drafts that lack exact entry-point binding.
+    url: HttpUrl | None = None
+
+    @field_validator("url")
+    @classmethod
+    def reject_revision_url_credentials(cls, value: HttpUrl | None) -> HttpUrl | None:
+        if value is not None and (value.username is not None or value.password is not None):
+            raise ValueError("Target URL must not contain embedded credentials")
+        if value is not None and value.fragment:
+            raise ValueError("Target URL must not contain a fragment")
+        return value
 
 
 class ContractDraftResponse(BaseModel):
