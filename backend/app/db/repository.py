@@ -627,12 +627,12 @@ class RunRepository:
             reaped = 0
             for row in candidates:
                 cancelled = bool(row.cancel_requested)
-                status = "cancelled" if cancelled else "error"
+                status = "cancelled" if cancelled else "inconclusive"
                 summary = (
                     "Queued execution was cancelled after its worker lease expired."
                     if cancelled else
-                    "Execution worker lease expired after start; the remote action outcome is unknown. "
-                    "This attempt was not replayed."
+                    "Execution worker lease expired after start. The remote action outcome may be unknown; "
+                    "this attempt was not replayed. Check the target system before starting a new run."
                 )
                 conditions = [
                     RunRow.id == row.id,
