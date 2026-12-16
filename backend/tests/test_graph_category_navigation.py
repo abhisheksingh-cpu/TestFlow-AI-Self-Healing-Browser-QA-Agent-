@@ -515,6 +515,6 @@ def test_graph_compares_full_listing_before_opening_price_winner(monkeypatch):
 
     assert browser.visited == [selected_url]
     assert calls == [selected_url]
-    assert outcome.status == "inconclusive", outcome.summary
+    assert outcome.status == "passed", outcome.summary
     assert "Books inspected: 3" in outcome.summary
     assert "Book B" in outcome.summary
