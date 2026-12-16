@@ -291,6 +291,7 @@ class PlaywrightSession:
                     intent_id, outcome="not_sent", reason_code="cancelled_before_dispatch",
                     error_class="CancelledError",
                 )
+                record_action_journal("not_sent")
             finally:
                 raise
         except Exception as exc:
