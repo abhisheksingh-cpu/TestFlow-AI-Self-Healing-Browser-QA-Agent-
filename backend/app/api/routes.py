@@ -356,6 +356,19 @@ async def revise_contract_draft(
         supersedes_draft_id=draft_id,
     )
     async with request.app.state.sessions() as db:
+        locked_prior = await db.get(ContractReviewDraftRow, draft_id, with_for_update=True)
+        if locked_prior is None:
+            raise HTTPException(status_code=404, detail="Contract draft not found")
+        latest_confirmation = (await db.execute(
+            select(ContractConfirmationRow.id).where(ContractConfirmationRow.draft_id == draft_id)
+        )).scalar_one_or_none()
+        latest_successor = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == draft_id)
+        )).scalar_one_or_none()
+        if latest_confirmation:
+            raise HTTPException(status_code=409, detail="A confirmed contract cannot be revised; create a new draft")
+        if latest_successor:
+            raise HTTPException(status_code=409, detail="This draft already has a newer revision")
         db.add(row)
         try:
             await db.commit()
