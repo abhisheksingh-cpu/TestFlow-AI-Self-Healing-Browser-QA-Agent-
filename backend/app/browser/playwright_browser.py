@@ -207,6 +207,7 @@ class PlaywrightSession:
 
         selector = None
         target = None
+        selected_index = 0
         probe_errors: list[str] = []
         if action.action in {"click", "type"}:
             if element is None:
