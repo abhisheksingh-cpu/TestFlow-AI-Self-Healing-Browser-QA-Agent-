@@ -92,7 +92,7 @@ def create_app(
             suite_manager = SuiteRunManager(repo=repo, runs=manager, settings=settings)
             recovered_runs = await manager.recover_interrupted_runs()
             if recovered_runs:
-                log.warning("Automatically resumed %d run(s) from verified safe checkpoints", recovered_runs)
+                log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
             app.state.settings = settings
             app.state.sessions = sessions
             app.state.repo = repo
