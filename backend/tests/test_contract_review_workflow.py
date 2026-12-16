@@ -67,7 +67,7 @@ def test_contract_draft_persists_lists_and_confirms_exact_hash(tmp_path):
     ) as client:
         register(client, "reviewer@example.com")
         created = client.post("/api/verification/contract-draft", json={
-            "url": "https://shop.example/checkout",
+            "url": "https://shop.example/checkout?cart=42&coupon=SAVE",
             "goal": GOAL,
         })
         assert created.status_code == 200, created.text
@@ -75,6 +75,8 @@ def test_contract_draft_persists_lists_and_confirms_exact_hash(tmp_path):
         assert first["status"] == "draft"
         assert first["draft_id"]
         assert first["draft"]["confirmed_by"] is None
+        assert first["draft"]["schema_version"] == 2
+        assert first["draft"]["scope"]["start_url"] == "https://shop.example/checkout?cart=42&coupon=SAVE"
         original_hash = first["draft"]["contract_sha256"]
 
         listed = client.get("/api/verification/contract-drafts")
@@ -94,6 +96,7 @@ def test_contract_draft_persists_lists_and_confirms_exact_hash(tmp_path):
         assert second["draft_id"] != first["draft_id"]
         assert second["supersedes_draft_id"] == first["draft_id"]
         assert second["draft"]["verbatim_goal"] == REVISED_GOAL
+        assert second["draft"]["scope"]["start_url"] == "https://shop.example/checkout?cart=42&coupon=SAVE"
         assert client.get(f"/api/verification/contract-drafts/{first['draft_id']}").json()["status"] == "superseded"
 
         # Superseded drafts cannot be confirmed; the prior immutable row remains readable.
