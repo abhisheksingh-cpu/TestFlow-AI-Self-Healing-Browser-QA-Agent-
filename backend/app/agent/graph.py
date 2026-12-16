@@ -898,7 +898,11 @@ class GraphAgent(Agent):
                 history = state["history"] + [step.model_dump()]
                 summary = action.summary or "Goal achieved"
                 if decision.status == "inconclusive":
-                    summary = error or "The goal could not be independently verified; no pass or failure was established."
+                    reason = error or "No independent harness verifier is registered for this goal."
+                    summary = (
+                        f"{action.summary or 'The agent completed its proposed steps.'}\n\n"
+                        f"Verification: INCONCLUSIVE — {reason}"
+                    )
                 outcome = self._outcome(
                     decision.status,
                     summary,
