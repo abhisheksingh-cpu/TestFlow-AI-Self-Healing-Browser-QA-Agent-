@@ -1,0 +1,111 @@
+import json
+
+import pytest
+
+from app.agent.contract_compiler import compile_goal_draft
+from app.agent.contracts import ContractScope, verify_contract_hash
+from app.agent.requirement_extractor import extract_requirements
+
+
+def test_extracts_explicit_exact_and_contains_title_checks():
+    goal = 'Page title is "Artificial intelligence" and document title contains “Wikipedia”.'
+    found = extract_requirements(goal)
+    assert [(item.verifier_id, item.verifier_version, item.parameters["match"], item.expected) for item in found] == [
+        ("page.title", "1", "exact", "Artificial intelligence"),
+        ("page.title", "1", "contains", "Wikipedia"),
+    ]
+
+
+@pytest.mark.parametrize("goal", [
+    "title is not 'Artificial intelligence'",
+    "title should never be 'Artificial intelligence'",
+    "Do not verify that the title is 'Artificial intelligence'",
+    "Avoid checking title is 'Artificial intelligence'",
+    "title is 'Artificial intelligence' or 'AI'",
+    "heading is 'Artificial intelligence'",
+    "title is ''",
+])
+def test_does_not_extract_negated_ambiguous_or_unsupported_title_checks(goal):
+    assert extract_requirements(goal) == []
+
+
+class RemainingTextLLM:
+    def __init__(self):
+        self.calls = 0
+
+    async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
+        self.calls += 1
+        masked = json.loads(prompt.split("The goal is supplied as a JSON string:\n", 1)[1].split("\nReturn JSON only.", 1)[0])
+        spans = []
+        start = None
+        for index, char in enumerate(masked + " "):
+            if not char.isspace() and start is None:
+                start = index
+            elif char.isspace() and start is not None:
+                spans.append({"start": start, "end": index})
+                start = None
+        return json.dumps({"requirements": [], "unmapped_spans": spans})
+
+
+@pytest.mark.asyncio
+async def test_golden_goal_keeps_deterministic_title_when_other_clauses_are_unmapped():
+    goal = ('Open the page and verify that its title is "Artificial intelligence". '
+            "Capture screenshots of the page and report whether the title verification passed.")
+    llm = RemainingTextLLM()
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://en.wikipedia.org"),
+        llm=llm,
+        compiler_model="gemini-test",
+    )
+    title_checks = [
+        item for item in draft.requirements
+        if item.check is not None and item.check.verifier_id == "page.title"
+    ]
+    assert len(title_checks) == 1
+    assert title_checks[0].check.verifier_version == "1"
+    assert json.loads(title_checks[0].check.parameters_json) == {"match": "exact"}
+    assert json.loads(title_checks[0].check.expected_json) == "Artificial intelligence"
+    assert any(item.support == "unsupported" for item in draft.requirements)
+    assert verify_contract_hash(draft)
+    assert llm.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_gemini_failure_does_not_erase_deterministic_title_requirement():
+    class BrokenLLM:
+        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
+            raise RuntimeError("provider unavailable")
+
+    goal = 'Verify the title is "Checkout complete" and capture a screenshot.'
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://shop.example"),
+        llm=BrokenLLM(),
+        compiler_model="gemini-test",
+    )
+    title = next(item for item in draft.requirements if item.check is not None)
+    assert json.loads(title.check.expected_json) == "Checkout complete"
+    assert any(
+        item.support == "unsupported"
+        and "Gemini was unavailable" in (item.unsupported_reason or "")
+        for item in draft.requirements
+    )
+    assert verify_contract_hash(draft)
+
+
+@pytest.mark.asyncio
+async def test_fully_deterministic_goal_does_not_call_gemini():
+    class NeverCallLLM:
+        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
+            raise AssertionError("Gemini must not be called for a fully extracted goal")
+
+    draft = await compile_goal_draft(
+        goal='title is "Checkout complete"',
+        scope=ContractScope(target_origin="https://shop.example"),
+        llm=NeverCallLLM(),
+        compiler_model="gemini-test",
+    )
+    assert len(draft.requirements) == 1
+    assert draft.requirements[0].support == "supported"
+    assert verify_contract_hash(draft)

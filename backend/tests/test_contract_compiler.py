@@ -40,7 +40,7 @@ def supported(start, end, *, verifier="page.title", version="1", params=None, ex
 
 @pytest.mark.asyncio
 async def test_compiler_returns_unconfirmed_hashed_draft_and_preserves_verbatim_goal():
-    goal = "Verify the order confirmation title."
+    goal = "Verify that the page title contains Order confirmed"
     llm = FakeLLM(response([supported(0, len(goal))]))
     draft = await compile_goal_draft(
         goal=goal,
@@ -60,7 +60,7 @@ async def test_compiler_returns_unconfirmed_hashed_draft_and_preserves_verbatim_
 
 @pytest.mark.asyncio
 async def test_unknown_verifier_is_downgraded_to_unsupported_not_trusted():
-    goal = "Verify the order confirmation title."
+    goal = "Verify that the page title contains Order confirmed"
     item = supported(0, len(goal), version="999")
     draft = await compile_goal_draft(
         goal=goal,
@@ -201,7 +201,7 @@ async def test_action_requirement_is_not_misrepresented_as_proven_by_final_page_
 
 @pytest.mark.asyncio
 async def test_supported_outcome_without_expected_value_is_downgraded():
-    goal = "Verify the order confirmation title."
+    goal = "Verify that the page title contains Order confirmed"
     item = supported(0, len(goal))
     item["expected"] = None
     draft = await compile_goal_draft(
