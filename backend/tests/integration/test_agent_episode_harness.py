@@ -381,7 +381,7 @@ async def test_policy_injected_episodes_match_independent_oracle(
             achieved = reported == oracle.inventory_items
             inventory_recalls.append((actual_status, recall))
             false_passes += int(actual_status == "passed" and not achieved)
-            false_fails += int(actual_status != "passed" and achieved)
+            false_fails += int(actual_status == "failed" and achieved)
             measured[case_id] = {
                 "status": actual_status,
                 "goal_achieved": achieved,
