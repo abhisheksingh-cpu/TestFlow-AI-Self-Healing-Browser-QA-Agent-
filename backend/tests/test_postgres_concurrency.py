@@ -12,7 +12,12 @@ from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
-from app.db.session import _migrate_verification_contract_uniqueness, init_db, make_engine, make_session_factory
+from app.db.session import (
+    _migrate_verification_contract_uniqueness,
+    init_db,
+    make_engine,
+    make_session_factory,
+)
 from app.db.tables import (
     MembershipRow,
     RunRow,\n    VerificationContractRow,
