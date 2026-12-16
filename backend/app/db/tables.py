@@ -7,6 +7,7 @@ from sqlalchemy import (
     JSON,
     DateTime,
     Boolean,
+    CheckConstraint,
     ForeignKey,
     Integer,
     LargeBinary,
