@@ -51,6 +51,15 @@ def client_for(tmp_path, replies, *, demo_mode=False):
     )
 
 
+def register(client):
+    response = client.post("/api/auth/register", json={
+        "email": "compiler-reviewer@example.com",
+        "password": "correct-horse-battery",
+        "workspace_name": "Compiler tests",
+    })
+    assert response.status_code == 201, response.text
+
+
 def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path):
     with client_for(tmp_path, [compiler_reply()]) as client:
         response = client.post("/api/verification/contract-draft", json={
