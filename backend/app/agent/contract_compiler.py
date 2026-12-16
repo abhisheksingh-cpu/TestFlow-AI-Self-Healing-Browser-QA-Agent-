@@ -28,7 +28,7 @@ from app.agent.requirement_extractor import extract_requirements
 from app.llm.base import LLMClient
 
 
-COMPILER_PROMPT_VERSION = "goal-contract-shadow-v1"
+COMPILER_PROMPT_VERSION = "goal-contract-shadow-v2-deterministic-title"
 MAX_GOAL_CHARS = 500
 MAX_REQUIREMENTS = 40
 MAX_UNMAPPED_SPANS = 40
@@ -86,11 +86,11 @@ Every meaningful clause must be represented by a requirement or an unmapped span
 Use explicit only when directly stated by the user; assumptions are inferred.
 Never invent an origin, account, input, URL, or expected value. Do not broaden the user's scope.
 Use only these verifier IDs and versions:
-- page.url@1: parameters {"match":"exact|origin|path"}, expected absolute URL
-- page.title@1: parameters {"match":"exact|contains"}, expected title text
-- page.text@1: parameters {"match":"exact|contains"}, expected visible page text
-- element.text@2: parameters {"role":"button|link|textbox|checkbox|...","accessible_name":"exact name","container":"optional exact context","match":"exact|contains"}, expected text
-- element.state@1: parameters {"role":"...","accessible_name":"exact name","container":"optional exact context","state_key":"checked|selected|expanded|pressed|required|readonly|value"}, expected typed state
+- page.url (verifier_version "1"): parameters {"match":"exact|origin|path"}, expected absolute URL
+- page.title (verifier_version "1"): parameters {"match":"exact|contains"}, expected title text
+- page.text (verifier_version "1"): parameters {"match":"exact|contains"}, expected visible page text
+- element.text (verifier_version "2"): parameters {"role":"button|link|textbox|checkbox|...","accessible_name":"exact name","container":"optional exact context","match":"exact|contains"}, expected text
+- element.state (verifier_version "1"): parameters {"role":"...","accessible_name":"exact name","container":"optional exact context","state_key":"checked|selected|expanded|pressed|required|readonly|value"}, expected typed state
 If a requirement cannot be expressed precisely by these verifiers, mark it unsupported and explain why.
 Do not claim that a verifier proves subjective quality, completeness beyond captured scope, or an action merely because an outcome is visible.
 Do not write display text. The application derives it from typed checks.
@@ -284,8 +284,17 @@ async def compile_goal_draft(
     elif masked_goal.strip():
         # Preserve every uncompiled clause as unsupported instead of losing the
         # deterministic title check because Gemini timed out or returned bad JSON.
-        for match in re.finditer(r"\S(?:.*?\S)?(?=\s|$)", masked_goal):
-            unmapped.append((match.start(), match.end()))
+        cursor = 0
+        for item in extracted:
+            segment = masked_goal[cursor:item.start]
+            non_whitespace = [index for index, char in enumerate(segment) if not char.isspace()]
+            if non_whitespace:
+                unmapped.append((cursor + non_whitespace[0], cursor + non_whitespace[-1] + 1))
+            cursor = item.end
+        segment = masked_goal[cursor:]
+        non_whitespace = [index for index, char in enumerate(segment) if not char.isspace()]
+        if non_whitespace:
+            unmapped.append((cursor + non_whitespace[0], cursor + non_whitespace[-1] + 1))
 
     all_spans.extend(llm_spans)
     _validate_coverage(goal, all_spans + unmapped)
