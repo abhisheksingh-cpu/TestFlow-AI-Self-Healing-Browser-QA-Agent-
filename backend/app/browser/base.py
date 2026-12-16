@@ -11,6 +11,10 @@ class ActionError(Exception):
     """An action could not be performed (element missing, covered, timeout, ...)."""
 
 
+class ActionOutcomeUnknown(ActionError):
+    """A side-effecting browser call may have been dispatched; never retry it."""
+
+
 @dataclass
 class ActionResult:
     locator_used: str | None
