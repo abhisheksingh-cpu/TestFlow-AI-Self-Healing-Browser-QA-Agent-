@@ -352,8 +352,9 @@ class PlaywrightSession:
                 "The browser action returned, but the journal outcome was already closed. "
                 "TestFlow halted without retrying it."
             )
+        record_action_journal("succeeded")
         await self._settle()
-        return ActionResult(locator_used=selector, fallback_used=False)
+        return ActionResult(locator_used=selector, fallback_used=selected_index > 0)
 
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         await self._assert_action_authority()
