@@ -244,11 +244,25 @@ async def test_visual_baselines_are_persisted_and_listed_per_workspace(repo):
 
 
 async def test_screenshots_cannot_be_read_or_written_across_workspaces(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="screenshot-actor", email="screenshot@example.test", password_hash="x"),
+            WorkspaceRow(id="screenshot-workspace-a", name="Screenshot workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="screenshot-membership", user_id="screenshot-actor",
+            workspace_id="screenshot-workspace-a", role="owner"
+        ))
+        await db.commit()
+
     owner_token = current_workspace_id.set("screenshot-workspace-a")
+    actor_token = current_actor_id.set("screenshot-actor")
     try:
         run_id = await repo.create_run("https://example.test", "Inspect the page")
         await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
     finally:
+        current_actor_id.reset(actor_token)
         current_workspace_id.reset(owner_token)
 
     other_token = current_workspace_id.set("screenshot-workspace-b")
