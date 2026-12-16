@@ -162,12 +162,12 @@ async def test_recovery_persists_workspace_actor_and_requires_current_membership
     assert grant["actor_id"] == "actor-a"
     assert grant["epoch"] == 1
     assert await repo.claim_recovery(run_id, principal="system-recovery") is None
-    assert await repo.release_recovery_claim(
+    assert await repo.release_execution_lease(
         run_id, grant["workspace_id"], grant["epoch"], grant["token"]
     ) is True
     next_grant = await repo.claim_recovery(run_id, principal="system-recovery")
     assert next_grant is not None and next_grant["epoch"] == 2
-    assert await repo.release_recovery_claim(
+    assert await repo.release_execution_lease(
         run_id, next_grant["workspace_id"], next_grant["epoch"], next_grant["token"]
     ) is True
 
@@ -297,10 +297,10 @@ async def test_stale_recovery_worker_cannot_release_a_newer_epoch(repo):
 
     second = await repo.claim_recovery(run_id, principal="system-recovery")
     assert second is not None and second["epoch"] > first["epoch"]
-    assert await repo.release_recovery_claim(
+    assert await repo.release_execution_lease(
         run_id, first["workspace_id"], first["epoch"], first["token"]
     ) is False
-    assert await repo.release_recovery_claim(
+    assert await repo.release_execution_lease(
         run_id, second["workspace_id"], second["epoch"], second["token"]
     ) is True
 
