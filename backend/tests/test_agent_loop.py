@@ -149,7 +149,7 @@ async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
     outcome = await run(agent, browser)
     assert outcome.status == "inconclusive"
     assert browser.performed == [("click", 3, None)]  # the batched click never ran; only the retry did
-    assert [s.status for s in rec.steps] == ["failed", "ok", "ok"]
+    assert [s.status for s in rec.steps] == ["failed", "ok", "inconclusive"]
     assert "LAST ACTION FAILED" in agent._llm.prompts[1]
 
 
