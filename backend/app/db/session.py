@@ -3,7 +3,10 @@
 from sqlalchemy import event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, with_loader_criteria
-from app.db.tables import WorkspaceOwned, current_workspace_id, WorkspaceRow
+from app.db.tables import (
+    WorkspaceOwned, current_workspace_id, WorkspaceRow,
+    VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow,
+)
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -52,6 +55,16 @@ def _scope_workspace_queries(state):
     workspace_id = current_workspace_id.get()
     if workspace_id and state.is_select:
         state.statement = state.statement.options(with_loader_criteria(WorkspaceOwned, lambda model: model.workspace_id == workspace_id, include_aliases=True))
+
+@event.listens_for(Session, "before_flush")
+def _reject_verification_record_mutations(session, flush_context, instances):
+    immutable_types = (VerificationContractRow, RunEvidenceRow, RequirementAssessmentRow)
+    if any(isinstance(obj, immutable_types) for obj in session.deleted):
+        raise ValueError("Verification contracts, evidence and assessments are append-only")
+    for obj in session.dirty:
+        if isinstance(obj, immutable_types) and session.is_modified(obj, include_collections=True):
+            raise ValueError("Verification contracts, evidence and assessments are append-only")
+
 
 @event.listens_for(Session, "before_flush")
 def _assign_workspace_on_insert(session, flush_context, instances):
