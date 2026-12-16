@@ -1141,7 +1141,7 @@ async def test_queued_v1_reaper_closes_open_action_intents_as_unknown(repo):
     async with repo._sessions() as db:
         db.add(UserRow(id=actor_id, email="journal-reaper@example.test", password_hash="x"))
         await db.execute(update(RunRow).where(RunRow.id == run_id).values(
-            dispatch_mode="queued_v1", status="running", execution_started_at=utcnow(), created_by_user_id=actor_id,
+            dispatch_mode="queued_v1", status="running", created_by_user_id=actor_id,
             recovery_epoch=9, recovery_claim_token="expired-journal-token",
             execution_started_at=utcnow() - timedelta(minutes=2),
             recovery_lease_expires_at=utcnow() - timedelta(seconds=1),
