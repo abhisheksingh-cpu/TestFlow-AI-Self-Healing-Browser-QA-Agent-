@@ -192,8 +192,154 @@ class PlaywrightSession:
         """Return the CSS class of the Books to Scrape rating element, if present."""
         return await self._page.locator(".product_main .star-rating").get_attribute("class")
 
+    async def _perform_journaled(
+        self, action: AgentAction, element: PageElement | None, value: str | None
+    ) -> ActionResult:
+        """Probe first, commit intent, then invoke exactly one side-effecting Playwright call."""
+        if self._halted_unknown:
+            raise ActionOutcomeUnknown(
+                "A previous browser action has an unknown outcome. TestFlow halted and will not issue another action."
+            )
+        await self._assert_action_authority()
+        if self._action_step < 1:
+            raise ActionError("Queued-v1 side-effecting action is missing its durable step ordinal.")
+
+        selector = None
+        target = None
+        probe_errors: list[str] = []
+        if action.action in {"click", "type"}:
+            if element is None:
+                raise ActionError(f"Action {action.action!r} requires an observed target.")
+            checkable = (
+                element.component_type in {"checkbox", "switch", "radio"}
+                or element.semantic_role in {"checkbox", "switch", "radio"}
+            )
+            if action.action == "type":
+                normalized = (value or "").strip().casefold()
+                if checkable and normalized not in {
+                    "true", "yes", "checked", "on", "1", "select",
+                    "false", "no", "unchecked", "off", "0",
+                }:
+                    raise ActionError("For checkable controls, value must express true or false.")
+                if checkable and (element.component_type == "radio" or element.semantic_role == "radio") and normalized in {
+                    "false", "no", "unchecked", "off", "0",
+                }:
+                    raise ActionError("Radio controls can only be selected, not cleared.")
+                if element.role == "select" and element.tag_name != "select":
+                    raise ActionError(
+                        "This is a custom listbox/combobox. Open it with click, inspect its options, then select the matching option."
+                    )
+            for candidate in element.locators:
+                await self._assert_action_authority()
+                locator = self._page.locator(candidate)
+                try:
+                    if await locator.count() != 1:
+                        probe_errors.append(f"{candidate}: expected exactly one match")
+                        continue
+                    if not await locator.is_visible() or not await locator.is_enabled():
+                        probe_errors.append(f"{candidate}: target is hidden or disabled")
+                        continue
+                    if action.action == "click":
+                        await locator.click(trial=True, timeout=self._settings.action_timeout_ms)
+                    elif not checkable and not await locator.is_editable():
+                        probe_errors.append(f"{candidate}: target is not editable")
+                        continue
+                    selector, target = candidate, locator
+                    break
+                except PlaywrightError as exc:
+                    probe_errors.append(f"{candidate}: {_first_line(exc)}")
+            if target is None:
+                raise ActionError("No locator passed the pre-dispatch probe: " + " | ".join(probe_errors))
+        elif action.action != "press_key":
+            raise ActionError(f"Action {action.action!r} is not journaled as a side effect.")
+
+        locator_hash = hashlib.sha256(selector.encode()).hexdigest() if selector else None
+        value_fingerprint = hashlib.sha256((value or "").encode()).hexdigest() if value is not None else None
+        parsed = urlsplit(self._page.url)
+        page_path = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"[:512]
+        fingerprint_data = {
+            "step": self._action_step,
+            "action": action.action,
+            "locator_hash": locator_hash,
+            "value_fingerprint": value_fingerprint,
+            "page_path": page_path,
+        }
+        action_fingerprint = hashlib.sha256(
+            json.dumps(fingerprint_data, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        begin_intent, finish_intent = self._action_journal
+        intent_id = await begin_intent(
+            step_ordinal=self._action_step,
+            action_kind=action.action,
+            locator_hash=locator_hash,
+            value_fingerprint=value_fingerprint,
+            page_origin_path=page_path,
+            action_fingerprint=action_fingerprint,
+        )
+
+        try:
+            await self._assert_action_authority()
+        except Exception as exc:
+            try:
+                await finish_intent(
+                    intent_id, outcome="not_sent", reason_code="authority_lost",
+                    error_class=type(exc).__name__,
+                )
+            finally:
+                raise
+
+        try:
+            if action.action == "click":
+                await target.click(timeout=self._settings.action_timeout_ms)
+            elif action.action == "type":
+                await self._type(target, element, value or "")
+            else:
+                await self._page.keyboard.press(normalize_playwright_key(value or ""))
+        except asyncio.CancelledError:
+            self._halted_unknown = True
+            try:
+                await finish_intent(
+                    intent_id, outcome="unknown", reason_code="worker_cancelled_during_dispatch",
+                    error_class="CancelledError",
+                )
+            except Exception:
+                pass
+            raise
+        except Exception as exc:
+            self._halted_unknown = True
+            try:
+                await finish_intent(
+                    intent_id, outcome="unknown", reason_code="browser_dispatch_error",
+                    error_class=type(exc).__name__,
+                )
+            except Exception:
+                pass
+            raise ActionOutcomeUnknown(
+                "The browser action may have been dispatched, but its outcome is unknown. "
+                "TestFlow stopped without retrying it. Check the target system before starting a new run."
+            ) from exc
+
+        try:
+            recorded = await finish_intent(intent_id, outcome="succeeded")
+        except Exception as exc:
+            self._halted_unknown = True
+            raise ActionOutcomeUnknown(
+                "The browser action returned, but its outcome could not be durably recorded. "
+                "TestFlow halted without retrying it."
+            ) from exc
+        if not recorded:
+            self._halted_unknown = True
+            raise ActionOutcomeUnknown(
+                "The browser action returned, but the journal outcome was already closed. "
+                "TestFlow halted without retrying it."
+            )
+        await self._settle()
+        return ActionResult(locator_used=selector, fallback_used=False)
+
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         await self._assert_action_authority()
+        if self._action_journal is not None and action.action in {"click", "type", "press_key"}:
+            return await self._perform_journaled(action, element, value)
         try:
             if action.action == "click" and element:
                 result = await self._with_fallback(
