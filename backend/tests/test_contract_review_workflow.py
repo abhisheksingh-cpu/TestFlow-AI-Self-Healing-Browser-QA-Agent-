@@ -162,3 +162,14 @@ def test_contract_draft_rejects_invalid_or_missing_ids(tmp_path):
         register(client, "ids@example.com")
         response = client.get("/api/verification/contract-drafts/not-an-id")
     assert response.status_code == 404
+
+
+
+def test_contract_target_url_rejects_embedded_credentials(tmp_path):
+    with make_client(tmp_path, []) as client:
+        register(client, "credentials@example.com")
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://qa-user:secret@shop.example/",
+            "goal": GOAL,
+        })
+    assert response.status_code == 422
