@@ -171,6 +171,8 @@ class RunSpecRow(WorkspaceOwned, Base):
     contract_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     contract_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     spec_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Exact canonical bytes are retained because PostgreSQL JSONB does not preserve key order.
+    canonical_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     data: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
