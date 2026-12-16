@@ -1,5 +1,4 @@
 import pytest
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.db.repository import RunRepository
@@ -55,7 +54,7 @@ async def test_populated_sqlite_contract_table_migrates_without_losing_rows_or_t
             "VALUES ('new-row', ?, 'contract', 1, ?, '{}', '2026-12-16 10:01:00', 'legacy')",
             (run_b, "a" * 64),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(IntegrityError):
             await conn.exec_driver_sql(
                 "INSERT INTO verification_contracts "
                 "(id, run_id, contract_id, version, contract_sha256, data, created_at, workspace_id) "
