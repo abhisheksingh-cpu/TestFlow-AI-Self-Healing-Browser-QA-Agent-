@@ -620,9 +620,13 @@ class RunRepository:
             rows = list(result.scalars())
             closed = 0
             for row in rows:
-                checkpoint = await session.get(RunCheckpointRow, row.id)
-                # Leave only explicitly safe, credential-free checkpoints active for RunManager recovery.
-                if checkpoint and checkpoint.data.get("phase") == "ready" and not checkpoint.data.get("has_credentials"):
+                # Only a queued run with no recorded steps and no secret dependency
+                # can be safely restarted after process loss. A ready checkpoint does
+                # not recreate the browser, cookies, storage, or remote account state.
+                has_steps = (await session.execute(
+                    select(StepRow.id).where(StepRow.run_id == row.id).limit(1)
+                )).scalar_one_or_none()
+                if row.status == "queued" and not row.requires_secrets and has_steps is None:
                     continue
                 summary = "Server restarted before the run finished; this run needs review because no safe checkpoint was available"
                 result = await session.execute(
