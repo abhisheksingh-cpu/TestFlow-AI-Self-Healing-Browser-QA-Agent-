@@ -16,7 +16,7 @@ from app.api.auth import require_api_key
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
-from app.agent.contract_compiler import ContractCompilationError, compile_goal_draft
+from app.agent.contract_compiler import compile_goal_draft
 from app.agent.contracts import ContractScope, VerificationContract, verify_contract_hash
 from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rate_limit
 from app.codegen.report import markdown_report
@@ -242,7 +242,7 @@ async def create_contract_draft(
             compiler_model=settings.active_model,
             timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
         )
-    except (ContractCompilationError, Exception):
+    except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
 
     if not verify_contract_hash(draft) or not draft.contract_sha256:
@@ -351,7 +351,11 @@ async def revise_contract_draft(
     )
     async with request.app.state.sessions() as db:
         db.add(row)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(status_code=409, detail="A newer revision was created concurrently") from None
         await db.refresh(row)
     return ContractDraftResponse(
         status="draft", draft_id=row.id, supersedes_draft_id=draft_id, draft=draft
