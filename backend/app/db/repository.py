@@ -4,12 +4,12 @@ import uuid
 from datetime import timedelta
 from typing import NamedTuple
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, update\nfrom sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.tables import (
     ActivityRow,
-    VerificationContractRow,
+    VerificationContractRow,\n    RunSpecRow,\n    RunIdempotencyRow,\n    ContractReviewDraftRow,\n    ContractConfirmationRow,
     RunEvidenceRow,
     RequirementAssessmentRow,
     MembershipRow,
@@ -29,7 +29,7 @@ from app.db.tables import (
     WorkflowRow,
     utcnow,
 )
-from app.models.agent import Outcome, StepRecord
+from app.models.agent import Outcome, StepRecord\nfrom app.agent.contracts import VerificationContract, verify_contract_hash
 from app.models.api import (
     RunDetail,
     RunSummary,
