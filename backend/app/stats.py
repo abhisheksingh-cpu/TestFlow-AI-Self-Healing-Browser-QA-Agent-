@@ -22,9 +22,12 @@ def summarize_runs(rows: list[tuple[str, dict]]) -> dict:
     finished = [m for status, m in rows if status in ("passed", "failed", "inconclusive", "error") and m]
     durations = [m.get("duration_seconds", 0.0) for m in finished]
     costs = [m["est_cost_usd"] for m in finished if m.get("est_cost_usd") is not None]
+    by_status = Counter(status for status, _ in rows)
+    for status in ("queued", "running", "needs_approval", "passed", "failed", "inconclusive", "error", "cancelled"):
+        by_status.setdefault(status, 0)
     return {
         "runs": len(rows),
-        "by_status": dict(Counter(status for status, _ in rows)),
+        "by_status": dict(by_status),
         "avg_steps": mean([m.get("steps", 0) for m in finished]),
         "avg_heals": mean([m.get("heals", 0) for m in finished]),
         "avg_llm_calls": mean([m.get("llm_calls", 0) for m in finished]),
