@@ -191,7 +191,7 @@ async def test_click_to_current_page_url_is_skipped_after_navigation(tmp_path):
 async def test_repeated_action_replans_are_bounded(tmp_path):
     agent, browser, _, _ = build(tmp_path, [CLICK_1] * 6)
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "duplicate actions" in outcome.summary
+    assert outcome.status == "inconclusive" and "duplicate actions" in outcome.summary
     assert browser.performed == [("click", 1, None)]
 
 
