@@ -318,6 +318,7 @@ class PlaywrightSession:
                     intent_id, outcome="unknown", reason_code="worker_cancelled_during_dispatch",
                     error_class="CancelledError",
                 )
+                record_action_journal("unknown")
             except Exception:
                 pass
             raise
