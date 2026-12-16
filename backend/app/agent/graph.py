@@ -738,6 +738,13 @@ class GraphAgent(Agent):
             element = self._element(state, action)
             try:
                 value = substitute_placeholders(action.value, credentials) if action.value else None
+                await rec.event("action_intent", {
+                    "step_index": state["step_index"],
+                    "action": action.action,
+                    "element_ref": action.element_ref,
+                    "source_url": state["observation"]["url"],
+                    "target_label": element.text[:160] if element else "",
+                })
                 with self._tracer.span("act", metadata={"step": state["step_index"], "action": action.action}):
                     result = await browser.perform(action, element, value)
                     log_memory("act.after", step=state["step_index"], action=action.action)

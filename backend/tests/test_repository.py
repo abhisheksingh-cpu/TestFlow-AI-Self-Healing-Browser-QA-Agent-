@@ -113,6 +113,37 @@ async def test_checkpoint_is_durable_but_recovery_only_uses_run_identity(repo):
     assert (await repo.get_run(run_id)).status == "queued"
 
 
+async def test_persisted_action_intent_blocks_automatic_recovery(repo):
+    run_id = await repo.create_run("http://x.test", "Submit a form")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    await repo.set_status(run_id, "running", lease_grant=grant)
+    await repo.add_event(
+        run_id,
+        "action_intent",
+        {"step_index": 1, "action": "click", "target_label": "Submit"},
+        lease_grant=grant,
+    )
+    assert await repo.list_recoverable_runs(principal="system-recovery") == []
+    assert await repo.release_execution_lease(
+        run_id, grant["workspace_id"], grant["epoch"], grant["token"]
+    ) is True
+    assert await repo.fail_orphaned_runs() == 1
+    run = await repo.get_run(run_id)
+    assert run.status == "error"
+    assert "outcome is unknown" in run.summary
+
+
+async def test_terminal_run_rejects_new_fenced_action_intents(repo):
+    run_id = await repo.create_run("http://x.test", "Submit a form")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    await repo.set_status(run_id, "running", lease_grant=grant)
+    await repo.finish_run(run_id, Outcome(status="cancelled", summary="Cancelled"), lease_grant=grant)
+    with pytest.raises(PermissionError, match="lease is no longer valid"):
+        await repo.add_event(run_id, "action_intent", {"action": "click"}, lease_grant=grant)
+
+
 async def test_action_in_flight_checkpoint_is_not_eligible_for_auto_recovery(repo):
     run_id = await repo.create_run("http://x.test", "Submit a form")
     await repo.set_status(run_id, "running")

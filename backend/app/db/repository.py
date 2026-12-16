@@ -169,6 +169,7 @@ class RunRepository:
                 RunRow.recovery_epoch == grant["epoch"],
                 RunRow.recovery_claim_token == grant["token"],
                 RunRow.recovery_lease_expires_at > utcnow(),
+                RunRow.status.in_(("queued", "running", "needs_approval")),
             ).with_for_update()
         )).scalar_one_or_none()
         if row is None:
@@ -381,11 +382,13 @@ class RunRepository:
                 MembershipRow.role.in_(("owner", "admin", "member")),
             ).exists()
             has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
+            has_action_intent = select(EventRow.id).where(EventRow.run_id == RunRow.id, EventRow.type == "action_intent").exists()
             result = await session.execute(
                 select(RunRow).where(
                     RunRow.status == "queued",
                     RunRow.requires_secrets.is_(False),
                     ~has_steps,
+                    ~has_action_intent,
                     ((RunRow.workspace_id == "legacy") | (
                         (RunRow.created_by_user_id.is_not(None)) & membership
                     )),
@@ -444,6 +447,7 @@ class RunRepository:
             ):
                 return None
             has_steps = select(StepRow.id).where(StepRow.run_id == RunRow.id).exists()
+            has_action_intent = select(EventRow.id).where(EventRow.run_id == RunRow.id, EventRow.type == "action_intent").exists()
             conditions = [
                 RunRow.id == run_id,
                 RunRow.workspace_id == workspace_id,
@@ -452,6 +456,7 @@ class RunRepository:
                 RunRow.recovery_attempts < max_attempts,
                 ((RunRow.recovery_lease_expires_at.is_(None)) | (RunRow.recovery_lease_expires_at <= now)),
                 ~has_steps,
+                ~has_action_intent,
             ]
             if workspace_id != "legacy":
                 current_membership = select(MembershipRow.id).where(
@@ -775,6 +780,9 @@ class RunRepository:
                 has_steps = (await session.execute(
                     select(StepRow.id).where(StepRow.run_id == row.id).limit(1)
                 )).scalar_one_or_none()
+                has_action_intent = (await session.execute(
+                    select(EventRow.id).where(EventRow.run_id == row.id, EventRow.type == "action_intent").limit(1)
+                )).scalar_one_or_none() is not None
                 membership_ok = row.workspace_id == "legacy"
                 if row.workspace_id != "legacy" and row.created_by_user_id is not None:
                     membership_ok = (await session.execute(
@@ -789,6 +797,7 @@ class RunRepository:
                     row.status == "queued"
                     and not row.requires_secrets
                     and has_steps is None
+                    and not has_action_intent
                     and row.recovery_attempts < 3
                     and membership_ok
                 ):
@@ -797,6 +806,8 @@ class RunRepository:
                     summary = "Run stopped because its initiating actor no longer has the same active workspace membership. Retry under current workspace access."
                 elif row.requires_secrets:
                     summary = "Run stopped because its transient credentials are not restored after a restart. Start a new run and provide the required credentials again."
+                elif has_action_intent:
+                    summary = "A browser action was authorized and may have reached the target before the worker stopped. Its outcome is unknown; inspect the target site before retrying."
                 elif row.status != "queued" or has_steps is not None:
                     summary = "Execution was interrupted after browser work may have started. The external outcome is unknown; inspect the target site before retrying."
                 elif row.recovery_attempts >= 3:
