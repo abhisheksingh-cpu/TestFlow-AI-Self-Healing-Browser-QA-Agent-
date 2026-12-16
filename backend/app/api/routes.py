@@ -383,8 +383,6 @@ async def confirm_contract_draft(draft_id: str, request: Request) -> ContractDra
             select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == draft_id)
         )).scalar_one_or_none()
         if existing:
-            if existing.confirmed_by_user_id != actor_id:
-                raise HTTPException(status_code=409, detail="This contract was already confirmed by another workspace member")
             return ContractDraftResponse(
                 status="confirmed",
                 draft_id=row.id,
