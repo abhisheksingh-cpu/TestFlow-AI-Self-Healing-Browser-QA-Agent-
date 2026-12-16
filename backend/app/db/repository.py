@@ -789,7 +789,16 @@ class RunRepository:
                     and membership_ok
                 ):
                     continue
-                summary = "Server restarted before the run finished; this run needs review because no safe checkpoint was available"
+                if not membership_ok:
+                    summary = "Run stopped because its initiating actor no longer has the same active workspace membership. Retry under current workspace access."
+                elif row.requires_secrets:
+                    summary = "Run stopped because its transient credentials are not restored after a restart. Start a new run and provide the required credentials again."
+                elif row.status != "queued" or has_steps is not None:
+                    summary = "Execution was interrupted after browser work may have started. The external outcome is unknown; inspect the target site before retrying."
+                elif row.recovery_attempts >= 3:
+                    summary = "Automatic restart attempts were exhausted. Review the run and start a new attempt manually."
+                else:
+                    summary = "Run could not be safely restarted. Review the run and start a new attempt manually."
                 result = await session.execute(
                     update(RunRow)
                     .where(
