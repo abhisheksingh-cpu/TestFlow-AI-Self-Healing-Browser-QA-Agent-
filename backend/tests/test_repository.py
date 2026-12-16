@@ -303,3 +303,63 @@ async def test_stale_recovery_worker_cannot_release_a_newer_epoch(repo):
     assert await repo.release_recovery_claim(
         run_id, second["workspace_id"], second["epoch"], second["token"]
     ) is True
+
+
+async def test_execution_lease_fences_step_writes_after_expiry(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    grant = await repo.claim_execution_lease(run_id, "legacy", None)
+    assert grant is not None
+    await repo.add_step(
+        run_id, StepRecord(index=1, action="inspect", status="ok"), lease_grant=grant
+    )
+
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import RunRow, utcnow
+
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id)
+            .values(recovery_lease_expires_at=utcnow() - timedelta(seconds=1))
+        )
+        await db.commit()
+
+    with pytest.raises(PermissionError, match="lease"):
+        await repo.add_step(
+            run_id, StepRecord(index=2, action="click", status="ok"), lease_grant=grant
+        )
+
+
+async def test_execution_lease_is_bound_to_current_workspace_membership(repo):
+    async with repo._sessions() as db:
+        db.add_all([
+            UserRow(id="lease-actor", email="lease@example.test", password_hash="x"),
+            WorkspaceRow(id="lease-workspace", name="Lease workspace"),
+        ])
+        await db.flush()
+        db.add(MembershipRow(
+            id="lease-membership", user_id="lease-actor",
+            workspace_id="lease-workspace", role="member"
+        ))
+        await db.commit()
+
+    workspace_token = current_workspace_id.set("lease-workspace")
+    actor_token = current_actor_id.set("lease-actor")
+    try:
+        run_id = await repo.create_run("https://example.test", "Inspect the page")
+        grant = await repo.claim_execution_lease(run_id, "lease-workspace", "lease-actor")
+        assert grant is not None
+    finally:
+        current_actor_id.reset(actor_token)
+        current_workspace_id.reset(workspace_token)
+
+    async with repo._sessions() as db:
+        await db.execute(delete(MembershipRow).where(MembershipRow.id == "lease-membership"))
+        await db.commit()
+
+    assert await repo.heartbeat_execution_lease(
+        run_id, grant["workspace_id"], grant["epoch"], grant["token"]
+    ) is False
+    with pytest.raises(PermissionError, match="permission"):
+        await repo.add_event(run_id, "must_not_write", {}, lease_grant=grant)
