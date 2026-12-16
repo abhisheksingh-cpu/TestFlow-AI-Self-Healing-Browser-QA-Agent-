@@ -127,16 +127,7 @@ class SuiteRunManager:
 
             statuses = [item.status for item in results]
             counts = {status: statuses.count(status) for status in ("passed", "failed", "inconclusive", "error", "cancelled")}
-            if not statuses or len(statuses) != len(tests):
-                final_status = "inconclusive"
-            elif "failed" in statuses:
-                final_status = "failed"
-            elif "error" in statuses:
-                final_status = "error"
-            elif any(status != "passed" for status in statuses):
-                final_status = "inconclusive"
-            else:
-                final_status = "passed"
+            final_status = rollup_suite_status(statuses, len(tests))
             summary = (
                 f"{counts['passed']} passed, {counts['failed']} failed, "
                 f"{counts['inconclusive']} inconclusive, {counts['error']} errors, "
