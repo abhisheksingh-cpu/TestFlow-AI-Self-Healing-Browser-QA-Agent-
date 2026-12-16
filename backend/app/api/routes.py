@@ -55,7 +55,8 @@ from app.models.api import (
     LearnedWorkflow,
     ContractDraftRequest,
     ContractDraftRevisionRequest,
-    ContractDraftResponse,\n    QueuedRunRequest,
+    ContractDraftResponse,
+    QueuedRunRequest,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
