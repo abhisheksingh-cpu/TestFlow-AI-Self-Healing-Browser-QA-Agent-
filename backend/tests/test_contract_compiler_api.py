@@ -51,8 +51,18 @@ def client_for(tmp_path, replies, *, demo_mode=False):
     )
 
 
+def register(client):
+    response = client.post("/api/auth/register", json={
+        "email": "compiler-reviewer@example.com",
+        "password": "correct-horse-battery",
+        "workspace_name": "Compiler tests",
+    })
+    assert response.status_code == 201, response.text
+
+
 def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path):
     with client_for(tmp_path, [compiler_reply()]) as client:
+        register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/checkout",
             "goal": GOAL,
@@ -75,6 +85,7 @@ def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path)
 
 def test_contract_draft_endpoint_degrades_provider_failure_to_unavailable(tmp_path):
     with client_for(tmp_path, []) as client:
+        register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
             "goal": GOAL,
@@ -83,6 +94,9 @@ def test_contract_draft_endpoint_degrades_provider_failure_to_unavailable(tmp_pa
     assert response.status_code == 200
     assert response.json() == {
         "status": "unavailable",
+        "draft_id": None,
+        "supersedes_draft_id": None,
+        "superseded_by_draft_id": None,
         "draft": None,
         "error_code": "compiler_unavailable",
     }

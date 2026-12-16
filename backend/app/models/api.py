@@ -211,16 +211,32 @@ class AssistantChatResponse(BaseModel):
 
 
 class ContractDraftRequest(BaseModel):
-    """Request a non-persisted, non-authoritative verification contract draft."""
+    """Request a workspace-owned verification contract draft."""
 
     url: HttpUrl
     goal: str = Field(min_length=10, max_length=500)
 
+    @field_validator("url")
+    @classmethod
+    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
+        if value.username is not None or value.password is not None:
+            raise ValueError("Target URL must not contain embedded credentials")
+        return value
+
+
+class ContractDraftRevisionRequest(BaseModel):
+    """A revision creates a new immutable draft; it never edits the prior draft."""
+
+    goal: str = Field(min_length=10, max_length=500)
+
 
 class ContractDraftResponse(BaseModel):
-    """Shadow compiler result; it never authorizes execution or a run verdict."""
+    """Persisted review draft or its confirmed immutable representation."""
 
-    status: Literal["draft", "unavailable"]
+    status: Literal["draft", "confirmed", "superseded", "unavailable"]
+    draft_id: str | None = None
+    supersedes_draft_id: str | None = None
+    superseded_by_draft_id: str | None = None
     draft: VerificationContract | None = None
     error_code: str | None = None
 

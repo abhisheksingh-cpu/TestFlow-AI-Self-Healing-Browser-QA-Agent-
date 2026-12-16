@@ -6,6 +6,7 @@ import secrets
 import io
 import zipfile
 import re
+from datetime import UTC, datetime
 from PIL import Image, ImageChops
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
@@ -15,15 +16,19 @@ from app.api.auth import require_api_key
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
-from app.agent.contract_compiler import ContractCompilationError, compile_goal_draft
-from app.agent.contracts import ContractScope
+from app.agent.contract_compiler import compile_goal_draft
+from app.agent.contracts import ContractScope, VerificationContract, verify_contract_hash
 from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rate_limit
 from app.codegen.report import markdown_report
 from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
-from app.db.tables import ActivityRow, RunCommentRow, current_workspace_id
+from app.db.tables import (
+    ActivityRow, RunCommentRow, current_workspace_id, current_actor_id,
+    ContractReviewDraftRow, ContractConfirmationRow,
+)
 from app.audit import record_activity
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 import uuid
 from urllib.parse import urlsplit
 from app.demo import SCENARIOS, DemoError, resolve
@@ -49,6 +54,7 @@ from app.models.api import (
     CreateWorkflowRequest,
     LearnedWorkflow,
     ContractDraftRequest,
+    ContractDraftRevisionRequest,
     ContractDraftResponse,
 )
 from app.runner import RunManager
@@ -183,6 +189,39 @@ Goal: {body.goal}
 
 
 
+def _require_contract_reviewer() -> tuple[str, str]:
+    actor_id = current_actor_id.get()
+    workspace_id = current_workspace_id.get()
+    if not actor_id or not workspace_id or workspace_id == "legacy":
+        raise HTTPException(status_code=403, detail="Sign in to a workspace to review and confirm contracts")
+    return actor_id, workspace_id
+
+
+async def _review_response(request: Request, row: ContractReviewDraftRow) -> ContractDraftResponse:
+    contract = VerificationContract.model_validate(row.data)
+    if not verify_contract_hash(contract) or contract.contract_sha256 != row.contract_sha256:
+        raise HTTPException(status_code=409, detail="Stored contract integrity check failed")
+    async with request.app.state.sessions() as db:
+        confirmation = (await db.execute(
+            select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == row.id)
+        )).scalar_one_or_none()
+        successor_id = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == row.id)
+        )).scalar_one_or_none()
+    if confirmation:
+        contract = contract.model_copy(update={
+            "confirmed_by": confirmation.confirmed_by_user_id,
+            "confirmed_at": confirmation.confirmed_at.isoformat(),
+        })
+    return ContractDraftResponse(
+        status="confirmed" if confirmation else ("superseded" if successor_id else "draft"),
+        draft_id=row.id,
+        supersedes_draft_id=row.supersedes_draft_id,
+        superseded_by_draft_id=successor_id,
+        draft=contract,
+    )
+
+
 @router.post(
     "/verification/contract-draft",
     response_model=ContractDraftResponse,
@@ -191,7 +230,8 @@ Goal: {body.goal}
 async def create_contract_draft(
     body: ContractDraftRequest, request: Request
 ) -> ContractDraftResponse:
-    """Compile a review-only draft without changing or starting a browser run."""
+    """Compile and persist an immutable, workspace-owned draft for human review."""
+    actor_id, workspace_id = _require_contract_reviewer()
     settings = request.app.state.settings
     if settings.demo_mode:
         raise HTTPException(status_code=403, detail="Contract compilation is unavailable in replay demo mode")
@@ -206,14 +246,205 @@ async def create_contract_draft(
             compiler_model=settings.active_model,
             timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
         )
-    except ContractCompilationError:
-        # Shadow compilation is advisory. Provider/schema failures must not leak
-        # internals or affect normal run creation and verdict resolution.
-        return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
 
-    return ContractDraftResponse(status="draft", draft=draft)
+    if not verify_contract_hash(draft) or not draft.contract_sha256:
+        return ContractDraftResponse(status="unavailable", error_code="compiler_integrity_failure")
+
+    row = ContractReviewDraftRow(
+        id=uuid.uuid4().hex,
+        workspace_id=workspace_id,
+        contract_sha256=draft.contract_sha256,
+        data=draft.model_dump(mode="json"),
+        created_by_user_id=actor_id,
+    )
+    async with request.app.state.sessions() as db:
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    return ContractDraftResponse(status="draft", draft_id=row.id, draft=draft)
+
+
+@router.get(
+    "/verification/contract-drafts",
+    response_model=list[ContractDraftResponse],
+)
+async def list_contract_drafts(request: Request) -> list[ContractDraftResponse]:
+    _require_contract_reviewer()
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(
+            select(ContractReviewDraftRow).order_by(ContractReviewDraftRow.created_at.desc()).limit(100)
+        )).scalars().all()
+    return [await _review_response(request, row) for row in rows]
+
+
+@router.get(
+    "/verification/contract-drafts/{draft_id}",
+    response_model=ContractDraftResponse,
+)
+async def get_contract_draft(draft_id: str, request: Request) -> ContractDraftResponse:
+    _require_contract_reviewer()
+    if not re.fullmatch(r"[a-f0-9]{32}", draft_id):
+        raise HTTPException(status_code=404, detail="Contract draft not found")
+    async with request.app.state.sessions() as db:
+        row = await db.get(ContractReviewDraftRow, draft_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Contract draft not found")
+    return await _review_response(request, row)
+
+
+@router.post(
+    "/verification/contract-drafts/{draft_id}/revisions",
+    response_model=ContractDraftResponse,
+    status_code=201,
+    dependencies=[Depends(rate_limit)],
+)
+async def revise_contract_draft(
+    draft_id: str, body: ContractDraftRevisionRequest, request: Request
+) -> ContractDraftResponse:
+    """Create a new immutable draft linked to the prior version; never edit history."""
+    actor_id, workspace_id = _require_contract_reviewer()
+    if not re.fullmatch(r"[a-f0-9]{32}", draft_id):
+        raise HTTPException(status_code=404, detail="Contract draft not found")
+    async with request.app.state.sessions() as db:
+        prior = await db.get(ContractReviewDraftRow, draft_id)
+        if prior is None:
+            raise HTTPException(status_code=404, detail="Contract draft not found")
+        confirmed = (await db.execute(
+            select(ContractConfirmationRow.id).where(ContractConfirmationRow.draft_id == draft_id)
+        )).scalar_one_or_none()
+        successor = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == draft_id)
+        )).scalar_one_or_none()
+    if confirmed:
+        raise HTTPException(status_code=409, detail="A confirmed contract cannot be revised; create a new draft")
+    if successor:
+        raise HTTPException(status_code=409, detail="This draft already has a newer revision")
+
+    prior_contract = VerificationContract.model_validate(prior.data)
+    if not verify_contract_hash(prior_contract) or prior_contract.contract_sha256 != prior.contract_sha256:
+        raise HTTPException(status_code=409, detail="Stored contract integrity check failed")
+    target_origin = prior_contract.scope.target_origin
+    if not target_origin:
+        raise HTTPException(status_code=409, detail="The original draft has no target origin")
+    settings = request.app.state.settings
+    try:
+        draft = await compile_goal_draft(
+            goal=body.goal,
+            scope=ContractScope(
+                target_origin=target_origin,
+                environment=prior_contract.scope.environment,
+                account_role=prior_contract.scope.account_role,
+                test_inputs=prior_contract.scope.test_inputs,
+            ),
+            llm=request.app.state.llm,
+            compiler_model=settings.active_model,
+            timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
+        )
+    except Exception:
+        return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
+    if not verify_contract_hash(draft) or not draft.contract_sha256:
+        return ContractDraftResponse(status="unavailable", error_code="compiler_integrity_failure")
+
+    row = ContractReviewDraftRow(
+        id=uuid.uuid4().hex,
+        workspace_id=workspace_id,
+        contract_sha256=draft.contract_sha256,
+        data=draft.model_dump(mode="json"),
+        created_by_user_id=actor_id,
+        supersedes_draft_id=draft_id,
+    )
+    async with request.app.state.sessions() as db:
+        locked_prior = await db.get(ContractReviewDraftRow, draft_id, with_for_update=True)
+        if locked_prior is None:
+            raise HTTPException(status_code=404, detail="Contract draft not found")
+        latest_confirmation = (await db.execute(
+            select(ContractConfirmationRow.id).where(ContractConfirmationRow.draft_id == draft_id)
+        )).scalar_one_or_none()
+        latest_successor = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == draft_id)
+        )).scalar_one_or_none()
+        if latest_confirmation:
+            raise HTTPException(status_code=409, detail="A confirmed contract cannot be revised; create a new draft")
+        if latest_successor:
+            raise HTTPException(status_code=409, detail="This draft already has a newer revision")
+        db.add(row)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(status_code=409, detail="A newer revision was created concurrently") from None
+        await db.refresh(row)
+    return ContractDraftResponse(
+        status="draft", draft_id=row.id, supersedes_draft_id=draft_id, draft=draft
+    )
+
+
+@router.post(
+    "/verification/contract-drafts/{draft_id}/confirm",
+    response_model=ContractDraftResponse,
+)
+async def confirm_contract_draft(draft_id: str, request: Request) -> ContractDraftResponse:
+    """Append a human confirmation for this exact draft hash; does not start a run."""
+    actor_id, workspace_id = _require_contract_reviewer()
+    if not re.fullmatch(r"[a-f0-9]{32}", draft_id):
+        raise HTTPException(status_code=404, detail="Contract draft not found")
+    async with request.app.state.sessions() as db:
+        row = await db.get(ContractReviewDraftRow, draft_id, with_for_update=True)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Contract draft not found")
+        contract = VerificationContract.model_validate(row.data)
+        if not verify_contract_hash(contract) or contract.contract_sha256 != row.contract_sha256:
+            raise HTTPException(status_code=409, detail="Stored contract integrity check failed")
+        successor = (await db.execute(
+            select(ContractReviewDraftRow.id).where(ContractReviewDraftRow.supersedes_draft_id == draft_id)
+        )).scalar_one_or_none()
+        if successor:
+            raise HTTPException(status_code=409, detail="A newer revision exists; confirm the latest draft")
+        existing = (await db.execute(
+            select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == draft_id)
+        )).scalar_one_or_none()
+        if existing:
+            return ContractDraftResponse(
+                status="confirmed",
+                draft_id=row.id,
+                supersedes_draft_id=row.supersedes_draft_id,
+                draft=contract.model_copy(update={
+                    "confirmed_by": existing.confirmed_by_user_id,
+                    "confirmed_at": existing.confirmed_at.isoformat(),
+                }),
+            )
+        confirmation = ContractConfirmationRow(
+            id=uuid.uuid4().hex,
+            workspace_id=workspace_id,
+            draft_id=draft_id,
+            contract_sha256=row.contract_sha256,
+            confirmed_by_user_id=actor_id,
+            confirmed_at=datetime.now(UTC),
+        )
+        db.add(confirmation)
+        try:
+            await db.commit()
+            confirmed_at = confirmation.confirmed_at.isoformat()
+        except IntegrityError:
+            await db.rollback()
+            raced = (await db.execute(
+                select(ContractConfirmationRow).where(ContractConfirmationRow.draft_id == draft_id)
+            )).scalar_one_or_none()
+            if raced is None:
+                raise HTTPException(status_code=409, detail="This contract could not be confirmed concurrently") from None
+            actor_id = raced.confirmed_by_user_id
+            confirmed_at = raced.confirmed_at.isoformat()
+    return ContractDraftResponse(
+        status="confirmed",
+        draft_id=row.id,
+        supersedes_draft_id=row.supersedes_draft_id,
+        draft=contract.model_copy(update={
+            "confirmed_by": actor_id,
+            "confirmed_at": confirmed_at,
+        }),
+    )
 
 
 @router.post("/workflows", response_model=LearnedWorkflow, status_code=201, dependencies=[Depends(rate_limit)])
