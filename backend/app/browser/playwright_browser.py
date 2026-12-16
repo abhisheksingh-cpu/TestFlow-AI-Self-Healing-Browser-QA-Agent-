@@ -329,6 +329,7 @@ class PlaywrightSession:
                     intent_id, outcome="unknown", reason_code="browser_dispatch_error",
                     error_class=type(exc).__name__,
                 )
+                record_action_journal("unknown")
             except Exception:
                 pass
             raise ActionOutcomeUnknown(
