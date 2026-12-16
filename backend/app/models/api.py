@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
+from app.agent.contracts import VerificationContract
 from app.models.agent import BugInfo, StepRecord
 
 GOAL_MAX_LENGTH = 5000
@@ -207,6 +208,21 @@ class AssistantChatRequest(BaseModel):
 class AssistantChatResponse(BaseModel):
     reply: str
     context: str
+
+
+class ContractDraftRequest(BaseModel):
+    """Request a non-persisted, non-authoritative verification contract draft."""
+
+    url: HttpUrl
+    goal: str = Field(min_length=10, max_length=500)
+
+
+class ContractDraftResponse(BaseModel):
+    """Shadow compiler result; it never authorizes execution or a run verdict."""
+
+    status: Literal["draft", "unavailable"]
+    draft: VerificationContract | None = None
+    error_code: str | None = None
 
 
 class AssistantPlanRequest(BaseModel):

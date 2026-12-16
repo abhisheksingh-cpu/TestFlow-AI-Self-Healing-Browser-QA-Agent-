@@ -15,6 +15,8 @@ from app.api.auth import require_api_key
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from app.agent.approval import ApprovalGate
+from app.agent.contract_compiler import ContractCompilationError, compile_goal_draft
+from app.agent.contracts import ContractScope
 from app.api.deps import get_gate, get_manager, get_repo, get_suite_manager, rate_limit
 from app.codegen.report import markdown_report
 from app.codegen.script import generate_script, script_filename
@@ -46,6 +48,8 @@ from app.models.api import (
     TestSuite,
     CreateWorkflowRequest,
     LearnedWorkflow,
+    ContractDraftRequest,
+    ContractDraftResponse,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
@@ -177,6 +181,39 @@ Goal: {body.goal}
     except Exception:
         raise HTTPException(status_code=502, detail="TestFlow could not generate a valid test plan") from None
 
+
+
+@router.post(
+    "/verification/contract-draft",
+    response_model=ContractDraftResponse,
+    dependencies=[Depends(rate_limit)],
+)
+async def create_contract_draft(
+    body: ContractDraftRequest, request: Request
+) -> ContractDraftResponse:
+    """Compile a review-only draft without changing or starting a browser run."""
+    settings = request.app.state.settings
+    if settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Contract compilation is unavailable in replay demo mode")
+
+    target = urlsplit(str(body.url))
+    target_origin = f"{target.scheme}://{target.netloc}"
+    try:
+        draft = await compile_goal_draft(
+            goal=body.goal,
+            scope=ContractScope(target_origin=target_origin),
+            llm=request.app.state.llm,
+            compiler_model=settings.active_model,
+            timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
+        )
+    except ContractCompilationError:
+        # Shadow compilation is advisory. Provider/schema failures must not leak
+        # internals or affect normal run creation and verdict resolution.
+        return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
+    except Exception:
+        return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
+
+    return ContractDraftResponse(status="draft", draft=draft)
 
 
 @router.post("/workflows", response_model=LearnedWorkflow, status_code=201, dependencies=[Depends(rate_limit)])
