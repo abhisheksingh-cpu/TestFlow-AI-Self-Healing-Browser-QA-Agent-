@@ -542,6 +542,7 @@ class RunRepository:
                         recovery_claim_token=None,
                         recovery_lease_expires_at=None,
                     )
+                .execution_options(synchronize_session=False)
                 )
                 if result.rowcount != 1:
                     continue
@@ -594,6 +595,7 @@ class RunRepository:
                         recovery_claim_token=None,
                         recovery_lease_expires_at=None,
                     )
+                .execution_options(synchronize_session=False)
                 )
                 if result.rowcount != 1:
                     continue
