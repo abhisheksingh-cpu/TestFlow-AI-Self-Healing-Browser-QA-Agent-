@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from typing import Any, Sequence
+from hashlib import sha256
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -18,6 +20,7 @@ def validate_contract_result(
     contract_data: dict[str, Any] | None,
     stored_contract_sha256: str | None,
     run_id: str,
+    run_url: str,
     attempt_id: str | None,
     evidence_data: Sequence[dict[str, Any]],
     assessment_data: Sequence[dict[str, Any]],
