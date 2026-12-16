@@ -156,10 +156,20 @@ async def test_recovery_persists_workspace_actor_and_requires_current_membership
     assert len(candidates) == 1
     assert candidates[0]["workspace_id"] == "workspace-a"
     assert candidates[0]["actor_id"] == "actor-a"
-    assert await repo.claim_recovery(run_id) is True
-    assert await repo.claim_recovery(run_id) is False
-    await repo.release_recovery_claim(run_id)
-    assert await repo.claim_recovery(run_id) is True
+    grant = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert grant is not None
+    assert grant["workspace_id"] == "workspace-a"
+    assert grant["actor_id"] == "actor-a"
+    assert grant["epoch"] == 1
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+    assert await repo.release_recovery_claim(
+        run_id, grant["workspace_id"], grant["epoch"], grant["token"]
+    ) is True
+    next_grant = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert next_grant is not None and next_grant["epoch"] == 2
+    assert await repo.release_recovery_claim(
+        run_id, next_grant["workspace_id"], next_grant["epoch"], next_grant["token"]
+    ) is True
 
 
 async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo):
@@ -189,7 +199,7 @@ async def test_recovery_refuses_runs_when_initiator_membership_was_revoked(repo)
         await db.commit()
 
     assert await repo.list_recoverable_runs() == []
-    assert await repo.claim_recovery(run_id) is False
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
 
 
 PNG_FIXTURE = bytes((137, 80, 78, 71, 13, 10, 26, 10)) + b"test-png-payload"
@@ -248,3 +258,48 @@ async def test_screenshots_cannot_be_read_or_written_across_workspaces(repo):
             await repo.save_screenshot(run_id, 1, PNG_FIXTURE)
     finally:
         current_workspace_id.reset(other_token)
+
+
+async def test_recovery_requires_system_principal_and_never_replays_after_a_step(repo):
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    with pytest.raises(PermissionError, match="system-recovery"):
+        await repo.claim_recovery(run_id, principal="workspace-user")
+
+    await repo.add_step(run_id, StepRecord(index=1, action="click", status="ok"))
+    assert await repo.list_recoverable_runs() == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+
+
+async def test_recovery_rejects_runs_that_require_transient_secrets(repo):
+    run_id = await repo.create_run(
+        "https://example.test", "Inspect the account page", requires_secrets=True
+    )
+    assert await repo.list_recoverable_runs() == []
+    assert await repo.claim_recovery(run_id, principal="system-recovery") is None
+
+
+async def test_stale_recovery_worker_cannot_release_a_newer_epoch(repo):
+    from datetime import timedelta
+    from sqlalchemy import update
+    from app.db.tables import RunRow, utcnow
+
+    run_id = await repo.create_run("https://example.test", "Inspect the page")
+    first = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert first is not None
+
+    async with repo._sessions() as db:
+        await db.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id)
+            .values(recovery_lease_expires_at=utcnow() - timedelta(seconds=1))
+        )
+        await db.commit()
+
+    second = await repo.claim_recovery(run_id, principal="system-recovery")
+    assert second is not None and second["epoch"] > first["epoch"]
+    assert await repo.release_recovery_claim(
+        run_id, first["workspace_id"], first["epoch"], first["token"]
+    ) is False
+    assert await repo.release_recovery_claim(
+        run_id, second["workspace_id"], second["epoch"], second["token"]
+    ) is True
