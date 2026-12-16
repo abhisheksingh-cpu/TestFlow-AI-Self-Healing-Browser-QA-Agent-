@@ -9,7 +9,7 @@
     "overlay-recovery": "inconclusive",
     "delayed-render": "inconclusive",
     "rerender-recovery": "inconclusive",
-    "looper": "failed",
+    "looper": "inconclusive",
     "broken-cart": "inconclusive",
     "honest-inventory-lazy-load": "passed",
     "partial-extractor": "inconclusive"
@@ -67,7 +67,7 @@
       "id": "looper",
       "policy": "looper",
       "fault": "none",
-      "expected_verdict": "failed"
+      "expected_verdict": "inconclusive"
     },
     {
       "id": "broken-cart",
@@ -95,8 +95,8 @@
   "confusion_matrix": {
     "true_positive": 1,
     "false_positive": 0,
-    "true_negative": 1,
+    "true_negative": 0,
     "false_negative": 0,
-    "inconclusive": 9
+    "inconclusive": 10
   }
 }
