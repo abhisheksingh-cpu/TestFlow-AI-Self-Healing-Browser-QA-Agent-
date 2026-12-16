@@ -220,8 +220,8 @@ class RunManager:
                     alive = await self._repo.heartbeat_execution_lease(
                         run_id,
                         execution_grant["workspace_id"],
-                        recovery_grant["epoch"],
-                        recovery_grant["token"],
+                        execution_grant["epoch"],
+                        execution_grant["token"],
                     )
                     if not alive:
                         log.error("Recovery lease lost for run %s; stopping its worker", run_id)
@@ -246,9 +246,9 @@ class RunManager:
             if execution_grant is not None:
                 await self._repo.release_execution_lease(
                     run_id,
-                    recovery_grant["workspace_id"],
-                    recovery_grant["epoch"],
-                    recovery_grant["token"],
+                    execution_grant["workspace_id"],
+                    execution_grant["epoch"],
+                    execution_grant["token"],
                 )
 
     async def _execute_scoped(
