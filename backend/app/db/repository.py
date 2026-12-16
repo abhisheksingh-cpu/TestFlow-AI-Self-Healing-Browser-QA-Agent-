@@ -266,23 +266,31 @@ class RunRepository:
             )).scalar_one_or_none()
             if membership is None or membership != grant.get("membership_id"):
                 raise PermissionError("The initiating actor no longer has permission to execute this run")
+
+        # Lock by primary key, then compare the lease fields in Python. This
+        # avoids SQLite's lexical comparison of timezone-aware and naive
+        # DateTime values while keeping every fencing check explicit.
         row = (await session.execute(
-            select(RunRow).where(
-                RunRow.id == run_id,
-                (
-                    ((RunRow.workspace_id == "legacy") | RunRow.workspace_id.is_(None))
-                    if workspace_id == "legacy"
-                    else RunRow.workspace_id == workspace_id
-                ),
-                RunRow.created_by_user_id == grant["actor_id"],
-                RunRow.created_by_membership_id == grant.get("membership_id"),
-                RunRow.recovery_epoch == grant["epoch"],
-                RunRow.recovery_claim_token == grant["token"],
-                RunRow.recovery_lease_expires_at > utcnow(),
-                RunRow.status.in_(("queued", "running", "needs_approval")),
-            ).with_for_update()
+            select(RunRow).where(RunRow.id == run_id).with_for_update()
         )).scalar_one_or_none()
         if row is None:
+            raise PermissionError("The run execution lease is no longer valid")
+
+        row_workspace = row.workspace_id or "legacy"
+        lease_expires = row.recovery_lease_expires_at
+        now = utcnow()
+        if lease_expires is not None and lease_expires.tzinfo is None:
+            lease_expires = lease_expires.replace(tzinfo=now.tzinfo)
+        if (
+            row_workspace != workspace_id
+            or row.created_by_user_id != grant["actor_id"]
+            or row.created_by_membership_id != grant.get("membership_id")
+            or row.recovery_epoch != grant["epoch"]
+            or row.recovery_claim_token != grant["token"]
+            or lease_expires is None
+            or lease_expires <= now
+            or row.status not in ("queued", "running", "needs_approval")
+        ):
             raise PermissionError("The run execution lease is no longer valid")
         return row
 
