@@ -376,6 +376,7 @@ class RunRepository:
                     contract_data=contract_row.data if contract_row else None,
                     stored_contract_sha256=contract_row.contract_sha256 if contract_row else None,
                     run_id=run_id,
+                    run_url=run_row.url,
                     attempt_id=run_row.verification_attempt_id,
                     evidence_data=[row.data for row in evidence_rows],
                     assessment_data=[row.data for row in assessment_rows],
