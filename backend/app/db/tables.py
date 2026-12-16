@@ -247,6 +247,9 @@ class ActionIntentRow(WorkspaceOwned, Base):
 
     __tablename__ = "action_intents"
     __table_args__ = (
+        CheckConstraint("workspace_id IS NOT NULL", name="ck_action_intent_workspace_required"),
+        CheckConstraint("step_ordinal > 0 AND attempt_no = 1", name="ck_action_intent_ordinal_attempt"),
+        CheckConstraint("action_kind IN ('click', 'type', 'press_key')", name="ck_action_intent_kind"),
         UniqueConstraint("run_id", "step_ordinal", "attempt_no", name="uq_action_intent_step_attempt"),
         UniqueConstraint("id", "workspace_id", name="uq_action_intent_id_workspace"),
         UniqueConstraint("id", "run_id", "workspace_id", name="uq_action_intent_id_run_workspace"),
@@ -277,6 +280,7 @@ class ActionOutcomeRow(WorkspaceOwned, Base):
 
     __tablename__ = "action_outcomes"
     __table_args__ = (
+        CheckConstraint("workspace_id IS NOT NULL", name="ck_action_outcome_workspace_required"),
         CheckConstraint("outcome IN ('not_sent', 'succeeded', 'unknown')", name="ck_action_outcome_value"),
         CheckConstraint("recorded_by IN ('worker', 'reaper', 'finalizer')", name="ck_action_outcome_recorder"),
         ForeignKeyConstraint(
