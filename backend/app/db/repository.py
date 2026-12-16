@@ -658,6 +658,10 @@ class RunRepository:
                 )
                 if result.rowcount != 1:
                     continue
+                await self._close_open_action_intents(
+                    session, row.id, row.workspace_id or "legacy",
+                    lease_epoch=row.recovery_epoch, recorded_by="reaper",
+                )
                 session.add(EventRow(
                     run_id=row.id,
                     workspace_id=row.workspace_id,
