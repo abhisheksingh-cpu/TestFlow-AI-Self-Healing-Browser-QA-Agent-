@@ -743,12 +743,22 @@ async def get_run(run_id: RunId, repo: RunRepository = Depends(get_repo)) -> Run
 
 @router.post("/runs/{run_id}/cancel")
 async def cancel_run(run_id: RunId, request: Request, manager: RunManager = Depends(get_manager), repo: RunRepository = Depends(get_repo)) -> dict:
-    if await repo.get_run(run_id) is None:
+    run = await repo.get_run(run_id)
+    if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
+    queued_v1_result = await repo.request_queued_v1_cancellation(run_id)
+    if queued_v1_result == "cancelled":
+        await record_activity(request.app.state.sessions, "run_cancelled", details={"run_id": run_id})
+        return {"cancelled": True, "state": "cancelled"}
+    if queued_v1_result == "requested":
+        # Local task cancellation is best-effort; the database flag is durable.
+        await manager.cancel(run_id)
+        await record_activity(request.app.state.sessions, "run_cancelled", details={"run_id": run_id})
+        return {"cancelled": True, "state": "cancellation_requested"}
     if not await manager.cancel(run_id):
         raise HTTPException(status_code=409, detail="Run is not active")
     await record_activity(request.app.state.sessions, "run_cancelled", details={"run_id": run_id})
-    return {"cancelled": True}
+    return {"cancelled": True, "state": "cancelled"}
 
 
 @router.get("/runs/{run_id}/approval", response_model=PendingApproval)
