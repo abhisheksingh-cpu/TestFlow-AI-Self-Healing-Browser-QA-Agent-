@@ -83,7 +83,7 @@ async def test_bug_report_is_returned(tmp_path):
 async def test_repeating_action_is_stopped(tmp_path):
     agent, browser, _ = build(tmp_path, [CLICK_1] * 5)
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "repeating" in outcome.summary
+    assert outcome.status == "inconclusive" and "repeating" in outcome.summary
 
 
 async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_path):
