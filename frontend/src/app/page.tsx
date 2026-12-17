@@ -27,6 +27,7 @@ export default function Home() {
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
+  const [logFilter, setLogFilter] = useState("");
   const [showUrlField, setShowUrlField] = useState(false);
 
   const checkSession = useCallback(async () => {
@@ -208,10 +209,10 @@ export default function Home() {
               </div>
               <div className="tf-devtools">
                 <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
-                <div className="tf-log-filter">⌕ <span>{devTab === "console" ? "Filter logs" : "Filter requests"}</span></div>
+                <label className="tf-log-filter">⌕ <input aria-label={devTab === "console" ? "Filter logs" : "Filter requests"} value={logFilter} onChange={(event) => setLogFilter(event.target.value)} placeholder={devTab === "console" ? "Filter recorded steps" : "Network data unavailable"} disabled={devTab === "network"} /></label>
                 <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>{devTab === "console" ? "Level" : "Type"}</span><span>Message</span></div>
-                  {devTab === "console" ? runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>) : <p>Network request details are not yet available from the browser backend.</p>}
-                  {!runState.steps.length && devTab === "console" && <p>No browser events yet.</p>}
+                  {devTab === "console" ? runState.steps.slice(-12).filter((step) => !logFilter.trim() || describeStep(step).toLowerCase().includes(logFilter.toLowerCase()) || (step.error || "").toLowerCase().includes(logFilter.toLowerCase())).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>) : <p>Network request details are not yet available from the browser backend.</p>}
+                  {!runState.steps.length && devTab === "console" && <p>No recorded browser steps yet.</p>}{devTab === "network" && <p>Network request capture is not exposed by the current browser backend.</p>}{devTab === "console" && runState.steps.length > 0 && !runState.steps.some((step) => !logFilter.trim() || describeStep(step).toLowerCase().includes(logFilter.toLowerCase()) || (step.error || "").toLowerCase().includes(logFilter.toLowerCase())) && <p>No recorded steps match this filter.</p>}
                 </div>
               </div>
             </div>
