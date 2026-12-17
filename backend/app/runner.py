@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -171,7 +172,33 @@ class RunManager:
         self._tracer = tracer or Tracer()
         self._checkpointer = checkpointer
         self._tasks: dict[str, asyncio.Task] = {}
+        # Volatile task recordings: never written to the database or durable disk.
+        self._recordings: dict[str, tuple[bytes, str, float]] = {}
         self._slots = asyncio.Semaphore(settings.max_concurrent_runs)  # one browser per slot
+
+    def save_temporary_recording(self, run_id: str, webm: bytes) -> None:
+        """Keep a small recording in process memory for this task only (30-minute TTL)."""
+        self._purge_expired_recordings()
+        if webm and len(webm) <= 20 * 1024 * 1024:
+            self._recordings[run_id] = (webm, current_workspace_id.get() or "legacy", time.monotonic() + 1800)
+
+    def get_temporary_recording(self, run_id: str) -> bytes | None:
+        self._purge_expired_recordings()
+        item = self._recordings.get(run_id)
+        if item is None or item[1] != (current_workspace_id.get() or "legacy"):
+            return None
+        return item[0]
+
+    def delete_temporary_recording(self, run_id: str) -> None:
+        item = self._recordings.get(run_id)
+        if item is not None and item[1] == (current_workspace_id.get() or "legacy"):
+            self._recordings.pop(run_id, None)
+
+    def _purge_expired_recordings(self) -> None:
+        now = time.monotonic()
+        for key, (_, _, expires_at) in list(self._recordings.items()):
+            if expires_at <= now:
+                self._recordings.pop(key, None)
 
     async def recover_interrupted_runs(self) -> int:
         """Restart only queued runs proven not to have issued a browser action."""
@@ -529,6 +556,9 @@ class RunManager:
                                     )
                     if execution_grant is not None:
                         active_browser.pop(run_id, None)
+                    recording = getattr(browser, "recording_bytes", None)
+                    if recording:
+                        self.save_temporary_recording(run_id, recording)
                     log_memory("run.after_session_close", run_id=run_id)
                 root.update(output={"status": outcome.status, "summary": outcome.summary})
         except asyncio.CancelledError:
