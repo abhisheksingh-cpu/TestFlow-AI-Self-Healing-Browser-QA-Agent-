@@ -180,6 +180,7 @@ def _first_product_link(observation: Observation) -> PageElement | None:
 class AgentState(TypedDict, total=False):
     goal: str
     task_objectives: list[dict]
+    semantic_plan: list[dict]
     step_index: int  # steps handed out so far (one step = one action)
     max_steps: int
     observation: dict
@@ -246,6 +247,7 @@ class GraphAgent(Agent):
             {
                 "goal": goal,
                 "task_objectives": build_objective_ledger(goal),
+                "semantic_plan": [],
                 "step_index": 0,
                 "max_steps": max_steps,
                 "plan": [],
@@ -594,6 +596,7 @@ class GraphAgent(Agent):
             prompt = build_prompt(
                 goal=state["goal"],
                 objective_ledger=state.get("task_objectives", []),
+                semantic_plan=state.get("semantic_plan", []),
                 observation=observation,
                 verified_facts=verified_facts,
                 history=history,
@@ -626,7 +629,14 @@ class GraphAgent(Agent):
                         max_actions=batch,
                     )
                     actions = plan.actions[: max_steps - state["step_index"]]  # never plan past the limit
-                    update: dict = {"output": {"actions": [a.model_dump(exclude_none=True) for a in actions]}}
+                    semantic_plan = state.get("semantic_plan", [])
+                    returned_task_plan = getattr(plan, "task_plan", None) or []
+                    if not semantic_plan and returned_task_plan:
+                        semantic_plan = [
+                            item.model_dump() if hasattr(item, "model_dump") else item
+                            for item in returned_task_plan
+                        ]
+                    update: dict = {"output": {"task_plan": semantic_plan, "actions": [a.model_dump(exclude_none=True) for a in actions]}}
                     if metrics:
                         update["usage_details"] = {
                             "input": metrics.input_tokens - tokens_before[0],
@@ -657,6 +667,7 @@ class GraphAgent(Agent):
                 }
             return {
                 "plan": [a.model_dump() for a in actions],
+                "semantic_plan": semantic_plan,
                 "plan_pos": 0,
                 "planning_failures": 0,
                 "requested_category_url": requested_category_url,
