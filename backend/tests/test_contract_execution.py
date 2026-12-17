@@ -70,6 +70,7 @@ async def assess(title: str, *, supported=True):
         "run-1",
         "attempt-1",
         3,
+        100,
     )
     status = validate_contract_result(
         contract_data=contract.model_dump(mode="json"),
