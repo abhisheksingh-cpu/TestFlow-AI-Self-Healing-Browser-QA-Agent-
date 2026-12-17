@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { createRun } from "@/lib/api";
 
 type Section = "Profile" | "Notifications" | "Repositories" | "Integrations" | "General" | "Workspaces" | "PR testing" | "Network policies" | "Environments" | "Google sign-in" | "Plugins" | "Custom fields" | "Classification" | "Triage";
@@ -43,7 +44,7 @@ const plugins = [
   ["Project management", [["Jira & Confluence", "Manage issues and docs."], ["Linear", "Manage issues and projects."]]],
   ["Development", [["Sentry", "Investigate errors and performance."], ["PostHog", "Investigate events, errors, and session replays."]]],
 ];
-function SettingRow({ title, detail, children }: { title: string; detail?: string; children: React.ReactNode }) {
+function SettingRow({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   return <div className="tf-setting-row"><div className="tf-setting-copy"><b>{title}</b>{detail && <p>{detail}</p>}</div><div className="tf-setting-control">{children}</div></div>;
 }
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
