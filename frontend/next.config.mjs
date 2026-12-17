@@ -1,8 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // `NEXT_EXPORT=1 npm run build` writes plain static files to out/, which the API serves in the Docker image.
-  ...(process.env.NEXT_EXPORT ? { output: "export" } : {}),
+  // StaticFiles(html=True) serves exported route folders through their index.html files.
+  // Keep this enabled only for the Docker static-export build.
+  ...(process.env.NEXT_EXPORT ? { output: "export", trailingSlash: true } : {}),
 };
 
 export default nextConfig;
