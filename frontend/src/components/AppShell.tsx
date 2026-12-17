@@ -60,7 +60,7 @@ export default function AppShell({
         <header className="tf-topbar">
           <p className="tf-breadcrumb">{active === "Home" ? "Workspace" : <>Workspace <span>/</span> {active}</>}</p>
           <div className="tf-topbar-actions">
-            <button className="tf-search" type="button" aria-label="Search runs">⌕ <span>Search</span></button>
+            <span className="tf-search">Test workspace</span>
             <span className="tf-avatar" aria-label="Account">A</span>
           </div>
         </header>
