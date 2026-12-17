@@ -1,6 +1,6 @@
 /** Shapes of the data the TestFlow API sends. They mirror the backend's Pydantic models. */
 
-export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
+export type RunStatus = "queued" | "running" | "needs_approval" | "needs_credentials" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
 export interface StepRecord {
   index: number; action: string; element_ref: number | null; element_label: string;
   locator_used: string | null; value_display: string | null; reasoning: string;
@@ -22,6 +22,7 @@ export interface RunSummary {
   reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface PendingApproval { index: number; action: string; element_label: string; reasoning: string; }
+export interface AccessRequest { title: string; url: string; fields: Array<{ name: string; label: string; type: string }>; }
 export interface CreateRunBody { url: string; goal: string; credentials?: Record<string, string>; max_steps?: number; }
 export interface ScenarioInfo { id: string; title: string; description: string; goal: string; }
 export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: ScenarioInfo[]; }
