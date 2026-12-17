@@ -179,7 +179,9 @@ class PlaywrightSession:
         )
 
     async def screenshot(self) -> bytes:
-        return await self._page.screenshot(type="png")
+        # Mask form controls so typed usernames, passwords, and one-time codes never enter evidence images.
+        masks = [self._page.locator("input"), self._page.locator("textarea"), self._page.locator("[contenteditable=true]")]
+        return await self._page.screenshot(type="png", mask=masks, mask_color="#222222")
 
     async def page_text(self, limit: int = 3000) -> str:
         """Visible text of the page. Used by the evaluation suite to check the final state."""
