@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { cancelRun, submitRunCredentials } from "@/lib/api";
 import { describeStep, isActive } from "@/lib/format";
 import type { RunState } from "@/lib/runState";
@@ -50,7 +51,7 @@ export default function RunView({ state }: { state: RunState }) {
 
   const connectionText = CONNECTION_TEXT[state.connection];
 
-  async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
+  async function submitCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!state.runId || !state.accessRequest) return;
     setCredentialBusy(true);
