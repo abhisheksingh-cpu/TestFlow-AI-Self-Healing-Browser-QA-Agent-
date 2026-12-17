@@ -300,3 +300,14 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-knowledge-card p{margin:0;font-size:13px;color:#555}
 .tf-knowledge-preview{max-height:420px;overflow:auto;padding:14px;background:#f7f7f5;border:1px solid #e2e2df;border-radius:7px;white-space:pre-wrap;font-size:12px;color:#444}
 @media(max-width:700px){.tf-product-page{padding:10px}.tf-product-header{flex-direction:column}.tf-pr-row{grid-template-columns:1fr}.tf-header-actions{width:100%}}
+
+.tf-loading{max-width:none!important;width:100%;min-height:100vh;margin:0!important;padding:0!important;display:grid;place-items:center;text-align:center;color:#666}
+.tf-loading>div{display:grid;justify-items:center;gap:10px}
+.tf-loading p{margin:0}
+.tf-left-action{display:block;padding:5px 0;color:#666;text-decoration:none;font-size:13px}
+.tf-left-action:hover{color:#111;text-decoration:underline}
+.tf-step-evidence{margin-top:7px;font-size:12px;color:#666}
+.tf-step-evidence summary{cursor:pointer;width:max-content}
+.tf-step-screenshot{max-width:min(100%,520px);max-height:320px;object-fit:contain}
+.tf-log-filter{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #ddd;border-radius:5px;color:#777}
+.tf-log-filter input{width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:12px;color:#333}
