@@ -56,7 +56,7 @@ export default function Home() {
     let cancelled = false;
     let objectUrl: string | null = null;
     setRecordingUrl(null);
-    const terminal = ["passed", "failed", "inconclusive", "error", "cancelled"].includes(runState.status);
+    const terminal = runState.status !== null && ["passed", "failed", "inconclusive", "error", "cancelled"].includes(runState.status);
     if (selectedRun && terminal) {
       setRecordingLoading(true);
       void fetchRunRecording(selectedRun).then((blob) => {
