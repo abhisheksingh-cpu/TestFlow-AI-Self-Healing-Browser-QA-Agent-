@@ -80,7 +80,7 @@ export default function Home() {
     try { await logoutAccount(); } finally { setAccount(null); setSelectedRun(null); }
   }
 
-  if (!config || (!config.demo_mode && !sessionReady)) return <main className="tf-loading">Loading TestFlow...</main>;
+  if (!config || (!config.demo_mode && !sessionReady)) return <main className="tf-loading"><div><span className="tf-spinner"/><p>Loading TestFlow...</p></div></main>;
   if (sessionError) return <main className="tf-auth"><h1>TestFlow</h1><p role="alert">{sessionError}</p><button onClick={() => void checkSession()}>Try again</button></main>;
   if (!config.demo_mode && !account) return (
     <main className="tf-auth">
@@ -118,7 +118,7 @@ export default function Home() {
           {!recentRuns.length && <p className="tf-empty-sessions">Your runs will appear here.</p>}
         </div>
         <div className="tf-left-bottom">
-          <div><b>Usage</b><span>Billing</span></div><div className="tf-usage-line"><i /></div><div><button disabled>⚙ Settings</button></div>
+          <div><b>Usage</b><span>Billing</span></div><div className="tf-usage-line"><i /></div><div><a href="/analytics/" className="tf-left-action">◷ Analytics</a></div><div><a href="/knowledge/" className="tf-left-action">▧ Knowledge</a></div><div><a href="/settings/" className="tf-left-action">⚙ Settings</a></div>
           <button disabled>ⓘ Help & updates</button>
           {account && <button onClick={() => void signOut()}>Sign out</button>}
         </div>
@@ -172,7 +172,7 @@ export default function Home() {
                       {step.reasoning && <p>{step.reasoning}</p>}
                       {step.error && <p className="tf-error-text">{step.error}</p>}
                       {step.evidence && <p className="tf-evidence">Verified: {step.evidence}</p>}
-                      {step.screenshot_url && <Screenshot url={step.screenshot_url} alt={"Screenshot after step " + step.index} className="tf-step-screenshot" link />}
+                      {step.screenshot_url && <details className="tf-step-evidence"><summary>View screenshot evidence</summary><Screenshot url={step.screenshot_url} alt={"Screenshot after step " + step.index} className="tf-step-screenshot" link /> </details>}
                     </div>
                   </div>
                 ))}
