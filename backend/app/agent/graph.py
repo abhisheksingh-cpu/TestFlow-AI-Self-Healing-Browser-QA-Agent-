@@ -29,6 +29,7 @@ from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_invent
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
+from app.agent.task_plan import build_objective_ledger, finalize_objective_ledger
 from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
@@ -178,6 +179,7 @@ def _first_product_link(observation: Observation) -> PageElement | None:
 
 class AgentState(TypedDict, total=False):
     goal: str
+    task_objectives: list[dict]
     step_index: int  # steps handed out so far (one step = one action)
     max_steps: int
     observation: dict
@@ -243,6 +245,7 @@ class GraphAgent(Agent):
         final = await graph.ainvoke(
             {
                 "goal": goal,
+                "task_objectives": build_objective_ledger(goal),
                 "step_index": 0,
                 "max_steps": max_steps,
                 "plan": [],
@@ -590,6 +593,7 @@ class GraphAgent(Agent):
                 verified_facts["Star rating"] = await safe_page_star_rating(browser) or "unavailable"
             prompt = build_prompt(
                 goal=state["goal"],
+                objective_ledger=state.get("task_objectives", []),
                 observation=observation,
                 verified_facts=verified_facts,
                 history=history,
@@ -978,6 +982,29 @@ class GraphAgent(Agent):
                     verifier_error=report_error,
                     evidence_ref=evidence_ref,
                 )
+                objective_ledger = finalize_objective_ledger(
+                    state.get("task_objectives", []),
+                    supported=decision.status == "passed",
+                    evidence_ref=evidence_ref,
+                    reason=error or assessment.explanation,
+                )
+                objective_assessments = [
+                    RequirementAssessment(
+                        requirement_id=item["id"],
+                        requirement=item["description"],
+                        verdict="supported" if item["status"] == "supported" else "undetermined",
+                        evidence_refs=item.get("evidence_refs", []),
+                        reason_code=None if item["status"] == "supported" else (decision.reason_code or "missing_evidence"),
+                        explanation=(
+                            "The complete objective ledger was accepted by the independent harness verifier."
+                            if item["status"] == "supported"
+                            else item.get("reason", "Objective was not independently verified.")
+                        ),
+                    )
+                    for item in objective_ledger
+                ]
+                if objective_assessments:
+                    decision = resolve_verdict(objective_assessments)
                 step = self._step(
                     state, action, None, "ok" if decision.status == "passed" else "inconclusive",
                     evidence=evidence, error=error,
@@ -998,10 +1025,10 @@ class GraphAgent(Agent):
                     heals=state["heals"],
                     started=started,
                     reason_code=decision.reason_code,
-                    requirement_results=[assessment],
+                    requirement_results=objective_assessments or [assessment],
                     verdict_version=1,
                 )
-                return {"history": history, "outcome": outcome}
+                return {"history": history, "task_objectives": objective_ledger, "outcome": outcome}
 
             bug = BugInfo(title=action.bug_title or "", expected=action.expected or "", actual=action.actual or "")
             step = self._step(

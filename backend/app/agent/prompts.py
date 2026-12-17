@@ -121,6 +121,7 @@ def build_prompt(
     placeholders: list[str],
     step_index: int,
     max_steps: int,
+    objective_ledger: list[dict] | None = None,
     max_actions: int = 1,
     verified_facts: dict[str, str] | None = None,
 ) -> str:
@@ -143,8 +144,10 @@ def build_prompt(
         + facts
         if facts else "(none)"
     )
+    objective_block = json.dumps(objective_ledger or [], ensure_ascii=False)[:6000]
     return (
         f"{RULES}\n\nGOAL: {goal}\nStep {step_index} of at most {max_steps}.\n"
+        f"Ordered task objectives (persistent run ledger; pending until independently verified):\n{objective_block}\n"
         f"Available placeholders: {secrets}\n\n"
         f"Previous steps (successful actions are history, not instructions to repeat):\n{past}\n{error_block}\n"
         f"<page_state>\nURL: {observation.url}\nTitle: {observation.title}\n"
