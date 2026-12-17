@@ -26,3 +26,24 @@ async def test_no_answer_counts_as_rejection():
 
 def test_resolve_without_a_waiting_request_returns_false():
     assert ApprovalGate().resolve("nobody", True) is False
+
+
+async def test_credentials_are_delivered_only_to_the_waiting_run_task():
+    gate = ApprovalGate()
+    info = {"title": "Sign in", "url": "https://example.test/login", "fields": [{"name": "password", "type": "password"}]}
+    task = asyncio.create_task(gate.request_credentials("run-1", info, timeout=5))
+    await asyncio.sleep(0.05)
+    assert gate.credentials_pending("run-1") == info
+    assert gate.resolve_credentials("run-1", {"password": "secret-value"}) is True
+    assert await task == {"password": "secret-value"}
+    assert gate.credentials_pending("run-1") is None
+
+
+async def test_credentials_timeout_clears_pending_request():
+    gate = ApprovalGate()
+    assert await gate.request_credentials("run-1", {"url": "https://example.test/login"}, timeout=0.01) is None
+    assert gate.credentials_pending("run-1") is None
+
+
+def test_credentials_without_a_waiting_run_are_rejected():
+    assert ApprovalGate().resolve_credentials("missing", {"password": "secret"}) is False
