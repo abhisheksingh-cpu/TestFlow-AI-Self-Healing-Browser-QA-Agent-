@@ -355,6 +355,16 @@ async def save_account_preferences(request: Request):
     preferences = body.get("preferences", {})
     if not isinstance(profile, dict) or not isinstance(preferences, dict):
         raise HTTPException(422, "Profile and preferences must be objects")
+    if set(preferences) - {"toggles", "selects"}:
+        raise HTTPException(422, "Only non-secret toggles and select preferences can be stored")
+    toggles = preferences.get("toggles", {})
+    selects = preferences.get("selects", {})
+    if not isinstance(toggles, dict) or not isinstance(selects, dict):
+        raise HTTPException(422, "Toggle and select preferences must be objects")
+    if any(not isinstance(key, str) or not isinstance(value, bool) for key, value in toggles.items()):
+        raise HTTPException(422, "Toggle preferences must map names to booleans")
+    if any(not isinstance(key, str) or not isinstance(value, str) or len(value) > 120 for key, value in selects.items()):
+        raise HTTPException(422, "Select preferences must map names to short text values")
     if len(str(body)) > 24000:
         raise HTTPException(413, "Settings payload is too large")
     first_name = str(profile.get("firstName", "")).strip()
@@ -362,6 +372,7 @@ async def save_account_preferences(request: Request):
     if len(first_name) > 80 or len(last_name) > 80:
         raise HTTPException(422, "Profile names must be at most 80 characters")
     safe_profile = {"firstName": first_name, "lastName": last_name}
+    safe_preferences = {"toggles": toggles, "selects": selects}
     async with request.app.state.sessions() as db:
         row = (await db.execute(select(SettingsPreferenceRow).where(
             SettingsPreferenceRow.user_id == user_id,
@@ -370,13 +381,13 @@ async def save_account_preferences(request: Request):
         if row is None:
             row = SettingsPreferenceRow(
                 id=uuid.uuid4().hex, user_id=user_id, workspace_id=workspace_id,
-                data={"profile": safe_profile, "preferences": preferences},
+                data={"profile": safe_profile, "preferences": safe_preferences},
             )
             db.add(row)
         else:
-            row.data = {"profile": safe_profile, "preferences": preferences}
+            row.data = {"profile": safe_profile, "preferences": safe_preferences}
         await db.commit()
-    return {"saved": True, "profile": safe_profile, "preferences": preferences}
+    return {"saved": True, "profile": safe_profile, "preferences": safe_preferences}
 
 
 @router.patch("/workspace")
