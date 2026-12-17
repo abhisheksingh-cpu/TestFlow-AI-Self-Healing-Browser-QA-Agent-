@@ -15,6 +15,7 @@ import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
 import AppShell from "@/components/AppShell";
+import HomeDashboard from "@/components/HomeDashboard";
 import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
@@ -155,95 +156,7 @@ export default function Home() {
 
   return (
     <AppShell active="Home">
-      <header id="workspace-top" className="coworker-topbar">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="brand-mark" aria-hidden="true"><img src="/flow-mark.svg" alt="" /></div>
-          <div className="min-w-0">
-            <h1 className="text-[15px] font-semibold tracking-tight text-[#17231b]">TestFlow</h1>
-            <p className="text-[11px] text-[#7a887e]">AI QA coworker</p>
-          </div>
-          <span className="ml-3 hidden h-6 w-px bg-[#e5ebe6] sm:block" />
-          <span className="hidden text-xs text-[#748178] sm:block">Workspace <span className="px-1 text-[#b0bab2]">/</span> {account?.workspace.name ?? "QA desk"}</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <CommandPalette />
-          {!config.demo_mode && account && <button type="button" onClick={() => setSettingsOpen(true)} className="settings-launcher" aria-label="Open settings"><span aria-hidden="true">⚙</span> Settings</button>}
-          <span className="hidden max-w-[240px] truncate text-[11px] text-[#87938a] md:block">API · {API_URL || "this site"}</span>
-          <span className="connection-pill"><span /> {config.demo_mode ? "Demo workspace" : "Workspace connected"}</span>
-          {hasAccess && !config.demo_mode && <button type="button" onClick={() => void handleSignOut()} className="text-xs font-medium text-[#647268] transition hover:text-[#17231b]">Sign out</button>}
-        </div>
-      </header>
-
-      {config.demo_mode && <div className="border-b border-[#e4ece5] bg-[#f1f8f2] px-5 py-2 text-center text-xs text-[#42634b]">Live demo · A real browser runs against the practice shop. {config.replay ? "Recorded AI responses keep this demo consistent." : ""}</div>}
-
-      <main className="coworker-grid">
-        <aside className="coworker-sidebar" aria-label="Workspace navigation">
-          <div className="sidebar-heading">
-            <span className="sidebar-eyebrow">YOUR WORKSPACE</span>
-            <span className="workspace-avatar">Q</span>
-            <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#26352b]">{account?.workspace.name ?? "QA workspace"}</p><p className="text-[11px] text-[#89958c]">{account?.workspace.role ?? "Personal workspace"}</p></div>
-          </div>
-          <div className="sidebar-section">
-            <div className="sidebar-section-title">LIBRARY</div>
-            {!config.demo_mode && <div className="sidebar-panel"><LearnedWorkflows onCreated={handleCreated} /></div>}
-            <div className="sidebar-panel"><SavedTests refreshToken={savedTestsVersion} onUse={setSavedTest} /></div>
-            {!config.demo_mode && <div className="sidebar-panel"><TestSuites /></div>}
-          </div>
-          <div className="sidebar-section recent-section">
-            <div className="sidebar-section-title">RECENT ACTIVITY</div>
-            <div id="recent-runs"><RecentRuns runs={runs} loading={loading} error={error} selected={selected} onSelect={setSelected} onRetry={refresh} onClearFailed={() => void handleClearFailedRuns()} clearingFailed={clearingFailed} /></div>
-          </div>
-          <div className="sidebar-footer">
-            <span className="profile-dot">A</span>
-            <div><p className="text-xs font-semibold text-[#35443a]">{account?.user.email ?? "QA workspace"}</p><p className="text-[10px] text-[#8b968e]">{account?.workspace.role ?? "TestFlow account"}</p></div>
-            <span className="ml-auto text-[#9aa59d]" aria-hidden="true">···</span>
-          </div>
-        </aside>
-
-        <section className="coworker-conversation" aria-label="Conversation with Flow, your QA friend">
-          <div className="conversation-heading">
-            <div><p className="text-sm font-semibold text-[#26352b]">Flow</p><p className="text-[11px] text-[#87938a]">Your QA friend</p></div>
-            <span className="assistant-presence"><span /> Ready to work</span>
-          </div>
-          <div className="conversation-body">
-            {config.demo_mode
-              ? <ScenarioPicker scenarios={config.scenarios} onCreated={handleCreated} />
-              : <CompanionPanel onCreated={handleCreated} selectedTest={savedTest} runState={state} />}
-          </div>
-          <div className="conversation-footnote">TestFlow can plan and execute browser tests. Review important actions and evidence before relying on a result.</div>
-        </section>
-
-        <aside className="coworker-context" aria-label="Live browser and run context">
-          <div className="context-heading">
-            <div><p className="text-sm font-semibold text-[#26352b]">Live workspace</p><p className="text-[11px] text-[#87938a]">Focused browser, run and quality views</p></div>
-            <span className="browser-chip"><span /> {contextTab === "browser" ? "BROWSER" : contextTab === "run" ? "RUN" : "QUALITY"}</span>
-          </div>
-          <div className="context-tabs" role="tablist" aria-label="Workspace panels">
-            <button type="button" role="tab" aria-selected={contextTab === "browser"} className={contextTab === "browser" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("browser")}>Browser</button>
-            <button type="button" role="tab" aria-selected={contextTab === "run"} className={contextTab === "run" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("run")}>Run details</button>
-            <button type="button" role="tab" aria-selected={contextTab === "quality"} className={contextTab === "quality" ? "context-tab is-selected" : "context-tab"} onClick={() => setContextTab("quality")}>Quality</button>
-          </div>
-          {contextTab === "browser" && <div role="tabpanel" className="context-tab-panel"><LiveBrowserStage state={state} /></div>}
-          {contextTab === "run" && <div role="tabpanel" className="context-tab-panel">
-            {state.runId ? <>
-              <div className="context-card execution-timeline"><RunView state={state} /></div>
-              <div className="context-card"><ResultPanel state={state} onSaved={() => setSavedTestsVersion((version) => version + 1)} /></div>
-              {!config.demo_mode && <div className="context-card"><RunComments runId={state.runId} /></div>}
-            </> : <div className="context-tab-empty"><strong>No run selected</strong><p>Start a test to see its steps, verdict and report here.</p></div>}
-          </div>}
-          {contextTab === "quality" && <div role="tabpanel" className="context-tab-panel">
-            <QualityInsightsPanel enabled={!config.demo_mode && hasAccess} />
-            <VisualRegressionPanel enabled={!config.demo_mode && hasAccess} runId={state.runId} steps={state.steps} />
-            <ReleaseReadiness runs={runs} />
-            <div className="context-bottom">
-              <div className="sidebar-section-title">WORKSPACE STATUS</div>
-              <div className="status-row"><span>Browser runner</span><strong>{state.runId ? (state.connection === "live" ? "Connected" : state.status ?? "Ready") : "Standby"}</strong></div>
-              <div className="status-row"><span>Saved workflows</span><strong>Available in Library</strong></div>
-              <div className="status-row"><span>Execution evidence</span><strong>{state.runId ? "Run details" : "Awaiting run"}</strong></div>
-            </div>
-          </div>}
-        </aside>
-      </main>
+      <HomeDashboard />
     </AppShell>
   );
 }
