@@ -515,6 +515,7 @@ class RunManager:
                                         run_id,
                                         execution_grant.get("attempt_id") or "",
                                         outcome.steps,
+                                        settings.max_elements,
                                     )
                                     await self._repo.record_contract_evidence(
                                         run_id, evidence, assessments, lease_grant=execution_grant
