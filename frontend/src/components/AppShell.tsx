@@ -6,11 +6,11 @@ type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "
 
 const navigation: { label: AppSection; href: string; icon: string; soon?: boolean }[] = [
   { label: "Home", href: "/", icon: "+" },
-  { label: "Runs", href: "/runs", icon: "⌕" },
-  { label: "Contracts", href: "/contracts", icon: "▱" },
-  { label: "Evidence", href: "/evidence", icon: "▤" },
-  { label: "Credentials", href: "/credentials", icon: "⌘", soon: true },
-  { label: "Settings", href: "/settings", icon: "⚙" },
+  { label: "Runs", href: "/runs/", icon: "⌕" },
+  { label: "Contracts", href: "/contracts/", icon: "▱" },
+  { label: "Evidence", href: "/evidence/", icon: "▤" },
+  { label: "Credentials", href: "/credentials/", icon: "⌘", soon: true },
+  { label: "Settings", href: "/settings/", icon: "⚙" },
 ];
 
 export default function AppShell({
@@ -45,9 +45,9 @@ export default function AppShell({
 
         <div className="tf-sidebar-section">
           <p className="tf-sidebar-section-title">Chats and tasks <span aria-hidden="true">⌄</span></p>
-          <a href="/runs" className="tf-recent-link"><span aria-hidden="true">○</span> Run history</a>
-          <a href="/contracts" className="tf-recent-link"><span aria-hidden="true">○</span> Verification contracts</a>
-          <a href="/evidence" className="tf-recent-link"><span aria-hidden="true">○</span> Browser evidence</a>
+          <a href="/runs/" className="tf-recent-link"><span aria-hidden="true">○</span> Run history</a>
+          <a href="/contracts/" className="tf-recent-link"><span aria-hidden="true">○</span> Verification contracts</a>
+          <a href="/evidence/" className="tf-recent-link"><span aria-hidden="true">○</span> Browser evidence</a>
         </div>
 
         <div className="tf-sidebar-status">
