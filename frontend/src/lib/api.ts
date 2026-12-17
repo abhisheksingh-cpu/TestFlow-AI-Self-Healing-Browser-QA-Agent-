@@ -67,6 +67,7 @@ const jsonPost = (body: unknown): RequestInit => ({
 export const createRun = (body: CreateRunBody) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost(body));
 export const createContractDraft = (body: { url: string; goal: string }) => requestJson<ContractDraftResponse>("/api/verification/contract-draft", jsonPost(body));
 export const confirmContractDraft = (draftId: string) => requestJson<ContractDraftResponse>(`/api/verification/contract-drafts/${encodeURIComponent(draftId)}/confirm`, { method: "POST" });
+export const createQueuedRun = (body: { draft_id: string; contract_sha256: string; max_steps: number }, idempotencyKey: string) => requestJson<{ run_id: string; status: string }>("/api/runs/queued", { ...jsonPost(body), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } });
 export const fetchConfig = () => requestJson<AppConfig>("/api/config");
 export const createScenarioRun = (scenario: string) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost({ scenario }));
 export const listRuns = () => requestJson<RunSummary[]>("/api/runs");
