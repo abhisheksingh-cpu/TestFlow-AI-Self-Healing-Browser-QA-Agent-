@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 export type RunStatus = "QUEUED" | "RUNNING" | "PASS" | "FAIL" | "INCONCLUSIVE";
 export type RunStep = { id: string; title: string; status: RunStatus };
-export type Requirement = { id: string; description: string; verifier: string; supported: boolean };
+export type Requirement = { id: string; description: string; verifier: string; supported: boolean; claim?: boolean };
 export type Evidence = { id: string; kind: "screenshot"; label: string; hash: string };
 export type RunData = { status: RunStatus; steps: RunStep[]; requirements: Requirement[]; evidence: Evidence[]; reason?: string; activeStep: number };
 const stepTitles = ["Opening the page...", "Looking around carefully...", "Taking a screenshot. Say cheese!", "Checking the title with a deterministic verifier..."];
@@ -13,7 +13,7 @@ export function useRun() {
     requirements: [
       { id: "req-title", description: "Title is “Artificial intelligence”", verifier: "page.title@1 · exact", supported: true },
       { id: "req-screenshot", description: "Capture a screenshot", verifier: "evidence.screenshot@1 · min 1", supported: true },
-      { id: "req-action", description: "Open the page · report the result", verifier: "action and harness output", supported: false },
+      { id: "req-action", description: "Open the page · report the result", verifier: "action and harness output", supported: true, claim: false },
     ],
     evidence: [], activeStep: 0,
   });
