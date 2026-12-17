@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import and_, or_
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, UserRow, WorkspaceRow, current_workspace_id, current_actor_id
+from app.db.tables import ActivityRow, AuthSessionRow, InvitationRow, MembershipRow, SettingsPreferenceRow, UserRow, WorkspaceRow, current_workspace_id, current_actor_id
 from app.audit import record_activity
 from app.email import send_invitation_email
 from urllib.parse import quote
@@ -329,6 +329,54 @@ async def account_settings(request: Request):
         "email_invites_enabled": bool(settings.resend_api_key and settings.email_from and settings.app_base_url),
         "workspace_role": role,
     }
+
+
+@router.get("/preferences")
+async def get_account_preferences(request: Request):
+    """Read preferences scoped to the authenticated user and active workspace."""
+    user_id, _email, workspace_id, _role = await _identity(request)
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(SettingsPreferenceRow).where(
+            SettingsPreferenceRow.user_id == user_id,
+            SettingsPreferenceRow.workspace_id == workspace_id,
+        ))).scalar_one_or_none()
+        data = row.data if row else {}
+    return {"profile": data.get("profile", {}), "preferences": data.get("preferences", {})}
+
+
+@router.put("/preferences")
+async def save_account_preferences(request: Request):
+    """Persist non-secret profile/preferences for this user in the active workspace."""
+    user_id, _email, workspace_id, _role = await _identity(request)
+    body = await request.json()
+    if not isinstance(body, dict) or set(body) - {"profile", "preferences"}:
+        raise HTTPException(422, "Expected profile and preferences objects")
+    profile = body.get("profile", {})
+    preferences = body.get("preferences", {})
+    if not isinstance(profile, dict) or not isinstance(preferences, dict):
+        raise HTTPException(422, "Profile and preferences must be objects")
+    if len(str(body)) > 24000:
+        raise HTTPException(413, "Settings payload is too large")
+    first_name = str(profile.get("firstName", "")).strip()
+    last_name = str(profile.get("lastName", "")).strip()
+    if len(first_name) > 80 or len(last_name) > 80:
+        raise HTTPException(422, "Profile names must be at most 80 characters")
+    safe_profile = {"firstName": first_name, "lastName": last_name}
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(SettingsPreferenceRow).where(
+            SettingsPreferenceRow.user_id == user_id,
+            SettingsPreferenceRow.workspace_id == workspace_id,
+        ))).scalar_one_or_none()
+        if row is None:
+            row = SettingsPreferenceRow(
+                id=uuid.uuid4().hex, user_id=user_id, workspace_id=workspace_id,
+                data={"profile": safe_profile, "preferences": preferences},
+            )
+            db.add(row)
+        else:
+            row.data = {"profile": safe_profile, "preferences": preferences}
+        await db.commit()
+    return {"saved": True, "profile": safe_profile, "preferences": preferences}
 
 
 @router.patch("/workspace")
