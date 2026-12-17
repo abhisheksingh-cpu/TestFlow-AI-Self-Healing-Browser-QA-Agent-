@@ -43,6 +43,11 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
         raise InvalidActionError(f"reply is not valid JSON ({exc.msg})") from exc
     if isinstance(data, dict) and "actions" in data:
         plan = AgentPlan.model_validate(data)
+    elif isinstance(data, dict) and "action" in data:
+        plan = AgentPlan(
+            actions=[AgentAction.model_validate({key: value for key, value in data.items() if key != "task_plan"})],
+            task_plan=data.get("task_plan", []),
+        )
     else:
         plan = AgentPlan(actions=[AgentAction.model_validate(data)])
     if len(plan.actions) > max_actions:
@@ -56,7 +61,7 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
                     f"element_ref {plan.actions[len(resolved_actions)].element_ref} does not exist on this page"
                 )
         resolved_actions.append(action)
-    return AgentPlan(actions=resolved_actions)
+    return AgentPlan(actions=resolved_actions, task_plan=plan.task_plan)
 
 
 def _resolve_element_by_label(action: AgentAction, observation: Observation) -> AgentAction | None:
