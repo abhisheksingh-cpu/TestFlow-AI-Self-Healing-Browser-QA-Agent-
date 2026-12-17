@@ -1,5 +1,2 @@
-import WorkspacePage from "@/components/WorkspacePage";
-
-export default function SettingsPage() {
-  return <WorkspacePage section="Settings" />;
-}
+import SettingsPage from "@/components/SettingsPage";
+export default function Page(){return <SettingsPage/>;}
