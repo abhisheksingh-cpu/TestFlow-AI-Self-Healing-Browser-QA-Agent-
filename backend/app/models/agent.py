@@ -73,9 +73,19 @@ class AgentAction(BaseModel):
         return self
 
 
-class AgentPlan(BaseModel):
-    """What the LLM returns: one or more actions to run in order on the page it is looking at now."""
+class SemanticPlanStep(BaseModel):
+    """Stable intent for one task step; deliberately contains no browser element references."""
 
+    objective_id: str = Field(min_length=1, max_length=80)
+    intent: str = Field(min_length=1, max_length=400)
+    target: str | None = Field(default=None, max_length=240)
+    success_criteria: str = Field(min_length=1, max_length=400)
+
+
+class AgentPlan(BaseModel):
+    """Semantic task plan plus the single action grounded in the current observation."""
+
+    task_plan: list[SemanticPlanStep] = Field(default_factory=list, max_length=16)
     actions: list[AgentAction] = Field(min_length=1)
 
     @model_validator(mode="after")
