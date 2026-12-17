@@ -163,6 +163,7 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-browser-toolbar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid #e1e1df; border-radius: 3px; padding: 4px 7px; }
 .tf-browser-toolbar small { flex: 0 0 auto; }
 .tf-browser-image { display: block; width: 100%; max-height: 340px; object-fit: contain; object-position: top center; background: #fff; }
+.tf-browser-video { display: block; width: 100%; max-height: 520px; background: #111; }
 .tf-browser-empty { display: flex; min-height: 290px; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #777; text-align: center; }
 .tf-browser-empty > span { font-size: 25px; }
 .tf-browser-empty b { color: #444; font-size: 14px; font-weight: 500; }
@@ -209,6 +210,8 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-home-composer textarea { display: block; width: 100%; min-height: 49px; resize: vertical; border: 0; outline: 0; padding: 2px 0 12px; color: #222; font-family: inherit; font-size: 15px; }
 .tf-home-composer textarea::placeholder { color: #777; }
 .tf-home-url { display: grid; gap: 5px; padding: 8px 0; color: #666; font-size: 12px; }
+.tf-home-url span { color: #888; font-weight: 400; }
+.tf-composer-hint { margin: 0 0 7px; color: #777; font-size: 11px; line-height: 1.4; }
 .tf-home-url input { width: 100%; border: 1px solid #ddd; border-radius: 5px; padding: 8px 9px; outline: none; font-size: 13px; }
 .tf-home-url input:focus { border-color: #999; }
 .tf-home-composer-tools { display: flex; align-items: center; min-height: 34px; gap: 12px; }

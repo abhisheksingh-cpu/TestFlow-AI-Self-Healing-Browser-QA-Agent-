@@ -851,6 +851,31 @@ async def step_screenshot(run_id: RunId, index: int, repo: RunRepository = Depen
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
+@router.get("/runs/{run_id}/recording")
+async def run_recording(
+    run_id: RunId,
+    repo: RunRepository = Depends(get_repo),
+    manager: RunManager = Depends(get_manager),
+) -> Response:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    webm = manager.get_temporary_recording(run_id)
+    if webm is None:
+        raise HTTPException(status_code=404, detail="Temporary recording is no longer available")
+    return Response(content=webm, media_type="video/webm", headers={"Cache-Control": "private, no-store"})
+
+
+@router.delete("/runs/{run_id}/recording", status_code=204)
+async def delete_run_recording(
+    run_id: RunId,
+    repo: RunRepository = Depends(get_repo),
+    manager: RunManager = Depends(get_manager),
+) -> None:
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    manager.delete_temporary_recording(run_id)
+
+
 @router.get("/runs/{run_id}/events")
 async def run_events(run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> StreamingResponse:
     if await repo.get_run(run_id) is None:

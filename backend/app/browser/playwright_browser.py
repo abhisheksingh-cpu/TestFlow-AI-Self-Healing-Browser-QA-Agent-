@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -73,6 +75,7 @@ class PlaywrightSession:
     def __init__(self, page: Page, settings: Settings) -> None:
         self._page = page
         self._settings = settings
+        self.recording_bytes: bytes | None = None
         self._action_guard: Callable[[], Awaitable[None]] | None = None
         self._action_journal: tuple[Callable[..., Awaitable[str]], Callable[..., Awaitable[bool]]] | None = None
         self._action_step = 0
@@ -532,10 +535,42 @@ class PlaywrightRuntime:
     @asynccontextmanager
     async def new_session(self) -> AsyncIterator[PlaywrightSession]:
         assert self._browser is not None, "runtime.start() was not called"
-        # Every context inherits the browser's authenticated launch-level proxy.
-        context = await self._browser.new_context(viewport={"width": 1280, "height": 720})
-        try:
-            page = await context.new_page()
-            yield PlaywrightSession(page, self._settings)
-        finally:
-            await context.close()  # always release cookies, tabs and memory
+        # Video is written to a task-scoped temporary directory and copied into
+        # the in-memory run manager only after Playwright finalizes the context.
+        with TemporaryDirectory(prefix="testflow-video-") as recording_dir:
+            context = await self._browser.new_context(
+                viewport={"width": 1280, "height": 720},
+                record_video_dir=recording_dir,
+                record_video_size={"width": 1280, "height": 720},
+            )
+            session: PlaywrightSession | None = None
+            try:
+                page = await context.new_page()
+                await context.add_init_script("""
+                    (() => {
+                      const css = 'input[type="password"], input[type="email"], input[autocomplete*="username" i], input[autocomplete*="one-time-code" i], input[name*="user" i], input[name*="email" i], input[placeholder*="email" i] { color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }';
+                      const install = () => {
+                        if (document.head && !document.getElementById('testflow-video-redaction')) {
+                          const style = document.createElement('style');
+                          style.id = 'testflow-video-redaction';
+                          style.textContent = css;
+                          document.head.appendChild(style);
+                        }
+                      };
+                      install();
+                      new MutationObserver(install).observe(document, {childList: true, subtree: true});
+                    })();
+                """)
+                session = PlaywrightSession(page, self._settings)
+                yield session
+            finally:
+                try:
+                    await context.close()  # finalizes recording and releases browser resources
+                finally:
+                    if session is not None:
+                        try:
+                            video = session.page.video
+                            if video is not None:
+                                session.recording_bytes = Path(await video.path()).read_bytes()
+                        except (PlaywrightError, OSError):
+                            session.recording_bytes = None

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ApiError, cancelRun, createRun, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { ApiError, cancelRun, createRun, fetchRunRecording, deleteRunRecording, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -28,7 +28,8 @@ export default function Home() {
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
   const [logFilter, setLogFilter] = useState("");
-  const [showUrlField, setShowUrlField] = useState(false);
+  const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
+  const [recordingLoading, setRecordingLoading] = useState(false);
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -51,6 +52,33 @@ export default function Home() {
   const runState = useRunStream(hasAccess ? selectedRun : null, refresh);
   const active = runState.status === "running" || runState.status === "queued" || runState.status === "needs_approval";
   const latestScreenshot = runState.live?.screenshotUrl || [...runState.steps].reverse().find((step) => step.screenshot_url)?.screenshot_url || "";
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setRecordingUrl(null);
+    const terminal = runState.status !== null && ["passed", "failed", "inconclusive", "error", "cancelled"].includes(runState.status);
+    if (selectedRun && terminal) {
+      setRecordingLoading(true);
+      void fetchRunRecording(selectedRun).then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setRecordingUrl(objectUrl);
+      }).catch(() => {
+        if (!cancelled) setRecordingUrl(null);
+      }).finally(() => {
+        if (!cancelled) setRecordingLoading(false);
+      });
+    } else {
+      setRecordingLoading(false);
+    }
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedRun, runState.status]);
+  useEffect(() => {
+    return () => { if (selectedRun) void deleteRunRecording(selectedRun).catch(() => undefined); };
+  }, [selectedRun]);
   const recentRuns = useMemo(() => runs.slice(0, 30), [runs]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -99,11 +127,11 @@ export default function Home() {
   return (
     <main className="tf-momentic">
       <aside className="tf-left">
-        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>testflow <span>⌄</span></button>
+        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>testflow <span>⌄</span></button>
         <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
         <div className="tf-team"><span>‹</span><b>Mo</b></div>
         <nav className="tf-side-nav">
-          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>＋ <span>New session</span></button>
+          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
           <button onClick={() => setSelectedRun(null)}>▣ <span>Sessions</span></button>
           <a href="/pull-requests/" className="tf-main-nav-link">⑂ <span>Pull requests</span></a>
           <a href="/findings/" className="tf-main-nav-link">◌ <span>Findings</span></a>
@@ -136,24 +164,24 @@ export default function Home() {
             </div>
             <form className="tf-home-composer" onSubmit={startRun}>
               <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test..." rows={3} />
-              {showUrlField && <label className="tf-home-url">Website URL<input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
+              <label className="tf-home-url" htmlFor="tf-website-url">Website URL <span>(required)</span><input id="tf-website-url" type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.example.com" /></label>
+              <p className="tf-composer-hint">Enter the website you want to test and describe the task in 10–500 characters.</p>
               {formError && <p role="alert" className="tf-form-error">{formError}</p>}
               <div className="tf-home-composer-tools">
-                <button type="button" title="Add website URL" aria-label="Add website URL" onClick={() => setShowUrlField((value) => !value)}>＋</button>
-                <button type="button" title="Test settings" aria-label="Test settings" onClick={() => setShowUrlField(true)}>☷</button>
+                <button type="button" title="Focus website URL" aria-label="Focus website URL" onClick={() => document.getElementById("tf-website-url")?.focus()}>＋</button>
                 <span className="tf-tool-spacer" />
                 <span className="tf-effort">Medium effort</span>
-                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test">{busy ? "…" : "↑"}</button>
+                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test" title="Start test — enter a website URL and a task of 10–500 characters">{busy ? "…" : "↑"}</button>
               </div>
             </form>
             <div className="tf-brief-label">Or start with a brief</div>
             <div className="tf-brief-grid">
-              <button type="button" onClick={() => { setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues."); setShowUrlField(true); }}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
-              <button type="button" onClick={() => { setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions."); setShowUrlField(true); }}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
-              <button type="button" onClick={() => { setGoal("Explore this website thoroughly and find reproducible bugs. Report the steps and evidence for each issue."); setShowUrlField(true); }}><span className="tf-brief-icon green">♧</span><b>Bug bash an area</b><small>Explore a feature and find bugs.</small></button>
-              <button type="button" onClick={() => { setGoal("Reproduce the reported bug on this website, capture the steps, and verify whether it still occurs."); setShowUrlField(true); }}><span className="tf-brief-icon gold">♧</span><b>Reproduce a bug</b><small>Try a reported issue in the app.</small></button>
-              <button type="button" onClick={() => { setGoal("Verify the reported fix on this website and check nearby behavior for regressions."); setShowUrlField(true); }}><span className="tf-brief-icon teal">♢</span><b>Verify a fix</b><small>Recheck a bug and nearby behavior.</small></button>
-              <button type="button" onClick={() => { setGoal("Test this website against the following specification: "); setShowUrlField(true); }}><span className="tf-brief-icon violet">▤</span><b>Test a spec</b><small>Check the app against a test plan.</small></button>
+              <button type="button" onClick={() => { setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues."); }}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
+              <button type="button" onClick={() => { setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions."); }}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
+              <button type="button" onClick={() => { setGoal("Explore this website thoroughly and find reproducible bugs. Report the steps and evidence for each issue."); }}><span className="tf-brief-icon green">♧</span><b>Bug bash an area</b><small>Explore a feature and find bugs.</small></button>
+              <button type="button" onClick={() => { setGoal("Reproduce the reported bug on this website, capture the steps, and verify whether it still occurs."); }}><span className="tf-brief-icon gold">♧</span><b>Reproduce a bug</b><small>Try a reported issue in the app.</small></button>
+              <button type="button" onClick={() => { setGoal("Verify the reported fix on this website and check nearby behavior for regressions."); }}><span className="tf-brief-icon teal">♢</span><b>Verify a fix</b><small>Recheck a bug and nearby behavior.</small></button>
+              <button type="button" onClick={() => { setGoal("Test this website against the following specification: "); }}><span className="tf-brief-icon violet">▤</span><b>Test a spec</b><small>Check the app against a test plan.</small></button>
             </div>
           </div>
         ) : (
@@ -186,7 +214,7 @@ export default function Home() {
             </div>
             <form className="tf-composer" onSubmit={(event) => { event.preventDefault(); }}>
               <textarea value={goal} onChange={(event) => setGoal(event.target.value)} disabled={active} placeholder={active ? "TestFlow is working in the browser..." : "Start a new session to run another task..."} rows={2} />
-              <div className="tf-composer-bottom"><span>{active ? "Agent is running" : "This run is complete"}</span><button className="tf-run-button" type="button" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>＋</button></div>
+              <div className="tf-composer-bottom"><span>{active ? "Agent is running" : "This run is complete"}</span><button className="tf-run-button" type="button" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋</button></div>
             </form>
           </>
         )}
@@ -205,7 +233,7 @@ export default function Home() {
               <h2>TestFlow’s screen</h2>
               <div className="tf-browser-frame">
                 <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
-                {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
+                {recordingUrl ? <video className="tf-browser-video" src={recordingUrl} controls playsInline preload="metadata" aria-label="Temporary recording of this browser task" /> : latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>{recordingLoading ? "Preparing task recording…" : "Your browser will appear here"}</b><p>{recordingLoading ? "Finalizing the temporary browser recording." : "Start a session to watch TestFlow browse a website."}</p></div>}
               </div>
               <div className="tf-devtools">
                 <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
