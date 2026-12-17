@@ -17,6 +17,7 @@ from app.db.tables import current_workspace_id, current_actor_id
 from app.llm.base import LLMClient, LLMError
 from app.memory_probe import log_memory
 from app.models.agent import Outcome, StepRecord
+from app.agent.contract_execution import capture_contract_evidence
 from app.models.api import CreateRunRequest
 from app.observability import Tracer, metrics_fields, start_metrics
 from app.security import UrlNotAllowedError, redact, validate_url
@@ -191,6 +192,7 @@ class RunManager:
                     workspace_id=grant["workspace_id"],
                     actor_id=grant["actor_id"],
                     execution_grant=grant,
+                    verification_contract=spec.get("contract"),
                 )
             )
             self._tasks[run_id] = task
@@ -343,6 +345,7 @@ class RunManager:
         workspace_id: str | None = None,
         actor_id: str | None = None,
         execution_grant: dict | None = None,
+        verification_contract: dict | None = None,
     ) -> None:
         # Explicitly establish the persisted scope; never rely on request context
         # surviving a process restart or being inherited from another task.
@@ -383,6 +386,7 @@ class RunManager:
                 run_id, url, goal, credentials, max_steps,
                 pagination_scope=pagination_scope,
                 execution_grant=execution_grant,
+                verification_contract=verification_contract,
             )
         finally:
             if heartbeat_task is not None:
@@ -403,6 +407,7 @@ class RunManager:
         self, run_id: str, url: str, goal: str, credentials: dict[str, str], max_steps: int,
         pagination_scope: dict | None = None,
         execution_grant: dict | None = None,
+        verification_contract: dict | None = None,
     ) -> None:
         settings = self._settings
         # Share the run-scoped browser registry with the lease supervisor in _execute.
@@ -502,6 +507,25 @@ class RunManager:
                             }
                             assert agent is not None
                             outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
+                            if verification_contract is not None and execution_grant is not None and outcome.status != "cancelled":
+                                try:
+                                    evidence, assessments = await capture_contract_evidence(
+                                        browser,
+                                        verification_contract,
+                                        run_id,
+                                        execution_grant.get("attempt_id") or "",
+                                        outcome.steps,
+                                    )
+                                    await self._repo.record_contract_evidence(
+                                        run_id, evidence, assessments, lease_grant=execution_grant
+                                    )
+                                except asyncio.CancelledError:
+                                    raise
+                                except Exception as exc:
+                                    log.warning(
+                                        "Contract evidence capture unavailable for run %s (%s)",
+                                        run_id, type(exc).__name__,
+                                    )
                     if execution_grant is not None:
                         active_browser.pop(run_id, None)
                     log_memory("run.after_session_close", run_id=run_id)
