@@ -21,9 +21,9 @@ export default function ContractReview({
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Verification contract</p>
           <h2 id="contract-review-title" className="mt-1 text-lg font-semibold text-gray-950">Review before execution</h2>
-          <p className="mt-1 text-sm text-gray-600">Check exactly what TestFlow will verify. Confirming this contract does not start a browser run.</p>
+          <p className="mt-1 text-sm text-gray-600">Check exactly what TestFlow will verify. The browser starts only after you confirm and start this run.</p>
         </div>
-        <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Not executed</span>
+        <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">{confirmed ? "Confirmed" : "Awaiting confirmation"}</span>
       </div>
 
       <div className="mt-5 space-y-3">
@@ -70,20 +70,16 @@ export default function ContractReview({
         </div>
       </div>
 
-      {confirmed ? (
-        <div role="status" aria-live="polite" className="mt-5 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm font-medium text-teal-950">
-          Contract confirmed. Execution is not enabled yet.
-        </div>
-      ) : (
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {!confirmed && (
           <button type="button" onClick={onCancel} disabled={busy} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60">
             Cancel
           </button>
-          <button type="button" onClick={onConfirm} disabled={busy || !contract.contract_sha256} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60">
-            {busy ? "Confirming..." : "Confirm contract"}
-          </button>
-        </div>
-      )}
+        )}
+        <button type="button" onClick={onConfirm} disabled={busy || !contract.contract_sha256} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60">
+          {busy ? (confirmed ? "Starting run..." : "Confirming & starting...") : (confirmed ? "Retry starting run" : "Confirm & Run")}
+        </button>
+      </div>
     </section>
   );
 }
