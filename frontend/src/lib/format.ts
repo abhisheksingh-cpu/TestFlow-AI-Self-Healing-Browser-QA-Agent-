@@ -42,6 +42,8 @@ export function statusLabel(status: RunStatus, hasBug?: boolean): string {
       return "Cancelled";
     case "needs_approval":
       return "Needs approval";
+    case "needs_credentials":
+      return "Access required";
     case "running":
       return "Running";
     default:
@@ -50,7 +52,7 @@ export function statusLabel(status: RunStatus, hasBug?: boolean): string {
 }
 
 export function isActive(status: RunStatus | null): boolean {
-  return status === "queued" || status === "running" || status === "needs_approval";
+  return status === "queued" || status === "running" || status === "needs_approval" || status === "needs_credentials";
 }
 
 /** The API sends UTC times without a zone marker ("2026-11-18T06:39:32"). Treat them as UTC. */
