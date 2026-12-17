@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import RunForm from "@/components/RunForm";
-import RunView from "@/components/RunView";
-import { ApiError, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ApiError, cancelRun, createRun, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
+import { useRuns } from "@/hooks/useRuns";
+import Screenshot from "@/components/Screenshot";
+import StatusBadge from "@/components/StatusBadge";
+import ApprovalBanner from "@/components/ApprovalBanner";
+import { describeStep, timeAgo } from "@/lib/format";
 
 export default function Home() {
   const config = useConfig();
@@ -17,7 +20,12 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("My workspace");
   const [authError, setAuthError] = useState("");
-  const [runId, setRunId] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const [goal, setGoal] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selectedRun, setSelectedRun] = useState<string | null>(null);
+  const [rightTab, setRightTab] = useState<"browser" | "console" | "network">("browser");
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -25,14 +33,9 @@ export default function Home() {
     try {
       setAccount(await getAccountSession());
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        setAccount(null);
-      } else {
-        setSessionError(error instanceof Error ? error.message : "Could not connect to TestFlow.");
-      }
-    } finally {
-      setSessionReady(true);
-    }
+      if (error instanceof ApiError && error.status === 401) setAccount(null);
+      else setSessionError(error instanceof Error ? error.message : "Could not connect to TestFlow.");
+    } finally { setSessionReady(true); }
   }, []);
 
   useEffect(() => {
@@ -41,91 +44,151 @@ export default function Home() {
   }, [config, checkSession]);
 
   const hasAccess = config?.demo_mode === true || (sessionReady && account !== null);
-  const runState = useRunStream(hasAccess ? runId : null);
+  const { runs, refresh } = useRuns(5000, hasAccess);
+  const runState = useRunStream(hasAccess ? selectedRun : null, refresh);
+  const active = runState.status === "running" || runState.status === "queued" || runState.status === "needs_approval";
+  const latestScreenshot = runState.live?.screenshotUrl || [...runState.steps].reverse().find((step) => step.screenshot_url)?.screenshot_url || "";
+  const recentRuns = useMemo(() => runs.slice(0, 30), [runs]);
 
-  async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAuthError("");
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setAuthError("");
     try {
-      const result = authMode === "login"
-        ? await loginAccount(email, password)
-        : await registerAccount(email, password, workspaceName);
-      setAccount(result);
-      setPassword("");
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "Could not sign in.");
-    }
+      const result = authMode === "login" ? await loginAccount(email, password) : await registerAccount(email, password, workspaceName);
+      setAccount(result); setPassword("");
+    } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not sign in."); }
+  }
+
+  async function startRun(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setFormError("");
+    let target: URL;
+    try { target = new URL(url.trim()); } catch { setFormError("Enter a complete website URL, including https://"); return; }
+    if (!["http:", "https:"].includes(target.protocol)) { setFormError("Only public HTTP and HTTPS websites are supported."); return; }
+    if (goal.trim().length < 10) { setFormError("Describe the task in at least 10 characters."); return; }
+    if (goal.trim().length > 500) { setFormError("Keep the task under 500 characters."); return; }
+    setBusy(true);
+    try {
+      const result = await createRun({ url: target.toString(), goal: goal.trim(), max_steps: 20 });
+      setSelectedRun(result.run_id);
+      void refresh();
+    } catch (error) { setFormError(error instanceof Error ? error.message : "Could not start the browser."); }
+    finally { setBusy(false); }
   }
 
   async function signOut() {
-    try {
-      await logoutAccount();
-    } finally {
-      setAccount(null);
-      setRunId(null);
-    }
+    try { await logoutAccount(); } finally { setAccount(null); setSelectedRun(null); }
   }
 
-  if (!config || (!config.demo_mode && !sessionReady)) {
-    return <main className="mx-auto max-w-3xl p-8 text-base">Loading TestFlow...</main>;
-  }
-
-  if (sessionError) {
-    return (
-      <main className="mx-auto max-w-xl p-8">
-        <h1 className="text-2xl font-semibold">TestFlow</h1>
-        <p className="mt-3" role="alert">{sessionError}</p>
-        <button className="mt-4 rounded border px-4 py-2" onClick={() => void checkSession()}>Try again</button>
-      </main>
-    );
-  }
-
-  if (!config.demo_mode && !account) {
-    return (
-      <main className="mx-auto max-w-md p-8">
-        <h1 className="text-2xl font-semibold">TestFlow</h1>
-        <p className="mt-2 text-gray-600">AI browser QA agent</p>
-        <h2 className="mt-8 text-xl font-semibold">{authMode === "login" ? "Sign in" : "Create account"}</h2>
-        <form onSubmit={submitAuth} className="mt-4 space-y-3">
-          <label className="block text-sm font-medium" htmlFor="email">Email</label>
-          <input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded border p-3" />
-          {authMode === "register" && <>
-            <label className="block text-sm font-medium" htmlFor="workspace">Workspace name</label>
-            <input id="workspace" required value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} className="w-full rounded border p-3" />
-          </>}
-          <label className="block text-sm font-medium" htmlFor="password">Password</label>
-          <input id="password" type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} className="w-full rounded border p-3" />
-          {authError && <p role="alert" className="text-red-700">{authError}</p>}
-          <button type="submit" className="w-full rounded bg-black px-4 py-3 text-white">{authMode === "login" ? "Sign in" : "Create account"}</button>
-        </form>
-        <button className="mt-4 text-sm underline" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }}>
-          {authMode === "login" ? "Create an account" : "Back to sign in"}
-        </button>
-      </main>
-    );
-  }
+  if (!config || (!config.demo_mode && !sessionReady)) return <main className="tf-loading">Loading TestFlow...</main>;
+  if (sessionError) return <main className="tf-auth"><h1>TestFlow</h1><p role="alert">{sessionError}</p><button onClick={() => void checkSession()}>Try again</button></main>;
+  if (!config.demo_mode && !account) return (
+    <main className="tf-auth">
+      <h1>testflow</h1><p>AI browser agent</p><h2>{authMode === "login" ? "Sign in" : "Create account"}</h2>
+      <form onSubmit={submitAuth}>
+        <label>Email<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        {authMode === "register" && <label>Workspace name<input required value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} /></label>}
+        <label>Password<input type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        {authError && <p role="alert">{authError}</p>}<button type="submit">{authMode === "login" ? "Sign in" : "Create account"}</button>
+      </form>
+      <button className="tf-auth-switch" onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}>{authMode === "login" ? "Create an account" : "Back to sign in"}</button>
+    </main>
+  );
 
   return (
-    <main className="mx-auto max-w-4xl space-y-8 p-6 sm:p-10">
-      <header className="flex items-center justify-between border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-semibold">TestFlow</h1>
-          <p className="text-sm text-gray-600">AI browser QA agent</p>
+    <main className="tf-momentic">
+      <aside className="tf-left">
+        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); }}>testflow <span>⌄</span></button>
+        <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
+        <div className="tf-team"><span>‹</span><b>{account?.workspace.name || "Workspace"}</b></div>
+        <nav className="tf-side-nav">
+          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
+          <button onClick={() => setSelectedRun(null)}>▣ <span>Sessions</span></button>
+          <button disabled>⑂ <span>Pull requests</span></button>
+          <button disabled>◌ <span>Findings</span></button>
+          <button disabled>◷ <span>Schedules</span></button>
+        </nav>
+        <div className="tf-session-list">
+          <div className="tf-session-heading">Your sessions <span>☷</span></div>
+          {recentRuns.map((run) => (
+            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => setSelectedRun(run.id)}>
+              <span className="tf-session-title">{run.goal}</span><small>{run.status} · Web <span>{timeAgo(run.created_at)}</span></small>
+            </button>
+          ))}
+          {!recentRuns.length && <p className="tf-empty-sessions">Your runs will appear here.</p>}
         </div>
-        {account && <button onClick={() => void signOut()} className="text-sm underline">Sign out</button>}
-      </header>
+        <div className="tf-left-bottom">
+          <div><b>Usage</b><span>Billing</span></div><div className="tf-usage-line"><i /></div><div><button disabled>⚙ Settings</button></div>
+          <button disabled>ⓘ Help & updates</button>
+          {account && <button onClick={() => void signOut()}>Sign out</button>}
+        </div>
+      </aside>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Test a website</h2>
-        <RunForm onCreated={setRunId} />
+      <section className="tf-center">
+        <header className="tf-session-top">
+          <div className="tf-session-name"><span className="tf-status-dot" />{runState.goal || goal || "New browser session"} <span className="tf-web-chip">◎ Web</span></div>
+          <div className="tf-top-meta">{runState.outcome?.est_cost_usd != null ? "$" + runState.outcome.est_cost_usd.toFixed(4) : ""} <button disabled>⋯</button></div>
+        </header>
+        <div className="tf-conversation">
+          {!selectedRun && (
+            <div className="tf-welcome"><h1>What should I do on the web?</h1><p>Give TestFlow a website and a task. It will use the browser and show each action as it happens.</p></div>
+          )}
+          {selectedRun && (
+            <div className="tf-run-feed">
+              <div className="tf-user-prompt">{runState.goal || goal || "Starting browser task..."}</div>
+              <div className="tf-feed-line"><span>◇</span><div><b>Browser session</b><p>Opened {runState.url || url || "the requested website"}</p></div></div>
+              {runState.steps.map((step) => (
+                <div className="tf-feed-line" key={step.index}>
+                  <span className="tf-play">▷</span><div className="tf-feed-content">
+                    <div className="tf-step-heading">{describeStep(step)} {step.status === "failed" ? <em>Failed</em> : step.healed ? <em>Recovered</em> : null}</div>
+                    {step.reasoning && <p>{step.reasoning}</p>}
+                    {step.error && <p className="tf-error-text">{step.error}</p>}
+                    {step.evidence && <p className="tf-evidence">Verified: {step.evidence}</p>}
+                  </div>
+                </div>
+              ))}
+              {runState.live && (
+                <div className="tf-feed-line tf-working"><span>▷</span><div><b>{runState.live.action ? describeStep({action:runState.live.action.action,element_label:runState.live.action.element_label,value_display:runState.live.action.value}) : "Observing the page and planning the next action"}</b><p>{runState.live.action?.reasoning || "Reading the current page..."}</p></div></div>
+              )}
+              {runState.approval && <ApprovalBanner runId={selectedRun} approval={runState.approval} />}
+              {runState.outcome && <div className="tf-final"><StatusBadge status={runState.outcome.status} /><b>{runState.outcome.summary}</b><small>{runState.outcome.steps} steps · {runState.outcome.heals} recoveries · {runState.outcome.duration_seconds.toFixed(1)} seconds</small></div>}
+              {runState.connection === "reconnecting" && <p className="tf-muted">Reconnecting to browser session...</p>}
+              {runState.connection === "closed" && active && <p className="tf-error-text">The live event stream closed. Check the session or start another run.</p>}
+            </div>
+          )}
+        </div>
+        <form className="tf-composer" onSubmit={startRun}>
+          {!selectedRun && <label className="tf-url-field">Website URL<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
+          <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder={selectedRun ? "Message TestFlow to steer it..." : "Tell TestFlow what to do on this website..."} rows={2} />
+          {formError && <p role="alert" className="tf-form-error">{formError}</p>}
+          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || !goal.trim()} aria-label="Start browser task">{busy ? "…" : active ? "■" : "↑"}</button></div>
+        </form>
       </section>
 
-      {runId && (
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Execution</h2>
-          <RunView state={runState} />
-        </section>
-      )}
+      <section className="tf-right">
+        <div className="tf-right-tabs">
+          <button className={rightTab === "browser" ? "selected" : ""} onClick={() => setRightTab("browser")}>▣ Mo’s screen</button>
+          <button className={rightTab === "console" ? "selected" : ""} onClick={() => setRightTab("console")}>Console {runState.steps.length || ""}</button>
+          <button className={rightTab === "network" ? "selected" : ""} onClick={() => setRightTab("network")}>Network</button>
+        </div>
+        {rightTab === "browser" ? (
+          <div className="tf-browser-panel">
+            <h2>Mo’s screen</h2>
+            <div className="tf-browser-frame">
+              <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.live?.screenshotUrl || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
+              {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
+            </div>
+            <div className="tf-devtools">
+              <div className="tf-devtools-tabs"><button className="selected">Console</button><button>Network</button></div>
+              <div className="tf-log-filter">⌕ <span>Browser activity</span></div>
+              <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>Level</span><span>Message</span></div>
+                {runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>)}
+                {!runState.steps.length && <p>No browser events yet.</p>}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="tf-console-panel"><h2>{rightTab === "console" ? "Console" : "Network"}</h2><p>{rightTab === "console" ? "Browser console instrumentation is not yet exposed by the current backend." : "Network request instrumentation is not yet exposed by the current backend."}</p><p>Execution actions and page screenshots are available in the session timeline.</p></div>
+        )}
+      </section>
     </main>
   );
 }
