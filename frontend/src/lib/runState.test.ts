@@ -56,3 +56,16 @@ test("unknown events and an action without an observation are ignored", () => {
   assert.equal(applyEvent(initialRunState, "something_new", {}), initialRunState);
   assert.equal(applyEvent(initialRunState, "action", { action: "click" }), initialRunState);
 });
+
+test("access-required event pauses the run without retaining credential values", () => {
+  let s = applyEvent(initialRunState, "access_required", {
+    title: "Sign in to continue",
+    url: "https://example.com/login",
+    fields: [{ name: "email", label: "Email", type: "text" }, { name: "password", label: "Password", type: "password" }],
+  });
+  assert.equal(s.status, "needs_credentials");
+  assert.equal(s.accessRequest?.url, "https://example.com/login");
+  s = applyEvent(s, "access_resolved", { field_names: ["email", "password"] });
+  assert.equal(s.status, "running");
+  assert.equal(s.accessRequest, null);
+});

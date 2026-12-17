@@ -1,6 +1,6 @@
 /** Shapes of the data the TestFlow API sends. They mirror the backend's Pydantic models. */
 
-export type RunStatus = "queued" | "running" | "needs_approval" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
+export type RunStatus = "queued" | "running" | "needs_approval" | "needs_credentials" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
 export interface StepRecord {
   index: number; action: string; element_ref: number | null; element_label: string;
   locator_used: string | null; value_display: string | null; reasoning: string;
@@ -22,10 +22,11 @@ export interface RunSummary {
   reason_code?: string | null; verdict_version?: number | null; requirement_results?: RequirementResult[];
 }
 export interface PendingApproval { index: number; action: string; element_label: string; reasoning: string; }
+export interface AccessRequest { title: string; url: string; fields: Array<{ name: string; label: string; type: string }>; }
 export interface CreateRunBody { url: string; goal: string; credentials?: Record<string, string>; max_steps?: number; }
 export interface ScenarioInfo { id: string; title: string; description: string; goal: string; }
 export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: ScenarioInfo[]; }
-export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "run_finished"] as const;
+export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "access_required", "access_resolved", "run_finished"] as const;
 export interface SavedTest { id: string; name: string; url: string; goal: string; created_at: string; }
 export interface TestSuite { id: string; name: string; test_ids: string[]; created_at: string; }
 export type SuiteExecutionStatus = "queued" | "running" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});

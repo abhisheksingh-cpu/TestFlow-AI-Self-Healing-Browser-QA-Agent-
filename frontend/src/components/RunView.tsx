@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cancelRun } from "@/lib/api";
+import type { FormEvent } from "react";
+import { cancelRun, submitRunCredentials } from "@/lib/api";
 import { describeStep, isActive } from "@/lib/format";
 import type { RunState } from "@/lib/runState";
 import ApprovalBanner from "./ApprovalBanner";
@@ -19,6 +20,9 @@ const CONNECTION_TEXT = {
 
 export default function RunView({ state }: { state: RunState }) {
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const [credentialError, setCredentialError] = useState<string | null>(null);
+  const [credentialBusy, setCredentialBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const active = isActive(state.status);
 
@@ -46,6 +50,21 @@ export default function RunView({ state }: { state: RunState }) {
   }
 
   const connectionText = CONNECTION_TEXT[state.connection];
+
+  async function submitCredentials(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!state.runId || !state.accessRequest) return;
+    setCredentialBusy(true);
+    setCredentialError(null);
+    try {
+      await submitRunCredentials(state.runId, credentials);
+      setCredentials({});
+    } catch (err) {
+      setCredentialError(err instanceof Error ? err.message : "Could not submit credentials");
+    } finally {
+      setCredentialBusy(false);
+    }
+  }
 
   return (
     <section aria-labelledby="run-title" className="rounded-xl border border-gray-200 bg-white p-5">
@@ -75,6 +94,35 @@ export default function RunView({ state }: { state: RunState }) {
       {cancelError && <div className="mt-3"><ErrorBanner message={cancelError} /></div>}
       <div className="mt-3">
         {state.approval && <ApprovalBanner runId={state.runId} approval={state.approval} />}
+        {state.accessRequest && (
+          <form onSubmit={submitCredentials} className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <h3 className="font-semibold text-amber-950">Access required</h3>
+            <p className="mt-1 text-sm text-amber-900">The browser reached a sign-in page. Enter the credentials needed for this website to continue the same session.</p>
+            <p className="mt-1 break-all text-xs text-amber-900">{state.accessRequest.url}</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {state.accessRequest.fields.map(field => (
+                <label key={field.name} className="grid gap-1 text-sm font-medium">
+                  {field.label}
+                  <input
+                    type={field.type === "password" ? "password" : "text"}
+                    autoComplete={field.type === "password" ? "current-password" : "username"}
+                    value={credentials[field.name] ?? ""}
+                    onChange={event => setCredentials(current => ({ ...current, [field.name]: event.target.value }))}
+                    required
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-2"
+                  />
+                </label>
+              ))}
+            </div>
+            {credentialError && <p role="alert" className="mt-2 text-sm text-red-700">{credentialError}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={credentialBusy || state.status !== "needs_credentials"} className="rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {credentialBusy ? "Submitting…" : "Continue session"}
+              </button>
+              <span className="text-xs text-amber-900">Credentials are sent directly to this live run and are not added to session events or reports.</span>
+            </div>
+          </form>
+        )}
       </div>
 
       {state.status === "queued" && state.steps.length === 0 && (

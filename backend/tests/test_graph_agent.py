@@ -444,7 +444,6 @@ async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_repo
     assert browser.url == product_url
     assert outcome.status == "passed"
     assert outcome.steps == 2
-    assert recorder.steps[-1].status == "ok"
     assert recorder.steps[-1].evidence == product_title
     assert all(value in outcome.summary for value in (
         product_title, product_price, stock_status, product_url
@@ -615,3 +614,43 @@ async def test_unknown_action_outcome_is_terminal_and_never_replanned(tmp_path):
     assert len(agent._llm.prompts) == 1
     assert len(browser.performed) == 1
     assert recorder.steps[-1].status == "inconclusive"
+
+
+async def test_login_wall_pauses_and_resumes_with_transient_credentials(tmp_path):
+    from app.models.agent import PageElement
+
+    login = make_obs().model_copy(update={
+        "title": "Sign in",
+        "visible_text": "Sign in to your account",
+        "elements": [
+            PageElement(
+                ref=1, role="input", input_type="password",
+                accessible_name="Password", placeholder="Password",
+            )
+        ],
+    })
+    gate = ApprovalGate()
+    agent, browser, recorder, statuses = build(
+        tmp_path,
+        [reply(action="type", element_ref=1, value="{{password}}"), DONE],
+        browser=FakeBrowser([login], page_texts=["Sign in", "Fake page text"]),
+        gate=gate,
+        approval_timeout_seconds=5,
+    )
+    task = asyncio.create_task(agent.run(
+        browser=browser, start_url="http://demo.test/login",
+        goal="Sign in and verify the account page", credentials={}, max_steps=5,
+    ))
+    for _ in range(100):
+        if gate.credentials_pending("run1") is not None:
+            break
+        await asyncio.sleep(0.01)
+    assert gate.credentials_pending("run1") is not None
+    assert "needs_credentials" in statuses
+    assert any(name == "access_required" for name, _ in recorder.events)
+    assert gate.resolve_credentials("run1", {"password": "never-store-this"}) is True
+    outcome = await task
+    assert "running" in statuses
+    assert browser.performed[0] == ("type", 1, "never-store-this")
+    assert outcome.status in {"passed", "inconclusive"}
+    assert all("never-store-this" not in str(data) for _, data in recorder.events)

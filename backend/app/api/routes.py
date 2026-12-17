@@ -36,6 +36,7 @@ from app.llm.base import LLMError
 from app.models.api import (
     AppConfig,
     ApprovalDecision,
+    CredentialSubmission,
     AssistantChatRequest,
     AssistantChatResponse,
     AssistantPlanRequest,
@@ -72,7 +73,7 @@ SuiteId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 SuiteExecutionId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 POLL_SECONDS = 0.5
 KEEPALIVE_EVERY = 30
-ACTIVE = ("queued", "running", "needs_approval")
+ACTIVE = ("queued", "running", "needs_approval", "needs_credentials")
 
 
 @router.get("/config", response_model=AppConfig)
@@ -779,6 +780,21 @@ async def decide_approval(run_id: RunId, body: ApprovalDecision, request: Reques
         raise HTTPException(status_code=409, detail="No approval pending for this run")
     await record_activity(request.app.state.sessions, "run_action_approval", details={"run_id": run_id, "approved": body.approved})
     return {"approved": body.approved}
+
+
+@router.post("/runs/{run_id}/credentials")
+async def submit_run_credentials(
+    run_id: RunId,
+    body: CredentialSubmission,
+    gate: ApprovalGate = Depends(get_gate),
+    repo: RunRepository = Depends(get_repo),
+) -> dict:
+    """Send credentials directly to the live run task; values are not persisted or emitted."""
+    if await repo.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not gate.resolve_credentials(run_id, body.credentials):
+        raise HTTPException(status_code=409, detail="This run is not waiting for credentials")
+    return {"accepted": True, "field_names": sorted(body.credentials)}
 
 
 async def _finished_run(repo: RunRepository, run_id: str) -> RunDetail:

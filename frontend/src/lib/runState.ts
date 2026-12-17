@@ -3,7 +3,7 @@
  * Events are replayed from the start whenever the page reconnects, so every update here must be
  * safe to apply twice (steps are stored by index, not appended).
  */
-import type { Outcome, PendingApproval, RunStatus, StepRecord } from "./types";
+import type { AccessRequest, Outcome, PendingApproval, RunStatus, StepRecord } from "./types";
 
 export type Connection = "idle" | "connecting" | "live" | "reconnecting" | "closed";
 
@@ -22,6 +22,7 @@ export interface RunState {
   steps: StepRecord[];
   live: LiveStep | null; // the step being worked on right now
   approval: PendingApproval | null;
+  accessRequest: AccessRequest | null;
   outcome: Outcome | null;
   connection: Connection;
 }
@@ -34,6 +35,7 @@ export const initialRunState: RunState = {
   steps: [],
   live: null,
   approval: null,
+  accessRequest: null,
   outcome: null,
   connection: "idle",
 };
@@ -87,9 +89,13 @@ export function applyEvent(state: RunState, name: string, data: Record<string, u
       return { ...state, status: "needs_approval", approval: data as unknown as PendingApproval };
     case "approval_result":
       return { ...state, status: "running", approval: null };
+    case "access_required":
+      return { ...state, status: "needs_credentials", accessRequest: data as unknown as AccessRequest };
+    case "access_resolved":
+      return { ...state, status: "running", accessRequest: null };
     case "run_finished": {
       const outcome = data as unknown as Outcome;
-      return { ...state, status: outcome.status, outcome, live: null, approval: null };
+      return { ...state, status: outcome.status, outcome, live: null, approval: null, accessRequest: null };
     }
     default:
       return state;

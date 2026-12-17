@@ -1240,8 +1240,9 @@ class RunRepository:
         execution completion race across async tasks or server workers.
         """
         allowed_sources = {
-            "running": ("queued", "running", "needs_approval"),
+            "running": ("queued", "running", "needs_approval", "needs_credentials"),
             "needs_approval": ("running",),
+            "needs_credentials": ("running",),
         }
         sources = allowed_sources.get(status)
         if sources is None:
@@ -1429,7 +1430,7 @@ class RunRepository:
                     RunRow.recovery_epoch == epoch,
                     RunRow.recovery_claim_token == token,
                     RunRow.recovery_lease_expires_at > now,
-                    RunRow.status.in_(("queued", "running", "needs_approval")),
+                    RunRow.status.in_(("queued", "running", "needs_approval", "needs_credentials")),
                     ((RunRow.workspace_id == "legacy") | (current_workspace & current_membership)),
                 ).values(
                     recovery_claimed_at=now,
@@ -1880,7 +1881,7 @@ class RunRepository:
         """After a crash/restart, runs still marked queued/running will never finish. Close them."""
         async with self._sessions() as session:
             result = await session.execute(
-                select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval"]), RunRow.dispatch_mode == "legacy")
+                select(RunRow).where(RunRow.status.in_(["queued", "running", "needs_approval", "needs_credentials"]), RunRow.dispatch_mode == "legacy")
             )
             rows = list(result.scalars())
             closed = 0

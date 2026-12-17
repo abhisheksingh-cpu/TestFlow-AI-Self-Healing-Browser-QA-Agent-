@@ -5,6 +5,7 @@ const STYLES: Partial<Record<RunStatus, string>> = {
   queued: "border-neutral-300 bg-white text-neutral-600",
   running: "border-neutral-950 bg-neutral-950 text-white",
   needs_approval: "border-neutral-500 bg-neutral-100 text-neutral-950",
+  needs_credentials: "border-amber-400 bg-amber-50 text-amber-950",
   passed: "border-green-800 bg-green-700 text-white ring-1 ring-green-800/30",
   failed: "border-red-700 bg-red-100 text-red-950 ring-1 ring-red-700/30",
   error: "border-red-800 bg-red-800 text-white ring-1 ring-red-900",
