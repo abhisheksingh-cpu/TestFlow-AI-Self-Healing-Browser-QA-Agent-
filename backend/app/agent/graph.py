@@ -180,6 +180,7 @@ def _first_product_link(observation: Observation) -> PageElement | None:
 class AgentState(TypedDict, total=False):
     goal: str
     task_objectives: list[dict]
+    semantic_plan: list[dict]
     step_index: int  # steps handed out so far (one step = one action)
     max_steps: int
     observation: dict
@@ -246,6 +247,7 @@ class GraphAgent(Agent):
             {
                 "goal": goal,
                 "task_objectives": build_objective_ledger(goal),
+                "semantic_plan": [],
                 "step_index": 0,
                 "max_steps": max_steps,
                 "plan": [],
@@ -594,6 +596,7 @@ class GraphAgent(Agent):
             prompt = build_prompt(
                 goal=state["goal"],
                 objective_ledger=state.get("task_objectives", []),
+                semantic_plan=state.get("semantic_plan", []),
                 observation=observation,
                 verified_facts=verified_facts,
                 history=history,
@@ -657,6 +660,7 @@ class GraphAgent(Agent):
                 }
             return {
                 "plan": [a.model_dump() for a in actions],
+                "semantic_plan": semantic_plan,
                 "plan_pos": 0,
                 "planning_failures": 0,
                 "requested_category_url": requested_category_url,
