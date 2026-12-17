@@ -438,3 +438,38 @@ def test_credential_submission_rejects_unexpected_field_names(tmp_path):
             json={"credentials": {"password value": "secret"}},
         )
         assert response.status_code == 422
+
+
+def test_account_preferences_are_persisted_for_the_authenticated_workspace(tmp_path):
+    with api(tmp_path, []) as client:
+        registered = client.post("/api/auth/register", json={
+            "email": "preferences@example.test",
+            "password": "initial-password-123",
+            "workspace_name": "Preferences workspace",
+        })
+        assert registered.status_code == 201
+        client.cookies.set("testflow_session", registered.cookies["testflow_session"], domain="testserver", path="/")
+        payload = {
+            "profile": {"firstName": "Abhi", "lastName": "Singh"},
+            "preferences": {
+                "toggles": {"run-complete": True, "weekly": False},
+                "selects": {"successful-heal": "Pull request"},
+            },
+        }
+        saved = client.put("/api/auth/preferences", json=payload)
+        assert saved.status_code == 200
+        assert saved.json()["saved"] is True
+        assert client.get("/api/auth/preferences").json() == payload
+
+
+def test_account_preferences_require_authentication_and_validate_shape(tmp_path):
+    with api(tmp_path, []) as client:
+        assert client.get("/api/auth/preferences").status_code == 401
+        registered = client.post("/api/auth/register", json={
+            "email": "preferences-invalid@example.test",
+            "password": "initial-password-123",
+            "workspace_name": "Preferences workspace",
+        })
+        client.cookies.set("testflow_session", registered.cookies["testflow_session"], domain="testserver", path="/")
+        assert client.put("/api/auth/preferences", json={"secrets": {"password": "not-allowed"}}).status_code == 422
+        assert client.put("/api/auth/preferences", json={"profile": [], "preferences": {}}).status_code == 422
