@@ -629,7 +629,10 @@ class GraphAgent(Agent):
                         max_actions=batch,
                     )
                     actions = plan.actions[: max_steps - state["step_index"]]  # never plan past the limit
-                    update: dict = {"output": {"actions": [a.model_dump(exclude_none=True) for a in actions]}}
+                    semantic_plan = state.get("semantic_plan", [])
+                    if not semantic_plan and plan.task_plan:
+                        semantic_plan = [item.model_dump() for item in plan.task_plan]
+                    update: dict = {"output": {"task_plan": semantic_plan, "actions": [a.model_dump(exclude_none=True) for a in actions]}}
                     if metrics:
                         update["usage_details"] = {
                             "input": metrics.input_tokens - tokens_before[0],
