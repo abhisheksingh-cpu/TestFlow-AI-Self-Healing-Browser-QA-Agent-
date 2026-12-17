@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ApiError, cancelRun, createRun, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { ApiError, cancelRun, createRun, fetchRunRecording, deleteRunRecording, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -28,6 +28,8 @@ export default function Home() {
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
   const [logFilter, setLogFilter] = useState("");
+  const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
+  const [recordingLoading, setRecordingLoading] = useState(false);
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -50,6 +52,33 @@ export default function Home() {
   const runState = useRunStream(hasAccess ? selectedRun : null, refresh);
   const active = runState.status === "running" || runState.status === "queued" || runState.status === "needs_approval";
   const latestScreenshot = runState.live?.screenshotUrl || [...runState.steps].reverse().find((step) => step.screenshot_url)?.screenshot_url || "";
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setRecordingUrl(null);
+    const terminal = ["passed", "failed", "error", "cancelled"].includes(runState.status);
+    if (selectedRun && terminal) {
+      setRecordingLoading(true);
+      void fetchRunRecording(selectedRun).then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setRecordingUrl(objectUrl);
+      }).catch(() => {
+        if (!cancelled) setRecordingUrl(null);
+      }).finally(() => {
+        if (!cancelled) setRecordingLoading(false);
+      });
+    } else {
+      setRecordingLoading(false);
+    }
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedRun, runState.status]);
+  useEffect(() => {
+    return () => { if (selectedRun) void deleteRunRecording(selectedRun).catch(() => undefined); };
+  }, [selectedRun]);
   const recentRuns = useMemo(() => runs.slice(0, 30), [runs]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -204,7 +233,7 @@ export default function Home() {
               <h2>TestFlow’s screen</h2>
               <div className="tf-browser-frame">
                 <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
-                {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
+                {recordingUrl ? <video className="tf-browser-video" src={recordingUrl} controls playsInline preload="metadata" aria-label="Temporary recording of this browser task" /> : latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>{recordingLoading ? "Preparing task recording…" : "Your browser will appear here"}</b><p>{recordingLoading ? "Finalizing the temporary browser recording." : "Start a session to watch TestFlow browse a website."}</p></div>}
               </div>
               <div className="tf-devtools">
                 <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
