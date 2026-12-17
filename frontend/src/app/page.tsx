@@ -25,7 +25,8 @@ export default function Home() {
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<"browser" | "console" | "network">("browser");
+  const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
+  const [devTab, setDevTab] = useState<"console" | "network">("console");
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -125,7 +126,7 @@ export default function Home() {
       <section className="tf-center">
         <header className="tf-session-top">
           <div className="tf-session-name"><span className="tf-status-dot" />{runState.goal || goal || "New browser session"} <span className="tf-web-chip">◎ Web</span></div>
-          <div className="tf-top-meta">{runState.outcome?.est_cost_usd != null ? "$" + runState.outcome.est_cost_usd.toFixed(4) : ""} <button disabled>⋯</button></div>
+          <div className="tf-top-meta">{runState.outcome?.est_cost_usd != null ? "$" + runState.outcome.est_cost_usd.toFixed(4) : ""} {active && selectedRun && <button className="tf-stop-run" onClick={() => void cancelRun(selectedRun).catch(() => undefined)} title="Stop browser run">■</button>} <button disabled>⋯</button></div>
         </header>
         <div className="tf-conversation">
           {!selectedRun && (
@@ -157,36 +158,37 @@ export default function Home() {
         </div>
         <form className="tf-composer" onSubmit={startRun}>
           {!selectedRun && <label className="tf-url-field">Website URL<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
-          <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder={selectedRun ? "Message TestFlow to steer it..." : "Tell TestFlow what to do on this website..."} rows={2} />
+          <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} disabled={active} placeholder={active ? "TestFlow is working in the browser..." : "Message TestFlow to start a browser task..."} rows={2} />
           {formError && <p role="alert" className="tf-form-error">{formError}</p>}
-          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || !goal.trim()} aria-label="Start browser task">{busy ? "…" : active ? "■" : "↑"}</button></div>
+          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || !goal.trim()} aria-label="Start browser task">{busy ? "…" : "↑"}</button></div>
         </form>
       </section>
 
       <section className="tf-right">
         <div className="tf-right-tabs">
-          <button className={rightTab === "browser" ? "selected" : ""} onClick={() => setRightTab("browser")}>▣ Mo’s screen</button>
-          <button className={rightTab === "console" ? "selected" : ""} onClick={() => setRightTab("console")}>Console {runState.steps.length || ""}</button>
-          <button className={rightTab === "network" ? "selected" : ""} onClick={() => setRightTab("network")}>Network</button>
+          <button className={rightTab === "agents" ? "selected" : ""} onClick={() => setRightTab("agents")}>♙ Agents</button>
+          <button className={rightTab === "tests" ? "selected" : ""} onClick={() => setRightTab("tests")}>☑ Test cases</button>
+          <button className={rightTab === "bugs" ? "selected" : ""} onClick={() => setRightTab("bugs")}>⚙ Bugs</button>
+          <button className={rightTab === "screen" ? "selected" : ""} onClick={() => setRightTab("screen")}>▣ TestFlow’s screen</button>
         </div>
-        {rightTab === "browser" ? (
+        {rightTab === "screen" ? (
           <div className="tf-browser-panel">
-            <h2>Mo’s screen</h2>
+            <h2>TestFlow’s screen</h2>
             <div className="tf-browser-frame">
               <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.live?.screenshotUrl || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
               {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
             </div>
             <div className="tf-devtools">
-              <div className="tf-devtools-tabs"><button className="selected">Console</button><button>Network</button></div>
-              <div className="tf-log-filter">⌕ <span>Browser activity</span></div>
-              <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>Level</span><span>Message</span></div>
-                {runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>)}
-                {!runState.steps.length && <p>No browser events yet.</p>}
+              <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
+              <div className="tf-log-filter">⌕ <span>{devTab === "console" ? "Filter logs" : "Filter requests"}</span></div>
+              <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>{devTab === "console" ? "Level" : "Type"}</span><span>Message</span></div>
+                {devTab === "console" ? runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>) : <p>Network request details are not yet available from the browser backend.</p>}
+                {!runState.steps.length && devTab === "console" && <p>No browser events yet.</p>}
               </div>
             </div>
           </div>
         ) : (
-          <div className="tf-console-panel"><h2>{rightTab === "console" ? "Console" : "Network"}</h2><p>{rightTab === "console" ? "Browser console instrumentation is not yet exposed by the current backend." : "Network request instrumentation is not yet exposed by the current backend."}</p><p>Execution actions and page screenshots are available in the session timeline.</p></div>
+          <div className="tf-console-panel"><h2>{rightTab === "agents" ? "Agents" : rightTab === "tests" ? "Test cases" : "Bugs"}</h2><p>{rightTab === "agents" ? "The browser agent is running the current session." : rightTab === "tests" ? "Test cases can be defined through a browser task." : "Reported browser issues will appear in the run results."}</p><p>Live browser activity and evidence are available in TestFlow’s screen.</p></div>
         )}
       </section>
     </main>
