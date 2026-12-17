@@ -101,6 +101,15 @@ export default function RunView({ state }: { state: RunState }) {
           </li>
         )}
       </ol>
+      {state.outcome && (
+        <div className="mt-4 border-t border-gray-200 pt-4" role="status">
+          <h3 className="font-semibold">Final result: {state.outcome.status.toUpperCase()}</h3>
+          <p className="mt-1 text-sm text-gray-700">{state.outcome.summary}</p>
+          <p className="mt-2 text-xs text-gray-600">
+            {state.outcome.steps} steps · {state.outcome.heals} recoveries · {state.outcome.duration_seconds.toFixed(1)} seconds
+          </p>
+        </div>
+      )}
       <div ref={endRef} />
     </section>
   );
