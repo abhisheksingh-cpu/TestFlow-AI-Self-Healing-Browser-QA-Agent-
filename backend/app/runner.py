@@ -295,7 +295,7 @@ class RunManager:
                         summary="Queued execution was not started because its immutable engine inputs are invalid.",
                     )
                     continue
-                await validate_url(url, allow_private=self._settings.allow_private_urls)
+                await validate_url(url, allow_private=False)
             except (ValueError, UrlNotAllowedError) as exc:
                 await self._repo.reject_queued_attempt(
                     grant,
