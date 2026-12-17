@@ -11,10 +11,10 @@ from app.agent.contracts import EvidenceRecord, RequirementEvidenceLink, Verific
 from app.agent.verifiers import assess_requirement
 
 
-async def capture_contract_evidence(browser, contract_data: dict, run_id: str, attempt_id: str, step_sequence: int):
+async def capture_contract_evidence(browser, contract_data: dict, run_id: str, attempt_id: str, step_sequence: int, max_elements: int):
     """Build one immutable DOM snapshot and requirement-level verifier links."""
     contract = VerificationContract.model_validate(contract_data)
-    observation = await browser.observe(200)
+    observation = await browser.observe(max_elements)
     parsed = urlsplit(observation.url)
     origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
     if not origin:
