@@ -13,7 +13,7 @@ function RunDetail() {
 
   return (
     <main className="tf-section-page">
-      <a className="tf-section-back" href="/runs">← All runs</a>
+      <a className="tf-section-back" href="/runs/">← All runs</a>
       <header className="tf-section-header">
         <p className="tf-section-eyebrow">RUN DETAIL · PREVIEW</p>
         <h1>Run details</h1>

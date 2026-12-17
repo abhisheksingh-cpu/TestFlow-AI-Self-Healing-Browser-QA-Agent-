@@ -15,7 +15,7 @@ import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
 import AppShell from "@/components/AppShell";
-import HomeDashboard from "@/components/HomeDashboard";
+import RunForm from "@/components/RunForm";
 import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
@@ -156,7 +156,25 @@ export default function Home() {
 
   return (
     <AppShell active="Home">
-      <HomeDashboard />
+      <main>
+        <h1>TestFlow</h1>
+        <p>AI browser QA agent</p>
+        <h2>Start a test</h2>
+        <RunForm onCreated={handleCreated} />
+        <h2>Run activity</h2>
+        <RunView state={state} />
+        <h2>Recent runs</h2>
+        <RecentRuns
+          runs={runs}
+          loading={loading}
+          error={error}
+          selected={selected}
+          onSelect={setSelected}
+          onRetry={() => void refresh()}
+          onClearFailed={() => void handleClearFailedRuns()}
+          clearingFailed={clearingFailed}
+        />
+      </main>
     </AppShell>
   );
 }
