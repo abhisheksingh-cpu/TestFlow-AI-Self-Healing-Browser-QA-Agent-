@@ -1186,3 +1186,5 @@ body .auth-submit { background: #287747 !important; color: #ffffff !important; }
 .tf-button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:1180px){.tf-home-active{grid-template-columns:1fr}.tf-browser-panel{position:static}}
 @media(max-width:640px){.tf-browser-chrome{gap:7px;padding:0 9px}.tf-browser-page{height:340px;padding:25px 16px}.tf-page-marker h2{font-size:21px}.tf-home-active{grid-template-columns:minmax(0,1fr)}}
+
+.tf-no-claim{white-space:nowrap;font-size:10px;color:var(--tf-muted)}
