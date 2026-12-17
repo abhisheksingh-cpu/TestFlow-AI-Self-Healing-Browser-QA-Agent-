@@ -41,7 +41,7 @@ from app.db.tables import (
     utcnow,
 )
 from app.models.agent import Outcome, StepRecord
-from app.agent.contracts import VerificationContract, verify_contract_hash
+from app.agent.contracts import EvidenceRecord, RequirementEvidenceLink, VerificationContract, verify_contract_hash
 from app.models.api import (
     RunDetail,
     RunSummary,
@@ -514,6 +514,7 @@ class RunRepository:
             workspace_id = row.workspace_id or "legacy"
             actor_id = row.created_by_user_id
             membership_id = row.created_by_membership_id
+            attempt_id = row.verification_attempt_id
             if workspace_id != "legacy":
                 membership = (await session.execute(
                     select(MembershipRow.id).where(
@@ -556,6 +557,7 @@ class RunRepository:
                 "workspace_id": workspace_id,
                 "actor_id": actor_id,
                 "membership_id": membership_id,
+                "attempt_id": attempt_id,
                 "epoch": next_epoch,
                 "token": token,
                 "dispatch_mode": "queued_v1",
@@ -1572,6 +1574,68 @@ class RunRepository:
                 .limit(limit)
             )
             return [StoredEvent(r.id, r.type, r.data) for r in result.scalars()]
+
+    async def record_contract_evidence(
+        self, run_id: str, evidence, assessments, *, lease_grant: dict
+    ) -> None:
+        """Append one fenced final snapshot and its verifier assessments."""
+        async with self._sessions() as session:
+            run = await self._require_execution_lease(session, lease_grant)
+            workspace_id = run.workspace_id or "legacy"
+            contract_row = (await session.execute(
+                select(VerificationContractRow).where(
+                    VerificationContractRow.run_id == run_id,
+                    VerificationContractRow.workspace_id == workspace_id,
+                )
+            )).scalar_one_or_none()
+            if (
+                run.id != run_id
+                or not run.verification_required
+                or not run.verification_attempt_id
+                or contract_row is None
+                or evidence.run_id != run_id
+                or evidence.attempt_id != run.verification_attempt_id
+                or evidence.contract_sha256 != contract_row.contract_sha256
+            ):
+                raise ValueError("Contract evidence does not match the active run attempt")
+
+            contract = VerificationContract.model_validate(contract_row.data)
+            if not verify_contract_hash(contract) or contract.contract_sha256 != evidence.contract_sha256:
+                raise ValueError("Contract evidence fingerprint does not match the stored contract")
+            requirements = {item.requirement_id: item for item in contract.requirements}
+            for assessment in assessments:
+                requirement = requirements.get(assessment.requirement_id)
+                if (
+                    assessment.evidence_id != evidence.evidence_id
+                    or requirement is None
+                    or requirement.check is None
+                    or assessment.verifier_id != requirement.check.verifier_id
+                    or assessment.verifier_version != requirement.check.verifier_version
+                ):
+                    raise ValueError("Verifier assessment does not match the confirmed contract")
+
+            session.add(RunEvidenceRow(
+                evidence_id=evidence.evidence_id,
+                run_id=run_id,
+                workspace_id=workspace_id,
+                attempt_id=evidence.attempt_id,
+                contract_sha256=evidence.contract_sha256,
+                content_sha256=evidence.content_sha256,
+                complete=evidence.complete,
+                data=evidence.model_dump(mode="json"),
+            ))
+            for assessment in assessments:
+                session.add(RequirementAssessmentRow(
+                    id=uuid.uuid4().hex,
+                    run_id=run_id,
+                    workspace_id=workspace_id,
+                    attempt_id=evidence.attempt_id,
+                    contract_sha256=evidence.contract_sha256,
+                    requirement_id=assessment.requirement_id,
+                    verdict=assessment.verdict,
+                    data=assessment.model_dump(mode="json"),
+                ))
+            await session.commit()
 
     async def finish_run(self, run_id: str, outcome: Outcome, *, lease_grant: dict | None = None) -> None:
         """Set the final status AND append run_finished in ONE transaction,
