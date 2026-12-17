@@ -81,6 +81,8 @@ export const fetchScript = async (runId: string) => (await send(`/api/runs/${run
 export const fetchReport = async (runId: string) => (await send(`/api/runs/${runId}/report`)).text();
 export const fetchEvidenceBundle = async (runId: string): Promise<Blob> => (await send(`/api/runs/${runId}/evidence`)).blob();
 export const fetchScreenshot = async (url: string): Promise<Blob> => (await send(url)).blob();
+export const fetchRunRecording = async (runId: string): Promise<Blob> => (await send(`/api/runs/${runId}/recording`)).blob();
+export const deleteRunRecording = async (runId: string): Promise<void> => { await send(`/api/runs/${runId}/recording`, { method: "DELETE" }); };
 export const eventsUrl = (runId: string) => `${API_URL}/api/runs/${runId}/events`;
 export const listSavedTests = () => requestJson<SavedTest[]>("/api/saved-tests");
 export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal">) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
