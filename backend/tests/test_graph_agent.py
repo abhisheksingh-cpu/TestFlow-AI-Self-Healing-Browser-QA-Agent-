@@ -62,6 +62,17 @@ async def run(agent, browser, credentials=None, max_steps=10):
     )
 
 
+async def test_objective_ledger_is_in_graph_state_and_unverified_objectives_stay_inconclusive(tmp_path):
+    agent, browser, _rec, _ = build(tmp_path, [reply(action="done", summary="Profile inspected", evidence="Profile")])
+    goal = "Open the profile, then inspect the account status."
+    outcome = await agent.run(browser=browser, start_url="http://demo.test/", goal=goal, credentials={}, max_steps=4)
+    assert outcome.status == "inconclusive"
+    assert len(outcome.requirement_results) == 2
+    assert all(item.verdict == "undetermined" for item in outcome.requirement_results)
+    assert "objective-1" in agent._llm.prompts[0]
+    assert "objective-2" in agent._llm.prompts[0]
+
+
 async def test_done_without_visible_evidence_cannot_pass(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [reply(action="done", summary="Goal achieved")])
     outcome = await run(agent, browser)
