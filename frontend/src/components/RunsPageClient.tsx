@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import RunView from "@/components/RunView";
@@ -9,9 +9,11 @@ import { useRuns } from "@/hooks/useRuns";
 import { useRunStream } from "@/hooks/useRunStream";
 import { timeAgo } from "@/lib/format";
 
-export default function RunsPageClient() {
+function SessionsContent() {
   const searchParams = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<"all" | "active" | "completed">("all");
   const { runs, loading, error, refresh } = useRuns();
   const state = useRunStream(selected, refresh);
 
@@ -20,58 +22,41 @@ export default function RunsPageClient() {
     if (runId) setSelected(runId);
   }, [searchParams]);
 
-  return (
-    <AppShell active="Runs">
-      <main className="tf-section-page">
-        <header className="tf-section-header">
-          <p className="tf-section-eyebrow">EXECUTION HISTORY</p>
-          <h1>Runs</h1>
-          <p>Open a run to inspect its actual browser steps, screenshots, and final backend status.</p>
-          <a className="tf-section-action" href="/">Start a new test <span aria-hidden="true">→</span></a>
-        </header>
+  const filtered = useMemo(() => runs.filter((run) => {
+    const matchesQuery = !query.trim() || [run.goal, run.url, run.status].some((value) => value.toLowerCase().includes(query.toLowerCase()));
+    const active = ["queued", "running", "needs_approval"].includes(run.status);
+    return matchesQuery && (view === "all" || (view === "active" ? active : !active));
+  }), [runs, query, view]);
 
-        {error && <p role="alert" className="tf-section-note">{error}</p>}
-        {loading && <p role="status">Loading run history…</p>}
-        {!loading && !error && runs.length === 0 && (
-          <p className="tf-section-note">No runs yet. Start a test from Home and it will appear here.</p>
-        )}
+  return <AppShell active="Runs">
+    <main className="tf-mo-sessions-page">
+      <header className="tf-mo-page-header"><h1>Sessions</h1></header>
+      <div className="tf-mo-session-toolbar">
+        <input aria-label="Search sessions" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="⌕  Search sessions..." />
+        <label>View <select value={view} onChange={(event) => setView(event.target.value as typeof view)}><option value="all">All</option><option value="active">Active</option><option value="completed">Completed</option></select></label>
+        <button type="button" onClick={() => void refresh()} disabled={loading}>↻</button>
+      </div>
+      {error && <p className="tf-mo-inline-error" role="alert">{error}</p>}
+      {loading && <p className="tf-mo-muted">Loading sessions…</p>}
+      {!loading && !error && filtered.length === 0 && <div className="tf-mo-sessions-empty">{runs.length ? "No sessions match this search." : "No sessions yet. Start a new browser session."}</div>}
+      <div className="tf-mo-session-rows">
+        {filtered.map((run) => <button type="button" key={run.id} className={selected === run.id ? "tf-mo-session-row selected" : "tf-mo-session-row"} onClick={() => setSelected(run.id)}>
+          <span className="tf-mo-session-status" aria-hidden="true">◌</span>
+          <span className="tf-mo-session-description"><b>{run.goal}</b><small>{run.url}</small></span>
+          <span className="tf-mo-session-kind">◎ Web</span>
+          <span className="tf-mo-session-time">{timeAgo(run.created_at)}</span>
+          <StatusBadge status={run.status} />
+        </button>)}
+      </div>
+      {selected && <section className="tf-mo-selected-run">
+        <div className="tf-mo-selected-run-heading"><h2>Session details</h2><button type="button" onClick={() => setSelected(null)}>Close</button></div>
+        <RunView state={state} />
+        {state.connection === "closed" && !state.status && <p role="alert" className="tf-mo-inline-error">TestFlow could not load the saved event history for this session.</p>}
+      </section>}
+    </main>
+  </AppShell>;
+}
 
-        {runs.length > 0 && (
-          <section aria-label="Run history" className="tf-section-grid">
-            {runs.map((run) => (
-              <button
-                type="button"
-                key={run.id}
-                onClick={() => setSelected(run.id)}
-                aria-pressed={selected === run.id}
-                className="tf-section-card text-left"
-              >
-                <span className="flex items-center justify-between gap-3">
-                  <strong>{run.goal}</strong>
-                  <StatusBadge status={run.status} />
-                </span>
-                <span className="mt-2 block break-all text-sm">{run.url}</span>
-                <span className="mt-2 block text-xs">{timeAgo(run.created_at)} · {run.id.slice(0, 8)}</span>
-              </button>
-            ))}
-          </section>
-        )}
-
-        {selected && (
-          <section className="mt-6" aria-label="Selected run details">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">Run details</h2>
-              <button type="button" onClick={() => setSelected(null)} className="underline">Close details</button>
-            </div>
-            <RunView state={state} />
-            {state.connection === "closed" && !state.status && (
-              <p role="alert" className="mt-3 text-sm">
-                TestFlow could not load the saved event history for this run. Refresh the page or select another run.
-              </p>
-            )}
-          </section>
-        )}
-      </main>
-    </AppShell>
-  );
+export default function RunsPageClient() {
+  return <Suspense fallback={<div className="tf-mo-muted">Loading sessions…</div>}><SessionsContent /></Suspense>;
 }
