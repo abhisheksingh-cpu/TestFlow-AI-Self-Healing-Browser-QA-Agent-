@@ -14,6 +14,7 @@ State holds only plain data (dicts, lists, strings) so a checkpointer can save i
 Things that cannot be saved (the live browser, the screenshot bytes) live in the closure below.
 """
 
+import asyncio
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -434,12 +435,12 @@ class GraphAgent(Agent):
                     "url": observation.url,
                     "fields": list(unique_fields.values()),
                 }
-                credential_wait = __import__("asyncio").create_task(
+                credential_wait = asyncio.create_task(
                     self._gate.request_credentials(self._run_id, info, settings.approval_timeout_seconds)
                 )
                 # Register the in-memory waiter before the event reaches the UI, avoiding
                 # a fast-submit race where the endpoint sees no pending credential request.
-                await __import__("asyncio").sleep(0)
+                await asyncio.sleep(0)
                 await self._on_status("needs_credentials")
                 await rec.event("access_required", info)
                 supplied = await credential_wait
