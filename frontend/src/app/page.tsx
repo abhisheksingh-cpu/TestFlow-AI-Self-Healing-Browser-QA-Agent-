@@ -14,6 +14,7 @@ import ReleaseReadiness from "@/components/ReleaseReadiness";
 import QualityInsightsPanel from "@/components/QualityInsightsPanel";
 import VisualRegressionPanel from "@/components/VisualRegressionPanel";
 import CommandPalette from "@/components/CommandPalette";
+import AppShell from "@/components/AppShell";
 import SettingsPanel from "@/components/SettingsPanel";
 import RunComments from "@/components/RunComments";
 import type { SavedTest } from "@/lib/types";
@@ -153,7 +154,7 @@ export default function Home() {
   }
 
   return (
-    <div className="coworker-app min-h-screen">
+    <AppShell active="Home">
       <header id="workspace-top" className="coworker-topbar">
         <div className="flex min-w-0 items-center gap-3">
           <div className="brand-mark" aria-hidden="true"><img src="/flow-mark.svg" alt="" /></div>
@@ -243,6 +244,6 @@ export default function Home() {
           </div>}
         </aside>
       </main>
-    </div>
+    </AppShell>
   );
 }
