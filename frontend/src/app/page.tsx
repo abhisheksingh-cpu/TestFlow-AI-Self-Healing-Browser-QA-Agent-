@@ -110,7 +110,7 @@ export default function Home() {
         <div className="tf-session-list">
           <div className="tf-session-heading">Your sessions <span>☷</span></div>
           {recentRuns.map((run) => (
-            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => setSelectedRun(run.id)}>
+            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => { setSelectedRun(run.id); setUrl(run.url); setGoal(""); setFormError(""); }}>
               <span className="tf-session-title">{run.goal}</span><small>{run.status} · Web <span>{timeAgo(run.created_at)}</span></small>
             </button>
           ))}
@@ -157,10 +157,10 @@ export default function Home() {
           )}
         </div>
         <form className="tf-composer" onSubmit={startRun}>
-          {!selectedRun && <label className="tf-url-field">Website URL<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
+          {!active && <label className="tf-url-field">Website URL<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
           <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} disabled={active} placeholder={active ? "TestFlow is working in the browser..." : "Message TestFlow to start a browser task..."} rows={2} />
           {formError && <p role="alert" className="tf-form-error">{formError}</p>}
-          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || !goal.trim()} aria-label="Start browser task">{busy ? "…" : "↑"}</button></div>
+          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start browser task" title={active ? "Wait for the current run to finish" : "Start browser task"}>{busy ? "…" : "↑"}</button></div>
         </form>
       </section>
 
