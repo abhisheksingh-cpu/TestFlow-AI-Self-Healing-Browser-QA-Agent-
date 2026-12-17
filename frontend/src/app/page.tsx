@@ -27,6 +27,7 @@ export default function Home() {
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
+  const [showUrlField, setShowUrlField] = useState(false);
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -97,11 +98,11 @@ export default function Home() {
   return (
     <main className="tf-momentic">
       <aside className="tf-left">
-        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); }}>testflow <span>⌄</span></button>
+        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>testflow <span>⌄</span></button>
         <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
         <div className="tf-team"><span>‹</span><b>{account?.workspace.name || "Workspace"}</b></div>
         <nav className="tf-side-nav">
-          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
+          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>＋ <span>New session</span></button>
           <button onClick={() => setSelectedRun(null)}>▣ <span>Sessions</span></button>
           <button disabled>⑂ <span>Pull requests</span></button>
           <button disabled>◌ <span>Findings</span></button>
@@ -123,74 +124,100 @@ export default function Home() {
         </div>
       </aside>
 
-      <section className="tf-center">
-        <header className="tf-session-top">
-          <div className="tf-session-name"><span className="tf-status-dot" />{runState.goal || goal || "New browser session"} <span className="tf-web-chip">◎ Web</span></div>
-          <div className="tf-top-meta">{runState.outcome?.est_cost_usd != null ? "$" + runState.outcome.est_cost_usd.toFixed(4) : ""} {active && selectedRun && <button className="tf-stop-run" onClick={() => void cancelRun(selectedRun).catch(() => undefined)} title="Stop browser run">■</button>} <button disabled>⋯</button></div>
-        </header>
-        <div className="tf-conversation">
-          {!selectedRun && (
-            <div className="tf-welcome"><h1>What should I do on the web?</h1><p>Give TestFlow a website and a task. It will use the browser and show each action as it happens.</p></div>
-          )}
-          {selectedRun && (
-            <div className="tf-run-feed">
-              <div className="tf-user-prompt">{runState.goal || goal || "Starting browser task..."}</div>
-              <div className="tf-feed-line"><span>◇</span><div><b>Browser session</b><p>Opened {runState.url || url || "the requested website"}</p></div></div>
-              {runState.steps.map((step) => (
-                <div className="tf-feed-line" key={step.index}>
-                  <span className="tf-play">▷</span><div className="tf-feed-content">
-                    <div className="tf-step-heading">{describeStep(step)} {step.status === "failed" ? <em>Failed</em> : step.healed ? <em>Recovered</em> : null}</div>
-                    {step.reasoning && <p>{step.reasoning}</p>}
-                    {step.error && <p className="tf-error-text">{step.error}</p>}
-                    {step.evidence && <p className="tf-evidence">Verified: {step.evidence}</p>}
-                  </div>
-                </div>
-              ))}
-              {runState.live && (
-                <div className="tf-feed-line tf-working"><span>▷</span><div><b>{runState.live.action ? describeStep({action:runState.live.action.action,element_label:runState.live.action.element_label,value_display:runState.live.action.value}) : "Observing the page and planning the next action"}</b><p>{runState.live.action?.reasoning || "Reading the current page..."}</p></div></div>
-              )}
-              {runState.approval && <ApprovalBanner runId={selectedRun} approval={runState.approval} />}
-              {runState.outcome && <div className="tf-final"><StatusBadge status={runState.outcome.status} /><b>{runState.outcome.summary}</b><small>{runState.outcome.steps} steps · {runState.outcome.heals} recoveries · {runState.outcome.duration_seconds.toFixed(1)} seconds</small></div>}
-              {runState.connection === "reconnecting" && <p className="tf-muted">Reconnecting to browser session...</p>}
-              {runState.connection === "closed" && active && <p className="tf-error-text">The live event stream closed. Check the session or start another run.</p>}
+      <section className={selectedRun ? "tf-center tf-run-mode" : "tf-center tf-home-mode"}>
+        {!selectedRun ? (
+          <div className="tf-home-content">
+            <div className="tf-platform-switch" aria-label="Choose test platform">
+              <button className="selected" type="button">◎ Web</button>
+              <button type="button" disabled title="Mobile testing is not available yet">● iOS</button>
+              <button type="button" disabled title="Mobile testing is not available yet">◉ Android</button>
+              <button type="button" disabled title="Desktop testing is not available yet">▱ Mac</button>
             </div>
-          )}
-        </div>
-        <form className="tf-composer" onSubmit={startRun}>
-          {!active && <label className="tf-url-field">Website URL<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
-          <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} disabled={active} placeholder={active ? "TestFlow is working in the browser..." : "Message TestFlow to start a browser task..."} rows={2} />
-          {formError && <p role="alert" className="tf-form-error">{formError}</p>}
-          <div className="tf-composer-bottom"><button type="button" disabled>＋</button><span>{goal.length}/500</span><button className="tf-run-button" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start browser task" title={active ? "Wait for the current run to finish" : "Start browser task"}>{busy ? "…" : "↑"}</button></div>
-        </form>
-      </section>
-
-      <section className="tf-right">
-        <div className="tf-right-tabs">
-          <button className={rightTab === "agents" ? "selected" : ""} onClick={() => setRightTab("agents")}>♙ Agents</button>
-          <button className={rightTab === "tests" ? "selected" : ""} onClick={() => setRightTab("tests")}>☑ Test cases</button>
-          <button className={rightTab === "bugs" ? "selected" : ""} onClick={() => setRightTab("bugs")}>⚙ Bugs</button>
-          <button className={rightTab === "screen" ? "selected" : ""} onClick={() => setRightTab("screen")}>▣ TestFlow’s screen</button>
-        </div>
-        {rightTab === "screen" ? (
-          <div className="tf-browser-panel">
-            <h2>TestFlow’s screen</h2>
-            <div className="tf-browser-frame">
-              <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.live?.screenshotUrl || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
-              {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
-            </div>
-            <div className="tf-devtools">
-              <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
-              <div className="tf-log-filter">⌕ <span>{devTab === "console" ? "Filter logs" : "Filter requests"}</span></div>
-              <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>{devTab === "console" ? "Level" : "Type"}</span><span>Message</span></div>
-                {devTab === "console" ? runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>) : <p>Network request details are not yet available from the browser backend.</p>}
-                {!runState.steps.length && devTab === "console" && <p>No browser events yet.</p>}
+            <form className="tf-home-composer" onSubmit={startRun}>
+              <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test, or paste a website URL..." rows={3} />
+              {showUrlField && <label className="tf-home-url">Website URL<input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
+              {formError && <p role="alert" className="tf-form-error">{formError}</p>}
+              <div className="tf-home-composer-tools">
+                <button type="button" title="Add website URL" aria-label="Add website URL" onClick={() => setShowUrlField((value) => !value)}>＋</button>
+                <button type="button" title="Test settings" aria-label="Test settings" onClick={() => setShowUrlField(true)}>☷</button>
+                <span className="tf-tool-spacer" />
+                <span className="tf-effort">Medium effort</span>
+                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test">{busy ? "…" : "↑"}</button>
               </div>
+            </form>
+            <div className="tf-brief-label">Or start with a brief</div>
+            <div className="tf-brief-grid">
+              <button type="button" onClick={() => setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues.")}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions.")}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Explore this website thoroughly and find reproducible bugs. Report the steps and evidence for each issue.")}><span className="tf-brief-icon green">♧</span><b>Bug bash an area</b><small>Explore a feature and find bugs.</small></button>
+              <button type="button" onClick={() => setGoal("Reproduce the reported bug on this website, capture the steps, and verify whether it still occurs.")}><span className="tf-brief-icon gold">♧</span><b>Reproduce a bug</b><small>Try a reported issue in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Verify the reported fix on this website and check nearby behavior for regressions.")}><span className="tf-brief-icon teal">♢</span><b>Verify a fix</b><small>Recheck a bug and nearby behavior.</small></button>
+              <button type="button" onClick={() => setGoal("Test this website against the following specification: ") }><span className="tf-brief-icon violet">▤</span><b>Test a spec</b><small>Check the app against a test plan.</small></button>
             </div>
           </div>
         ) : (
-          <div className="tf-console-panel"><h2>{rightTab === "agents" ? "Agents" : rightTab === "tests" ? "Test cases" : "Bugs"}</h2><p>{rightTab === "agents" ? "The browser agent is running the current session." : rightTab === "tests" ? "Test cases can be defined through a browser task." : "Reported browser issues will appear in the run results."}</p><p>Live browser activity and evidence are available in TestFlow’s screen.</p></div>
+          <>
+            <header className="tf-session-top">
+              <div className="tf-session-name"><span className="tf-status-dot" />{runState.goal || goal || "Browser session"} <span className="tf-web-chip">◎ Web</span></div>
+              <div className="tf-top-meta">{runState.outcome?.est_cost_usd != null ? "$" + runState.outcome.est_cost_usd.toFixed(4) : ""} {active && selectedRun && <button className="tf-stop-run" onClick={() => void cancelRun(selectedRun).catch(() => undefined)} title="Stop browser run">■</button>} <button disabled>⋯</button></div>
+            </header>
+            <div className="tf-conversation">
+              <div className="tf-run-feed">
+                <div className="tf-user-prompt">{runState.goal || goal || "Starting browser task..."}</div>
+                <div className="tf-feed-line"><span>◇</span><div><b>Browser session</b><p>Opened {runState.url || url || "the requested website"}</p></div></div>
+                {runState.steps.map((step) => (
+                  <div className="tf-feed-line" key={step.index}>
+                    <span className="tf-play">▷</span><div className="tf-feed-content">
+                      <div className="tf-step-heading">{describeStep(step)} {step.status === "failed" ? <em>Failed</em> : step.healed ? <em>Recovered</em> : null}</div>
+                      {step.reasoning && <p>{step.reasoning}</p>}
+                      {step.error && <p className="tf-error-text">{step.error}</p>}
+                      {step.evidence && <p className="tf-evidence">Verified: {step.evidence}</p>}
+                      {step.screenshot_url && <Screenshot url={step.screenshot_url} alt={"Screenshot after step " + step.index} className="tf-step-screenshot" link />}
+                    </div>
+                  </div>
+                ))}
+                {runState.live && <div className="tf-feed-line tf-working"><span>▷</span><div><b>{runState.live.action ? describeStep({action:runState.live.action.action,element_label:runState.live.action.element_label,value_display:runState.live.action.value}) : "Observing the page and planning the next action"}</b><p>{runState.live.action?.reasoning || "Reading the current page..."}</p></div></div>}
+                {runState.approval && <ApprovalBanner runId={selectedRun} approval={runState.approval} />}
+                {runState.outcome && <div className="tf-final"><StatusBadge status={runState.outcome.status} /><b>{runState.outcome.summary}</b><small>{runState.outcome.steps} steps · {runState.outcome.heals} recoveries · {runState.outcome.duration_seconds.toFixed(1)} seconds</small></div>}
+                {runState.connection === "reconnecting" && <p className="tf-muted">Reconnecting to browser session...</p>}
+                {runState.connection === "closed" && active && <p className="tf-error-text">The live event stream closed. Check the session or start another run.</p>}
+              </div>
+            </div>
+            <form className="tf-composer" onSubmit={(event) => { event.preventDefault(); }}>
+              <textarea value={goal} onChange={(event) => setGoal(event.target.value)} disabled={active} placeholder={active ? "TestFlow is working in the browser..." : "Start a new session to run another task..."} rows={2} />
+              <div className="tf-composer-bottom"><span>{active ? "Agent is running" : "This run is complete"}</span><button className="tf-run-button" type="button" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>＋</button></div>
+            </form>
+          </>
         )}
       </section>
+
+      {selectedRun && (
+        <section className="tf-right">
+          <div className="tf-right-tabs">
+            <button className={rightTab === "agents" ? "selected" : ""} onClick={() => setRightTab("agents")}>♙ Agents</button>
+            <button className={rightTab === "tests" ? "selected" : ""} onClick={() => setRightTab("tests")}>☑ Test cases</button>
+            <button className={rightTab === "bugs" ? "selected" : ""} onClick={() => setRightTab("bugs")}>⚙ Bugs</button>
+            <button className={rightTab === "screen" ? "selected" : ""} onClick={() => setRightTab("screen")}>▣ TestFlow’s screen</button>
+          </div>
+          {rightTab === "screen" ? (
+            <div className="tf-browser-panel">
+              <h2>TestFlow’s screen</h2>
+              <div className="tf-browser-frame">
+                <div className="tf-browser-toolbar"><span>{runState.steps.at(-1)?.url || runState.url || url || "Browser preview"}</span><small>Viewport 1440 × 900</small></div>
+                {latestScreenshot ? <Screenshot url={latestScreenshot} alt="Latest live browser screenshot" className="tf-browser-image" link={false} /> : <div className="tf-browser-empty"><span>▣</span><b>Your browser will appear here</b><p>Start a session to watch TestFlow browse a website.</p></div>}
+              </div>
+              <div className="tf-devtools">
+                <div className="tf-devtools-tabs"><button className={devTab === "console" ? "selected" : ""} onClick={() => setDevTab("console")}>Console</button><button className={devTab === "network" ? "selected" : ""} onClick={() => setDevTab("network")}>Network</button></div>
+                <div className="tf-log-filter">⌕ <span>{devTab === "console" ? "Filter logs" : "Filter requests"}</span></div>
+                <div className="tf-log-table"><div className="tf-log-head"><span>Step</span><span>{devTab === "console" ? "Level" : "Type"}</span><span>Message</span></div>
+                  {devTab === "console" ? runState.steps.slice(-12).map((step) => <div className="tf-log-row" key={step.index}><span>{step.index}</span><span>{step.status === "failed" ? "ERROR" : "LOG"}</span><span>{describeStep(step)}</span></div>) : <p>Network request details are not yet available from the browser backend.</p>}
+                  {!runState.steps.length && devTab === "console" && <p>No browser events yet.</p>}
+                </div>
+              </div>
+            </div>
+          ) : <div className="tf-console-panel"><h2>{rightTab === "agents" ? "Agents" : rightTab === "tests" ? "Test cases" : "Bugs"}</h2><p>{rightTab === "agents" ? "The browser agent is running the current session." : rightTab === "tests" ? "Test cases can be defined through a browser task." : "Reported browser issues will appear in the run results."}</p><p>Live browser activity and evidence are available in TestFlow’s screen.</p></div>}
+        </section>
+      )}
     </main>
   );
 }
