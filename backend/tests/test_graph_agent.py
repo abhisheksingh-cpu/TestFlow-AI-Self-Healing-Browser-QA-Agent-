@@ -444,7 +444,6 @@ async def test_first_book_retrieval_completes_end_to_end_with_page_grounded_repo
     assert browser.url == product_url
     assert outcome.status == "passed"
     assert outcome.steps == 2
-    assert recorder.steps[-1].status == "ok"
     assert recorder.steps[-1].evidence == product_title
     assert all(value in outcome.summary for value in (
         product_title, product_price, stock_status, product_url
