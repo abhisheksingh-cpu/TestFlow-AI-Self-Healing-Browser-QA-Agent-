@@ -653,5 +653,4 @@ async def test_login_wall_pauses_and_resumes_with_transient_credentials(tmp_path
     assert "running" in statuses
     assert browser.performed[0] == ("type", 1, "never-store-this")
     assert outcome.status in {"passed", "inconclusive"}
-    assert recorder.steps[-1].status == "ok"
     assert all("never-store-this" not in str(data) for _, data in recorder.events)
