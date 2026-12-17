@@ -1111,3 +1111,48 @@ body .auth-card { background: #ffffff !important; color: #26352b !important; bor
 body .auth-card h1 { color: #1d3526 !important; }
 body .auth-card p { color: #627468 !important; }
 body .auth-submit { background: #287747 !important; color: #ffffff !important; }
+
+
+/* TestFlow's new dark workspace shell. Keep these tokens shared by each page. */
+:root {
+  --tf-background: #09090B; --tf-card: #0F0F12; --tf-border: #27272A;
+  --tf-divider: #1F1F23; --tf-text: #FAFAFA; --tf-muted: #A1A1AA;
+  --tf-neutral-dot: #71717A; --tf-pass: #34D399; --tf-working: #FBBF24;
+  --tf-page-mock: #F4F4F5; --tf-mock-bar: #E4E4E7; --tf-marker: #18181B;
+  --tf-radius-card: 14px; --tf-radius-control: 10px;
+}
+.tf-shell { min-height:100vh; display:grid; grid-template-columns:240px minmax(0,1fr); background:var(--tf-background); color:var(--tf-text); font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
+.tf-sidebar { min-height:100vh; display:flex; flex-direction:column; gap:28px; padding:24px 16px 18px; border-right:1px solid var(--tf-border); background:var(--tf-background); }
+.tf-brand { display:flex; align-items:center; gap:10px; padding:0 8px; color:var(--tf-text); font-size:16px; font-weight:600; text-decoration:none; }
+.tf-brand-icon { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:var(--tf-text); color:var(--tf-background); font-size:18px; font-weight:700; }
+.tf-nav { display:grid; gap:5px; }
+.tf-nav-link { min-height:42px; display:flex; align-items:center; justify-content:space-between; padding:0 11px; border-radius:9px; color:var(--tf-muted); font-size:13px; text-decoration:none; }
+.tf-nav-link:hover,.tf-nav-link.is-active { background:#18181B; color:var(--tf-text); }
+.tf-soon { padding:2px 7px; border:1px solid var(--tf-border); border-radius:999px; color:var(--tf-muted); font-size:10px; }
+.tf-sidebar-status { margin-top:auto; padding:12px; border:1px solid var(--tf-border); border-radius:var(--tf-radius-card); color:var(--tf-muted); font-size:10px; line-height:1.7; }
+.tf-connected { display:flex; align-items:center; gap:7px; color:var(--tf-text); font-size:11px; }
+.tf-connected span { width:7px; height:7px; border-radius:50%; background:var(--tf-pass); }
+.tf-workspace { min-width:0; }
+.tf-topbar { height:64px; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:0 28px; border-bottom:1px solid var(--tf-border); background:var(--tf-background); }
+.tf-breadcrumb { color:var(--tf-muted); font-size:12px; }
+.tf-breadcrumb span { padding:0 8px; color:var(--tf-neutral-dot); }
+.tf-topbar-actions { display:flex; align-items:center; gap:14px; }
+.tf-search { min-height:32px; padding:0 10px; border:1px solid var(--tf-border); border-radius:8px; background:transparent; color:var(--tf-muted); font-size:11px; }
+.tf-search span { margin-left:5px; }
+.tf-avatar { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:#27272A; color:var(--tf-text); font-size:11px; font-weight:600; }
+.tf-content { min-width:0; }
+.tf-shell a:focus-visible,.tf-shell button:focus-visible,.tf-shell input:focus-visible,.tf-shell textarea:focus-visible { outline:2px solid var(--tf-text); outline-offset:2px; }
+.tf-shell .coworker-topbar,.tf-shell .coworker-sidebar,.tf-shell .coworker-context { display:none; }
+.tf-shell .coworker-grid { display:block; min-height:0; max-width:none; background:transparent; }
+.tf-shell .coworker-conversation { min-height:calc(100vh - 64px); border:0; background:transparent; }
+@media(max-width:760px) {
+  .tf-shell { grid-template-columns:1fr; }
+  .tf-sidebar { min-height:auto; padding:14px; border-right:0; border-bottom:1px solid var(--tf-border); }
+  .tf-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .tf-nav-link { justify-content:center; padding:0 6px; }
+  .tf-sidebar-status { display:none; }
+  .tf-topbar { padding:0 16px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .tf-shell *, .tf-shell *::before, .tf-shell *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
