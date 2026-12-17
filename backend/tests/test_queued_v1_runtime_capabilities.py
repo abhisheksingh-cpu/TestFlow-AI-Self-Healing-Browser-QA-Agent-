@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.runner import _install_queued_v1_browser_safety
+from app.runner import _install_queued_v1_browser_safety, _queued_v1_public_policy_error
 
 
 class CompleteBrowserRuntime:
@@ -48,10 +50,6 @@ def test_queued_v1_runtime_installs_both_safety_capabilities():
 def test_queued_v1_runtime_fails_closed_when_safety_capability_is_missing(browser, missing):
     with pytest.raises(RuntimeError, match=missing):
         _install_queued_v1_browser_safety(browser, object(), {"run_id": "run-1"})
-
-from types import SimpleNamespace
-
-from app.runner import _queued_v1_public_policy_error
 
 
 def test_queued_v1_policy_allows_only_public_unauthenticated_specs():
