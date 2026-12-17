@@ -202,7 +202,7 @@ class RunManager:
         """Validate, store, and start a run. Returns immediately with the run id."""
         assert request.url is not None and request.goal is not None  # a scenario was already turned into these
         url = str(request.url)
-        await validate_url(url, allow_private=False)  # SSRF guard
+        await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
         workspace_id = current_workspace_id.get() or "legacy"
         actor_id = current_actor_id.get()
         run_id = await self._repo.create_run(url, request.goal, requires_secrets=bool(request.credentials))
