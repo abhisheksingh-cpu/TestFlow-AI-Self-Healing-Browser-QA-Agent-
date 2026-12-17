@@ -420,3 +420,21 @@ def test_workspace_rename_requires_owner_or_admin(tmp_path):
         client.cookies.set("testflow_session", token, domain="testserver", path="/")
         assert client.patch("/api/auth/workspace", json={"name": ""}).status_code == 422
         assert client.patch("/api/auth/workspace", json={"name": "  "}).status_code == 422
+
+
+def test_credential_submission_requires_an_active_access_prompt(tmp_path):
+    with api(tmp_path, []) as client:
+        run_id = client.post("/api/runs", json=GOAL).json()["run_id"]
+        response = client.post(f"/api/runs/{run_id}/credentials", json={"credentials": {"password": "secret"}})
+        assert response.status_code == 409
+        missing = client.post(f"/api/runs/{'f' * 32}/credentials", json={"credentials": {"password": "secret"}})
+        assert missing.status_code == 404
+
+
+def test_credential_submission_rejects_unexpected_field_names(tmp_path):
+    with api(tmp_path, []) as client:
+        response = client.post(
+            f"/api/runs/{'f' * 32}/credentials",
+            json={"credentials": {"password value": "secret"}},
+        )
+        assert response.status_code == 422
