@@ -14,12 +14,17 @@ _FIELD_NAMES = (
     "time", "amount", "total", "status", "count", "quantity",
 )
 
+
 def requested_fields(goal: str) -> list[str]:
     """Return requested data fields in first-mention order, without duplicates."""
     text = goal.casefold()
     found: list[tuple[int, str]] = []
+    has_product_url = bool(re.search(r"\bproduct\s+url\b", text))
+    has_stock_status = bool(re.search(r"\bstock\s+status\b", text))
     for field in _FIELD_NAMES:
-        if field == "url" and re.search(r"\bproduct\s+url\b", text):
+        if field == "url" and has_product_url:
+            continue
+        if field == "status" and has_stock_status:
             continue
         match = re.search(r"(?<![a-z])" + re.escape(field) + r"(?![a-z])", text)
         if match:
@@ -36,24 +41,24 @@ def _split_goal(goal: str) -> list[str]:
     text = goal.strip()
     if not text:
         return []
-    # Explicit list items and sentence boundaries are reliable task boundaries.
-    chunks = re.split(r"\n+|(?<=[.!?;])\s+|\s+(?:then|and then|after that|finally|next)\s+", text, flags=re.I)
+    chunks = re.split(
+        r"\n+|(?<=[.!?;])\s+|\s+(?:then|and then|after that|finally|next)\s+",
+        text,
+        flags=re.I,
+    )
     clauses: list[str] = []
     for chunk in chunks:
         chunk = re.sub(r"^\s*(?:[-*]|\d+[.)])\s*", "", chunk).strip()
         if not chunk:
             continue
-        # Split coordinated actions only when the second clause begins with an
-        # imperative/action verb; preserve ordinary noun phrases and constraints.
         parts = re.split(
             r"\s+and\s+(?=(?:open|visit|go|navigate|click|select|choose|search|find|"
             r"inspect|check|verify|confirm|compare|extract|report|list|count|enter|type|"
-            r"submit|add|remove|create|update|delete|log in|sign in|sign up|do not|don't)\b)",
+            r"submit|add|remove|create|update|delete|view|read|review|log in|sign in|sign up|do not|don't)\b)",
             chunk,
             flags=re.I,
         )
-        clauses.extend(part.strip(" ,") for part in parts if part.strip(" ,"))
-    # Keep exact order while removing accidental duplicates.
+        clauses.extend(part.strip(" ,.!?;") for part in parts if part.strip(" ,.!?;"))
     unique: list[str] = []
     seen: set[str] = set()
     for clause in clauses:
