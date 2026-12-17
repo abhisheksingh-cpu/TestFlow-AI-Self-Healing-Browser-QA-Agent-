@@ -7,6 +7,9 @@ export interface StepRecord {
   healed: boolean; status: "ok" | "failed" | "inconclusive"; error: string | null; url: string;
   screenshot_url: string; element_role?: string; issues?: string[]; llm_ms?: number;
   evidence?: string | null;
+  command?: string;
+  target_details?: { tag?: string | null; role?: string | null; accessible_name?: string | null; id_or_locator?: string | null; bounding_box?: { x: number; y: number; width: number; height: number } | null; options?: string[]; state?: Record<string, boolean | string | null>; context?: string };
+  execution_ms?: number;
 }
 export interface BugInfo { title: string; expected: string; actual: string; }
 export interface RequirementResult { requirement_id: string; requirement: string; verdict: "supported" | "contradicted" | "undetermined"; reason_code?: string | null; evidence_refs?: string[]; explanation?: string; }
