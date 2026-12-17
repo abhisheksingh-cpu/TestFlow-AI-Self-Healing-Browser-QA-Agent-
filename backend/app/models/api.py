@@ -214,7 +214,7 @@ class ContractDraftRequest(BaseModel):
     """Request a workspace-owned verification contract draft."""
 
     url: HttpUrl
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
 
     @field_validator("url")
     @classmethod
@@ -227,7 +227,7 @@ class ContractDraftRequest(BaseModel):
 class ContractDraftRevisionRequest(BaseModel):
     """A revision creates a new immutable draft; it never edits the prior draft."""
 
-    goal: str = Field(min_length=10, max_length=500)
+    goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
     # Required to migrate historical drafts that lack exact entry-point binding.
     url: HttpUrl | None = None
 

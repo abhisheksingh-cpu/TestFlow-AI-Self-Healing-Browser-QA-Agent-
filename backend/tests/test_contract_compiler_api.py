@@ -116,7 +116,36 @@ def test_contract_draft_endpoint_enforces_compiler_goal_limit(tmp_path):
     with client_for(tmp_path, []) as client:
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
-            "goal": "x" * 501,
+            "goal": "x" * 5001,
         })
 
     assert response.status_code == 422
+
+
+
+def test_contract_draft_endpoint_accepts_5000_character_goal(tmp_path):
+    goal = "x" * 5000
+    reply = json.dumps({
+        "requirements": [{
+            "start": 0,
+            "end": len(goal),
+            "kind": "outcome",
+            "origin": "explicit",
+            "support": "unsupported",
+            "verifier_id": None,
+            "verifier_version": None,
+            "parameters": {},
+            "expected": None,
+            "unsupported_reason": "No deterministic verifier is available for this clause.",
+        }],
+        "unmapped_spans": [],
+    })
+    with client_for(tmp_path, [reply]) as client:
+        register(client)
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/",
+            "goal": goal,
+        })
+    assert response.status_code == 200, response.text
+    assert response.json()["draft"]["verbatim_goal"] == goal
+    assert response.json()["draft"]["requirements"][0]["source_text"] == goal

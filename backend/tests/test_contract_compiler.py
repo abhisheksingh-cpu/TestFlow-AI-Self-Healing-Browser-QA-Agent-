@@ -168,9 +168,9 @@ async def test_goal_limit_and_empty_goal_are_rejected_before_llm_call():
             llm=llm,
             compiler_model="gemini-test",
         )
-    with pytest.raises(ContractCompilationError, match="500"):
+    with pytest.raises(ContractCompilationError, match="5000"):
         await compile_goal_draft(
-            goal="x" * 501,
+            goal="x" * 5001,
             scope=ContractScope(target_origin="https://shop.example"),
             llm=llm,
             compiler_model="gemini-test",
@@ -212,3 +212,28 @@ async def test_supported_outcome_without_expected_value_is_downgraded():
     )
     assert draft.requirements[0].support == "unsupported"
     assert draft.requirements[0].check is None
+
+
+@pytest.mark.asyncio
+async def test_compiler_accepts_goal_at_5000_character_limit():
+    goal = "x" * 5000
+    item = {
+        "start": 0,
+        "end": len(goal),
+        "kind": "outcome",
+        "origin": "explicit",
+        "support": "unsupported",
+        "verifier_id": None,
+        "verifier_version": None,
+        "parameters": {},
+        "expected": None,
+        "unsupported_reason": "No deterministic verifier is available for this clause.",
+    }
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://shop.example"),
+        llm=FakeLLM(response([item])),
+        compiler_model="gemini-test",
+    )
+    assert draft.verbatim_goal == goal
+    assert draft.requirements[0].source_text == goal

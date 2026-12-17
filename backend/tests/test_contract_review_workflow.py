@@ -220,3 +220,44 @@ def test_queued_run_persists_confirmed_spec_without_execution_or_credentials(tmp
         assert run["status"] == "queued"
         assert run["url"] == "https://shop.example/checkout?cart=42"
         assert run["goal"] == GOAL
+
+
+
+def test_contract_revision_uses_same_5000_character_goal_limit(tmp_path):
+    long_goal = "x" * 5000
+    long_reply = json.dumps({
+        "requirements": [{
+            "start": 0,
+            "end": len(long_goal),
+            "kind": "outcome",
+            "origin": "explicit",
+            "support": "unsupported",
+            "verifier_id": None,
+            "verifier_version": None,
+            "parameters": {},
+            "expected": None,
+            "unsupported_reason": "No deterministic verifier is available for this clause.",
+        }],
+        "unmapped_spans": [],
+    })
+    with make_client(tmp_path, [compiler_reply(GOAL), long_reply]) as client:
+        register(client, "goal-limit@example.com")
+        created = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/",
+            "goal": GOAL,
+        })
+        assert created.status_code == 200, created.text
+        draft_id = created.json()["draft_id"]
+
+        revised = client.post(
+            f"/api/verification/contract-drafts/{draft_id}/revisions",
+            json={"goal": long_goal},
+        )
+        assert revised.status_code == 201, revised.text
+        assert revised.json()["draft"]["verbatim_goal"] == long_goal
+
+        too_long = client.post(
+            f"/api/verification/contract-drafts/{revised.json()['draft_id']}/revisions",
+            json={"goal": "x" * 5001},
+        )
+        assert too_long.status_code == 422
