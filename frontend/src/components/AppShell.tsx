@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useRuns } from "@/hooks/useRuns";
+import { timeAgo } from "@/lib/format";
 
 type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "Analytics" | "Knowledge" | "Settings" | "Pull requests" | "Findings" | "Schedules";
 
@@ -30,7 +32,7 @@ export default function AppShell({ children, active = "Home" }: { children: Reac
         </nav>
         <div className="tf-session-list tf-secondary-session-list">
           <div className="tf-session-heading">Your sessions <a href="/runs/" aria-label="View all sessions">☷</a></div>
-          <a className="tf-session" href="/runs/"><span className="tf-session-title">Open session history</span><small>View previous browser runs</small></a>
+          {runs.slice(0, 8).map((run) => <a className="tf-session" href={`/runs/?id=${run.id}`} key={run.id}><span className="tf-session-title">{run.goal}</span><small><span>{run.status} · Web</span><span>{timeAgo(run.created_at)}</span></small></a>)}\n          {!runs.length && <a className="tf-session" href="/runs/"><span className="tf-session-title">No sessions yet</span></a>}
         </div>
         <div className="tf-left-bottom">
           <div><b>Usage</b><a href="/settings/">Billing</a></div>
