@@ -177,6 +177,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
       <p id="goal-help" className="mt-1 text-xs text-gray-600">{CONTRACT_FLOW_ENABLED ? "Describe the observable checks for a public, unauthenticated website." : <>Describe the task in detail. Write {"{{name}}"} where a secret goes, and add it below.</>}</p>
 
       {!CONTRACT_FLOW_ENABLED && (
+        <>
         <p className={LABEL}>Test credentials (the AI never sees the values)</p>
         <div className="space-y-2">
           {credentials.map((credential, index) => (
@@ -214,8 +215,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
         >
           Add a credential
         </button>
-  
-  
+        </>
       )}
       <label htmlFor="max-steps" className={LABEL}>Maximum steps</label>
       <input
