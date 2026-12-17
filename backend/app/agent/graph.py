@@ -335,7 +335,9 @@ class GraphAgent(Agent):
     ):
         settings = self._settings
         rec = self._rec
-        batch = max(1, settings.max_actions_per_call)
+        # Re-observe after every action. A DOM mutation invalidates numeric refs and
+        # can make the remainder of a previously generated plan unsafe.
+        batch = 1
         box = {"png": b""}  # screenshot bytes: too big and not needed in saved state
 
         async def observe(state: AgentState) -> dict:
