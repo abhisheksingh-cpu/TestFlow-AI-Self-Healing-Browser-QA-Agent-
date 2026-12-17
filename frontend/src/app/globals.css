@@ -420,3 +420,29 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-mo-primary:hover{background:#72d600}
 .tf-mo-notice{max-width:420px;margin-top:18px!important;padding:10px 12px;border:1px solid #d7d6d1;border-radius:6px;background:#fafaf8;color:#555!important;font-size:13px!important}
 @media(max-width:650px){.tf-secondary-content{padding:0}.tf-mo-empty-state{min-height:55vh}}
+
+
+/* Sessions index: compact, searchable list matching the reference workspace. */
+.tf-mo-sessions-page{min-height:100%;background:#fff}
+.tf-mo-session-toolbar{display:flex;align-items:center;gap:8px;padding:16px 18px;border-bottom:1px solid #e1e0dc}
+.tf-mo-session-toolbar>input{width:min(360px,42vw);height:36px;border:1px solid #d3d2ce;border-radius:6px;padding:0 11px;outline:none;font-size:14px}
+.tf-mo-session-toolbar>input:focus{border-color:#92918b}
+.tf-mo-session-toolbar>label{display:flex;align-items:center;gap:6px;border:1px solid #d3d2ce;border-radius:6px;padding:0 8px;height:36px;color:#666;font-size:12px}
+.tf-mo-session-toolbar select{border:0;background:transparent;outline:none;color:#17191c;font-size:13px}
+.tf-mo-session-toolbar>button{width:36px;height:36px;border:1px solid #d3d2ce;border-radius:6px}
+.tf-mo-session-rows{padding:8px 18px}
+.tf-mo-session-row{display:grid;width:100%;grid-template-columns:22px minmax(180px,1fr) 70px 76px auto;align-items:center;gap:12px;padding:12px 8px;border-radius:6px;text-align:left}
+.tf-mo-session-row:hover,.tf-mo-session-row.selected{background:#f2f1ee}
+.tf-mo-session-status{color:#8a8a84;font-size:17px}
+.tf-mo-session-description{display:grid;min-width:0;gap:3px}
+.tf-mo-session-description b{overflow:hidden;color:#17191c;font-size:14px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.tf-mo-session-description small{overflow:hidden;color:#777;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.tf-mo-session-kind,.tf-mo-session-time{color:#777;font-size:12px}
+.tf-mo-sessions-empty{padding:48px 18px;color:#777;text-align:center;font-size:14px}
+.tf-mo-muted{padding:18px;color:#777}
+.tf-mo-inline-error{margin:16px 18px;color:#a52c25;font-size:13px}
+.tf-mo-selected-run{margin:18px;padding:16px;border:1px solid #d8d7d2;border-radius:7px}
+.tf-mo-selected-run-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.tf-mo-selected-run-heading h2{margin:0;font-size:16px}
+.tf-mo-selected-run-heading button{color:#666;text-decoration:underline}
+@media(max-width:700px){.tf-mo-session-toolbar{flex-wrap:wrap}.tf-mo-session-toolbar>input{width:100%}.tf-mo-session-row{grid-template-columns:20px minmax(120px,1fr) auto;gap:8px}.tf-mo-session-kind,.tf-mo-session-time{display:none}}
