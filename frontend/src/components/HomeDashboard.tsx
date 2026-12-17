@@ -72,10 +72,7 @@ export default function HomeDashboard() {
         </section>
         <ContractReview requirements={run.requirements} />
       </div>
-      <aside className="tf-home-placeholder" aria-label="Browser preview appears when a run starts">
-        <span className="tf-placeholder-mark">TF</span>
-        <p>Browser preview appears when a run starts.</p>
-      </aside>
+
     </main>
   );
 }
