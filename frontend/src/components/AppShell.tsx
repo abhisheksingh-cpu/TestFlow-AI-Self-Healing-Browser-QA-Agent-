@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 
 type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "Settings";
 
-const navigation: { label: AppSection; href: string; soon?: boolean }[] = [
-  { label: "Home", href: "/" },
-  { label: "Runs", href: "/runs" },
-  { label: "Contracts", href: "/contracts" },
-  { label: "Evidence", href: "/evidence" },
-  { label: "Credentials", href: "/credentials", soon: true },
-  { label: "Settings", href: "/settings" },
+const navigation: { label: AppSection; href: string; icon: string; soon?: boolean }[] = [
+  { label: "Home", href: "/", icon: "+" },
+  { label: "Runs", href: "/runs", icon: "⌕" },
+  { label: "Contracts", href: "/contracts", icon: "▱" },
+  { label: "Evidence", href: "/evidence", icon: "▤" },
+  { label: "Credentials", href: "/credentials", icon: "⌘", soon: true },
+  { label: "Settings", href: "/settings", icon: "⚙" },
 ];
 
 export default function AppShell({
@@ -24,7 +24,7 @@ export default function AppShell({
     <div className="tf-shell">
       <aside className="tf-sidebar" aria-label="Main navigation">
         <a className="tf-brand" href="/" aria-label="TestFlow home">
-          <span className="tf-brand-icon" aria-hidden="true">✓</span>
+          <span className="tf-brand-icon" aria-hidden="true">QA</span>
           <span>TestFlow</span>
         </a>
 
@@ -36,11 +36,19 @@ export default function AppShell({
               className={active === item.label ? "tf-nav-link is-active" : "tf-nav-link"}
               aria-current={active === item.label ? "page" : undefined}
             >
-              <span>{item.label}</span>
+              <span className="tf-nav-icon" aria-hidden="true">{item.icon}</span>
+              <span className="tf-nav-label">{item.label === "Home" ? "New" : item.label}</span>
               {item.soon && <span className="tf-soon">Soon</span>}
             </a>
           ))}
         </nav>
+
+        <div className="tf-sidebar-section">
+          <p className="tf-sidebar-section-title">Chats and tasks <span aria-hidden="true">⌄</span></p>
+          <a href="/runs" className="tf-recent-link"><span aria-hidden="true">○</span> Run history</a>
+          <a href="/contracts" className="tf-recent-link"><span aria-hidden="true">○</span> Verification contracts</a>
+          <a href="/evidence" className="tf-recent-link"><span aria-hidden="true">○</span> Browser evidence</a>
+        </div>
 
         <div className="tf-sidebar-status">
           <p className="tf-connected"><span aria-hidden="true" />Gemini connected</p>
@@ -50,10 +58,10 @@ export default function AppShell({
 
       <div className="tf-workspace">
         <header className="tf-topbar">
-          <p className="tf-breadcrumb">Workspace <span>/</span> {active}</p>
+          <p className="tf-breadcrumb">{active === "Home" ? "Workspace" : <>Workspace <span>/</span> {active}</>}</p>
           <div className="tf-topbar-actions">
-            <button className="tf-search" type="button" aria-label="Search (Command K)">⌘K <span>Search</span></button>
-            <span className="tf-avatar" aria-label="Abhishek">AJ</span>
+            <button className="tf-search" type="button" aria-label="Search runs">⌕ <span>Search</span></button>
+            <span className="tf-avatar" aria-label="Account">A</span>
           </div>
         </header>
         <div className="tf-content">{children}</div>
