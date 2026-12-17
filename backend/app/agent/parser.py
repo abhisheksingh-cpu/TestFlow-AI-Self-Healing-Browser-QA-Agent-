@@ -70,29 +70,55 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         return None
     import re
 
-    # Prefer the model's dedicated target field. It must exactly identify one current
-    # visible label; never infer a target from the stale numeric reference itself.
-    target = " ".join((action.target_label or "").split()).strip().casefold()
+    def normalized(value: str) -> str:
+        return " ".join((value or "").split()).strip().casefold()
+
+    def compatible(element: Any) -> bool:
+        if action.action == "type":
+            return element.role in ("input", "select")
+        if action.action == "hover":
+            return element.role in ("button", "link")
+        return element.role in ("button", "link")
+
+    def labels(element: Any) -> set[str]:
+        return {
+            normalized(value)
+            for value in (
+                element.text,
+                element.accessible_name,
+                element.placeholder,
+                element.description,
+            )
+            if normalized(value)
+        }
+
+    # A stale numeric ref may be rebound only through a unique semantic identity
+    # on the current observation. Accessible names and form labels are first-class
+    # identities, not just the rendered text node.
+    target = normalized(action.target_label or "")
     if target:
         matches = [
             element for element in observation.elements
-            if " ".join(element.text.split()).strip().casefold() == target
+            if compatible(element) and target in labels(element)
         ]
         if len(matches) == 1:
             return action.model_copy(update={"element_ref": matches[0].ref})
         return None
 
-    # Backward-compatible recovery for providers that have not emitted target_label yet:
-    # only accept an exact visible label explicitly named in reasoning/value.
+    # Compatibility path for older model replies: accept an exact current semantic
+    # label only when it is explicitly named in the model's reasoning/value.
     context = " ".join(part for part in (action.reasoning, action.value or "") if part).casefold()
     matches = []
     for element in observation.elements:
-        label = " ".join(element.text.split()).strip()
-        if len(label) < 2:
+        if not compatible(element):
             continue
-        pattern = rf"(?<![\w]){re.escape(label.casefold())}(?![\w])"
-        if re.search(pattern, context):
-            matches.append(element)
+        for label in labels(element):
+            if len(label) < 2:
+                continue
+            pattern = rf"(?<![\w]){re.escape(label)}(?![\w])"
+            if re.search(pattern, context):
+                matches.append(element)
+                break
     if len(matches) != 1:
         return None
     return action.model_copy(update={"element_ref": matches[0].ref})

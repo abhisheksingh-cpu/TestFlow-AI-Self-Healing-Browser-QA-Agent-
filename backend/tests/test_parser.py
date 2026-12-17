@@ -4,6 +4,7 @@ from app.agent.parser import ActionParseError, _retry_context, get_next_action, 
 from app.cache import MemoryCache
 from app.llm.base import LLMError
 from app.llm.fake import FakeLLM
+from app.models.agent import Observation, PageElement
 from tests.fakes import CLICK_1, CLICK_3, TYPE_1, TYPE_2, make_obs, plan_reply, reply
 
 OBS = make_obs("Sign up")
@@ -203,3 +204,63 @@ async def test_stale_hover_ref_recovers_only_from_exact_target_label():
     hover = reply(action="hover", element_ref=99, target_label="Sign up", reasoning="Reveal menu")
     action = await get_next_action("p", OBS, FakeLLM([hover]))
     assert action.action == "hover" and action.element_ref == 1
+
+
+
+async def test_stale_ref_recovers_from_accessible_name_when_visible_text_is_empty():
+    observation = Observation(
+        url="https://example.com",
+        title="Search",
+        elements=[
+            PageElement(ref=7, role="input", text="", accessible_name="Search products", placeholder=""),
+        ],
+    )
+    action = reply(
+        action="type",
+        element_ref=99,
+        target_label="Search products",
+        value="wireless headphones",
+        reasoning="Enter the requested search query",
+    )
+    parsed = await get_next_action("p", observation, FakeLLM([action]))
+    assert parsed.element_ref == 7
+
+
+async def test_stale_ref_recovers_from_placeholder_for_type_action():
+    observation = Observation(
+        url="https://example.com",
+        title="Search",
+        elements=[
+            PageElement(ref=8, role="input", placeholder="Search the store"),
+        ],
+    )
+    action = reply(
+        action="type",
+        element_ref=99,
+        target_label="Search the store",
+        value="laptop",
+        reasoning="Enter the requested search query",
+    )
+    parsed = await get_next_action("p", observation, FakeLLM([action]))
+    assert parsed.element_ref == 8
+
+
+async def test_semantic_recovery_does_not_bind_type_action_to_a_button():
+    observation = Observation(
+        url="https://example.com",
+        title="Search",
+        elements=[
+            PageElement(ref=4, role="button", text="Search"),
+        ],
+    )
+    bad = reply(
+        action="type",
+        element_ref=99,
+        target_label="Search",
+        value="laptop",
+        reasoning="Enter the requested search query",
+    )
+    llm = FakeLLM([bad, reply(action="press_key", value="Enter", reasoning="Submit the current form")])
+    parsed = await get_next_action("p", observation, llm)
+    assert parsed.action == "press_key"
+    assert "element_ref 99 does not exist" in llm.prompts[1]

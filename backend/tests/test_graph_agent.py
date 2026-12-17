@@ -262,30 +262,34 @@ async def test_safe_clicks_do_not_need_approval(tmp_path):
 FORM = ("Email", "Password", "Sign up")
 
 
-async def test_one_ai_request_can_carry_several_actions(tmp_path):
+async def test_browser_run_reobserves_after_each_action(tmp_path):
     agent, browser, rec, _ = build(
-        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3), DONE], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+        tmp_path,
+        [TYPE_1, TYPE_2, CLICK_3, DONE],
+        FakeBrowser([make_obs(*FORM)]),
+        max_actions_per_call=4,
     )
     outcome = await run(agent, browser)
     assert outcome.status == "inconclusive" and outcome.steps == 4
     assert [p[0] for p in browser.performed] == ["type", "type", "click"]
-    assert len(agent._llm.prompts) == 2
+    # Each action is planned from a fresh observation; done is a separate decision.
+    assert len(agent._llm.prompts) == 4
     assert [s.index for s in rec.steps] == [1, 2, 3, 4]
 
 
-async def test_a_failure_in_the_middle_drops_the_rest_of_the_batch(tmp_path):
+async def test_a_failed_action_is_reobserved_before_the_next_action(tmp_path):
     browser = FakeBrowser([make_obs(*FORM)], fail_times=1)
     agent, browser, rec, _ = build(
-        tmp_path, [plan_reply(TYPE_1, CLICK_3), CLICK_3, DONE], browser, max_actions_per_call=4
+        tmp_path, [TYPE_1, CLICK_3, DONE], browser, max_actions_per_call=4
     )
     outcome = await run(agent, browser)
     assert outcome.status == "inconclusive" and browser.performed == [("click", 3, None)]
     assert [s.status for s in rec.steps] == ["failed", "ok", "inconclusive"]
 
 
-async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
+async def test_each_action_respects_the_step_limit(tmp_path):
     agent, browser, _, _ = build(
-        tmp_path, [plan_reply(TYPE_1, TYPE_2, CLICK_3)], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
+        tmp_path, [TYPE_1, TYPE_2], FakeBrowser([make_obs(*FORM)]), max_actions_per_call=4
     )
     outcome = await run(agent, browser, max_steps=2)
     assert len(browser.performed) == 2 and "Step limit" in outcome.summary
