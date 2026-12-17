@@ -125,6 +125,19 @@ class ApprovalDecision(BaseModel):
     approved: bool
 
 
+class CredentialSubmission(BaseModel):
+    credentials: dict[str, str] = Field(min_length=1, max_length=8)
+
+    @field_validator("credentials")
+    @classmethod
+    def validate_transient_credentials(cls, value: dict[str, str]) -> dict[str, str]:
+        if any(not _KEY.match(key) for key in value):
+            raise ValueError("Credential field names must use lowercase letters, digits, and underscores")
+        if any(not secret or len(secret) > 2048 for secret in value.values()):
+            raise ValueError("Credential values must be non-empty and at most 2048 characters")
+        return value
+
+
 class ScenarioInfo(BaseModel):
     id: str
     title: str
