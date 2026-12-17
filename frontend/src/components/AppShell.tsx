@@ -15,59 +15,38 @@ const navigation: { label: AppSection; href: string; icon: string; soon?: boolea
   { label: "Settings", href: "/settings/", icon: "⚙" },
 ];
 
-export default function AppShell({
-  children,
-  active = "Home",
-}: {
-  children: ReactNode;
-  active?: AppSection;
-}) {
+export default function AppShell({ children, active = "Home" }: { children: ReactNode; active?: AppSection }) {
   return (
-    <div className="tf-shell">
-      <aside className="tf-sidebar" aria-label="Main navigation">
-        <a className="tf-brand" href="/" aria-label="TestFlow home">
-          <span className="tf-brand-icon" aria-hidden="true">QA</span>
-          <span>TestFlow</span>
-        </a>
-
-        <nav className="tf-nav">
+    <main className="tf-momentic tf-secondary-page">
+      <aside className="tf-left" aria-label="Main navigation">
+        <a className="tf-brand" href="/">testflow <span>⌄</span></a>
+        <a className="tf-side-link" href="/"><span>⌕</span><span>Search</span><small>Ctrl+K</small></a>
+        <div className="tf-team"><span>‹</span><b>Workspace</b></div>
+        <nav className="tf-side-nav" aria-label="Workspace">
           {navigation.map((item) => (
-            <a
-              key={item.label}
-              href={item.href}
-              className={active === item.label ? "tf-nav-link is-active" : "tf-nav-link"}
-              aria-current={active === item.label ? "page" : undefined}
-            >
-              <span className="tf-nav-icon" aria-hidden="true">{item.icon}</span>
-              <span className="tf-nav-label">{item.label === "Home" ? "New" : item.label}</span>
-              {item.soon && <span className="tf-soon">Soon</span>}
+            <a key={item.label} href={item.href}
+              className={active === item.label ? "tf-secondary-nav-link active" : "tf-secondary-nav-link"}
+              aria-current={active === item.label ? "page" : undefined}>
+              <span aria-hidden="true">{item.icon}</span><span>{item.label === "Home" ? "New session" : item.label}</span>
+              {item.soon && <small>Soon</small>}
             </a>
           ))}
         </nav>
-
-        <div className="tf-sidebar-section">
-          <p className="tf-sidebar-section-title">Chats and tasks <span aria-hidden="true">⌄</span></p>
-          <a href="/runs/" className="tf-recent-link"><span aria-hidden="true">○</span> Run history</a>
-          <a href="/contracts/" className="tf-recent-link"><span aria-hidden="true">○</span> Verification contracts</a>
-          <a href="/evidence/" className="tf-recent-link"><span aria-hidden="true">○</span> Browser evidence</a>
+        <div className="tf-session-list tf-secondary-session-list">
+          <div className="tf-session-heading">Workspace tools</div>
+          <a className="tf-session" href="/runs/"><span className="tf-session-title">Run history</span></a>
+          <a className="tf-session" href="/analytics/"><span className="tf-session-title">Quality analytics</span></a>
+          <a className="tf-session" href="/knowledge/"><span className="tf-session-title">Generated knowledge</span></a>
         </div>
-
-        <div className="tf-sidebar-status">
-          <p className="tf-connected"><span aria-hidden="true" />Gemini connected</p>
-          <p>Queued-v1 · unauthenticated runs</p>
+        <div className="tf-left-bottom">
+          <div><b>TestFlow</b><span>Workspace</span></div>
+          <div className="tf-usage-line"><i /></div>
+          <a className="tf-secondary-settings" href="/settings/">⚙ Settings</a>
         </div>
       </aside>
-
-      <div className="tf-workspace">
-        <header className="tf-topbar">
-          <p className="tf-breadcrumb">{active === "Home" ? "Workspace" : <>Workspace <span>/</span> {active}</>}</p>
-          <div className="tf-topbar-actions">
-            <span className="tf-search">Test workspace</span>
-            <span className="tf-avatar" aria-label="Account">A</span>
-          </div>
-        </header>
-        <div className="tf-content">{children}</div>
-      </div>
-    </div>
+      <section className="tf-center tf-secondary-center">
+        <div className="tf-secondary-content">{children}</div>
+      </section>
+    </main>
   );
 }
