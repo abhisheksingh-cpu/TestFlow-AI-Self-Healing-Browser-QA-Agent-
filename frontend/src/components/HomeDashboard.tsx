@@ -41,7 +41,7 @@ function ContractReview({ requirements, onConfirm, status }: {
       {requirements.map((item) => (
         <div className="tf-requirement" key={item.id}>
           <div><strong>{item.description}</strong><small>{item.verifier}</small></div>
-          <span className={item.supported ? "tf-verifiable" : "tf-unverified"}>{item.supported ? "Verifiable" : "No claim"}</span>
+          <span className={!item.supported ? "tf-unverified" : item.claim === false ? "tf-no-claim" : "tf-verifiable"}>{!item.supported ? "Can’t verify" : item.claim === false ? "No claim" : "Verifiable"}</span>
         </div>
       ))}
       <div className="tf-contract-footer"><span>Best possible verdict: <strong>PASS</strong></span>
