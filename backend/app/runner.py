@@ -488,9 +488,17 @@ class RunManager:
         except TimeoutError:
             outcome = Outcome(status="error", summary=f"Run timed out after {timeout}s", **metrics_fields(settings))
         except (UrlNotAllowedError, ActionError, LLMError, ActionParseError, RuntimeError) as exc:
-            outcome = Outcome(status="error", summary=str(exc), **metrics_fields(settings))
+            # Browser/LLM exceptions can include substituted credential values.
+            # Apply the same redaction policy as unexpected failures before the
+            # message is persisted, streamed, or returned by the API.
+            outcome = Outcome(
+                status="error",
+                summary=unexpected_error_summary(exc, credentials),
+                **metrics_fields(settings),
+            )
         except Exception as exc:  # last resort: never leave a run stuck in "running"
-            log.exception("Run %s crashed", run_id)
+            # Do not log the exception or traceback: either can contain secrets.
+            log.error("Run %s crashed (%s)", run_id, type(exc).__name__)
             outcome = Outcome(
                 status="error", summary=unexpected_error_summary(exc, credentials), **metrics_fields(settings)
             )
