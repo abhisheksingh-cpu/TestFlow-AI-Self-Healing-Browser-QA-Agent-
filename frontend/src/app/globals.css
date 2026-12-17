@@ -311,3 +311,18 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-step-screenshot{max-width:min(100%,520px);max-height:320px;object-fit:contain}
 .tf-log-filter{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #ddd;border-radius:5px;color:#777}
 .tf-log-filter input{width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:12px;color:#333}
+
+/* Secondary workspace pages use the same two-column shell as the home screen. */
+.tf-secondary-page{grid-template-columns:276px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.tf-secondary-center{min-width:0;min-height:0;overflow:auto;border-right:0}
+.tf-secondary-content{width:100%;max-width:1120px;margin:0 auto;padding:28px 34px 56px}
+.tf-secondary-nav-link{display:flex;align-items:center;gap:11px;min-height:39px;padding:7px 9px;border-radius:5px;color:#333;text-decoration:none;font-size:14px}
+.tf-secondary-nav-link:hover{background:#eaeae8}
+.tf-secondary-nav-link.active{background:#e5e5e3;font-weight:600}
+.tf-secondary-nav-link>span:first-child{width:18px;color:#666}
+.tf-secondary-nav-link small{margin-left:auto;color:#888;font-size:11px}
+.tf-secondary-session-list .tf-session{color:#555;text-decoration:none}
+.tf-secondary-settings{display:block;padding:8px 9px;color:#555;text-decoration:none;font-size:13px}
+.tf-secondary-settings:hover{background:#eaeae8;border-radius:5px}
+@media(max-width:900px){.tf-secondary-page{grid-template-columns:210px minmax(0,1fr)}.tf-secondary-content{padding:20px 18px 40px}}
+@media(max-width:650px){.tf-secondary-page{display:flex;flex-direction:column;height:auto;min-height:100dvh;overflow:visible}.tf-secondary-page>.tf-left{min-height:auto}.tf-secondary-session-list{display:none}.tf-secondary-center{overflow:visible}.tf-secondary-content{padding:16px}}
