@@ -192,7 +192,6 @@ class RunManager:
                     workspace_id=grant["workspace_id"],
                     actor_id=grant["actor_id"],
                     execution_grant=grant,
-                    verification_contract=spec.get("contract"),
                 )
             )
             self._tasks[run_id] = task
@@ -320,6 +319,7 @@ class RunManager:
                     workspace_id=grant["workspace_id"],
                     actor_id=grant["actor_id"],
                     execution_grant=grant,
+                    verification_contract=spec.get("contract"),
                 )
             )
             self._tasks[run_id] = task
