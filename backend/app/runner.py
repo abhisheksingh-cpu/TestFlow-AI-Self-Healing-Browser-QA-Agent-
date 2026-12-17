@@ -180,7 +180,14 @@ class RunManager:
         """Keep a small recording in process memory for this task only (30-minute TTL)."""
         self._purge_expired_recordings()
         if webm and len(webm) <= 20 * 1024 * 1024:
-            self._recordings[run_id] = (webm, current_workspace_id.get() or "legacy", time.monotonic() + 1800)
+            expires_at = time.monotonic() + 1800
+            self._recordings[run_id] = (webm, current_workspace_id.get() or "legacy", expires_at)
+            asyncio.get_running_loop().call_later(1800, self._expire_temporary_recording, run_id, expires_at)
+
+    def _expire_temporary_recording(self, run_id: str, expires_at: float) -> None:
+        item = self._recordings.get(run_id)
+        if item is not None and item[2] == expires_at:
+            self._recordings.pop(run_id, None)
 
     def get_temporary_recording(self, run_id: str) -> bytes | None:
         self._purge_expired_recordings()
