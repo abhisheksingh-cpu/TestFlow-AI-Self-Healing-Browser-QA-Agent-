@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { createRun } from "@/lib/api";
+import { createRun, fetchAccountPreferences, saveAccountPreferences } from "@/lib/api";
 
 type Section = "Profile" | "Notifications" | "Repositories" | "Integrations" | "General" | "Workspaces" | "PR testing" | "Network policies" | "Environments" | "Google sign-in" | "Plugins" | "Custom fields" | "Classification" | "Triage";
 const groups: { title: string; items: Section[] }[] = [
@@ -75,20 +75,28 @@ export default function SettingsPage() {
     "successful-heal": "Pull request", "failed-heal": "Warn", "inactive-pr": "Off", "classification": "Automatic",
   });
   useEffect(() => {
-    try {
-      const profile = JSON.parse(localStorage.getItem("testflow-profile") || "{}");
-      setFirstName(profile.firstName || "Abhishek"); setLastName(profile.lastName || "");
-      const saved = JSON.parse(localStorage.getItem("testflow-settings") || "{}");
-      if (saved.toggles) setToggles(v => ({ ...v, ...saved.toggles }));
-      if (saved.selects) setSelects(v => ({ ...v, ...saved.selects }));
-    } catch { /* use defaults when browser storage is unavailable */ }
+    let active = true;
+    fetchAccountPreferences().then(saved => {
+      if (!active) return;
+      setFirstName(saved.profile.firstName || "Abhishek");
+      setLastName(saved.profile.lastName || "");
+      if (saved.preferences.toggles) setToggles(v => ({ ...v, ...saved.preferences.toggles }));
+      if (saved.preferences.selects) setSelects(v => ({ ...v, ...saved.preferences.selects }));
+    }).catch(() => {
+      if (active) setNotice("Sign in to load and save workspace settings.");
+    });
+    return () => { active = false; };
   }, []);
-  function saveSettings() {
+  async function saveSettings() {
     try {
-      localStorage.setItem("testflow-profile", JSON.stringify({ firstName, lastName }));
-      localStorage.setItem("testflow-settings", JSON.stringify({ toggles, selects }));
-      setNotice("Settings saved in this browser.");
-    } catch { setNotice("This browser does not allow local settings storage."); }
+      await saveAccountPreferences({
+        profile: { firstName, lastName },
+        preferences: { toggles, selects },
+      });
+      setNotice("Settings saved to your TestFlow workspace.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save settings.");
+    }
   }
   function toggle(key: string, value: boolean) { setToggles(v => ({ ...v, [key]: value })); }
   function select(key: string, value: string) { setSelects(v => ({ ...v, [key]: value })); }
