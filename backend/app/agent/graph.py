@@ -410,7 +410,7 @@ class GraphAgent(Agent):
                 if item.role == "input" and item.input_type.lower() == "password"
             ]
             auth_context = bool(re.search(
-                r"\\b(sign\\s*in|log\\s*in|login|authentication|password|your\\s+account)\\b",
+                r"\b(sign\s*in|log\s*in|login|authentication|password|your\s+account)\b",
                 f"{observation.url} {observation.title} {observation.visible_text[:1200]}",
                 re.IGNORECASE,
             ))
