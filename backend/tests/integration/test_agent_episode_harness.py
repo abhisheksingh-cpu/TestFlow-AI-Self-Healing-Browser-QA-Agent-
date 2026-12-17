@@ -461,6 +461,16 @@ async def test_oracle_detects_a_deliberately_disabled_completion_guard(
         return assessment, VerdictDecision("passed", None)
 
     monkeypatch.setattr(graph_module, "assess_completion", bypass_completion_guard)
+    # This mutation intentionally disables both independent completion gates:
+    # the original verifier and the newly-added objective-ledger gate.
+    monkeypatch.setattr(
+        graph_module,
+        "finalize_objective_ledger",
+        lambda objectives, **_kwargs: [
+            {**item, "status": "supported", "evidence_refs": ["mutation:forced-support"]}
+            for item in objectives
+        ],
+    )
     fixture_server.oracle.reset()
     outcome, _recorder, _calls = await _run_episode(
         browser_runtime, fixture_server, tmp_path, monkeypatch,
