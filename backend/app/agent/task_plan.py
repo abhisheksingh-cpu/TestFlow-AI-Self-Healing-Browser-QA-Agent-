@@ -19,6 +19,8 @@ def requested_fields(goal: str) -> list[str]:
     text = goal.casefold()
     found: list[tuple[int, str]] = []
     for field in _FIELD_NAMES:
+        if field == "url" and re.search(r"\\bproduct\\s+url\\b", text):
+            continue
         match = re.search(r"(?<![a-z])" + re.escape(field) + r"(?![a-z])", text)
         if match:
             found.append((match.start(), field))
