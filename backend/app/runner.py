@@ -87,6 +87,22 @@ def unexpected_error_summary(exc: Exception, credentials: dict[str, str]) -> str
     return f"Unexpected error ({type(exc).__name__}): {message[:240]}"
 
 
+def _queued_v1_public_policy_error(spec: dict, settings: Settings) -> tuple[str, str] | None:
+    """Fail closed unless queued-v1 is a public, unauthenticated execution."""
+    if any(spec.get(key) for key in ("credentials", "credential_refs", "auth", "auth_binding")):
+        return (
+            "queued_auth_not_supported",
+            "Queued contract execution currently supports public unauthenticated targets only.",
+        )
+    egress = spec.get("egress_policy") or {}
+    if settings.allow_private_urls or egress.get("allow_private_urls") is not False:
+        return (
+            "queued_private_target_policy",
+            "Queued contract execution requires private-network access to be disabled.",
+        )
+    return None
+
+
 def _install_queued_v1_browser_safety(browser: Any, repo: RunRepository, grant: dict) -> None:
     """Require and install both per-action authority and durable journaling hooks."""
     set_guard = getattr(browser, "set_action_guard", None)
@@ -186,7 +202,7 @@ class RunManager:
         """Validate, store, and start a run. Returns immediately with the run id."""
         assert request.url is not None and request.goal is not None  # a scenario was already turned into these
         url = str(request.url)
-        await validate_url(url, allow_private=self._settings.allow_private_urls)  # SSRF guard
+        await validate_url(url, allow_private=False)  # SSRF guard
         workspace_id = current_workspace_id.get() or "legacy"
         actor_id = current_actor_id.get()
         run_id = await self._repo.create_run(url, request.goal, requires_secrets=bool(request.credentials))
@@ -225,6 +241,13 @@ class RunManager:
                 continue
             try:
                 spec = await self._repo.get_queued_run_spec(run_id)
+                policy_error = _queued_v1_public_policy_error(spec, self._settings)
+                if policy_error is not None:
+                    reason_code, summary = policy_error
+                    await self._repo.reject_queued_attempt(
+                        grant, reason_code=reason_code, summary=summary,
+                    )
+                    continue
                 engine = spec.get("engine") or {}
                 expected = {
                     "llm_provider": self._settings.llm_provider,
