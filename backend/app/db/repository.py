@@ -369,7 +369,7 @@ class RunRepository:
                 run_id=run_id, workspace_id=workspace_id, actor_id=actor_id,
                 spec_version=1, contract_id=contract.contract_id,
                 contract_revision=contract.version, contract_sha256=contract_sha256,
-                spec_sha256=spec_sha256, data=spec,
+                spec_sha256=spec_sha256, canonical_json=canonical_spec_text, data=spec,
             ))
             session.add(RunIdempotencyRow(
                 id=uuid.uuid4().hex, workspace_id=workspace_id,

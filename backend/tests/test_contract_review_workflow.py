@@ -202,6 +202,10 @@ def test_queued_run_persists_confirmed_spec_without_execution_or_credentials(tmp
         first = client.post("/api/runs/queued", json=payload, headers=headers)
         assert first.status_code == 202, first.text
         run_id = first.json()["run_id"]
+        # The dispatcher requires the exact canonical bytes, not only the JSON projection.
+        stored_spec = client.portal.call(client.app.state.repo.get_queued_run_spec, run_id)
+        assert stored_spec["run_id"] == run_id
+        assert stored_spec["contract_sha256"] == payload["contract_sha256"]
 
         repeated = client.post("/api/runs/queued", json=payload, headers=headers)
         assert repeated.status_code == 202

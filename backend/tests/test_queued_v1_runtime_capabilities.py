@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.runner import _install_queued_v1_browser_safety
+from app.runner import _install_queued_v1_browser_safety, _queued_v1_public_policy_error
 
 
 class CompleteBrowserRuntime:
@@ -48,3 +50,25 @@ def test_queued_v1_runtime_installs_both_safety_capabilities():
 def test_queued_v1_runtime_fails_closed_when_safety_capability_is_missing(browser, missing):
     with pytest.raises(RuntimeError, match=missing):
         _install_queued_v1_browser_safety(browser, object(), {"run_id": "run-1"})
+
+
+def test_queued_v1_policy_allows_only_public_unauthenticated_specs():
+    settings = SimpleNamespace(allow_private_urls=False)
+    spec = {"egress_policy": {"allow_private_urls": False}}
+    assert _queued_v1_public_policy_error(spec, settings) is None
+
+    for key in ("credentials", "credential_refs", "auth", "auth_binding"):
+        rejected = {**spec, key: {"password": "must-not-be-used"}}
+        decision = _queued_v1_public_policy_error(rejected, settings)
+        assert decision is not None
+        assert decision[0] == "queued_auth_not_supported"
+
+    private_enabled = SimpleNamespace(allow_private_urls=True)
+    decision = _queued_v1_public_policy_error(spec, private_enabled)
+    assert decision is not None
+    assert decision[0] == "queued_private_target_policy"
+
+    private_spec = {"egress_policy": {"allow_private_urls": True}}
+    decision = _queued_v1_public_policy_error(private_spec, settings)
+    assert decision is not None
+    assert decision[0] == "queued_private_target_policy"

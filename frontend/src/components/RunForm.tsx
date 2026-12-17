@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { ContractDraftResponse, SavedTest } from "@/lib/types";
-import { ApiError, confirmContractDraft, createContractDraft, createRun } from "@/lib/api";
+import { ApiError, confirmContractDraft, createContractDraft, createQueuedRun, createRun } from "@/lib/api";
 import ErrorBanner from "./ErrorBanner";
 import ContractReview from "./ContractReview";
 
@@ -30,6 +30,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
   const [error, setError] = useState<string | null>(null);
   const [contractDraft, setContractDraft] = useState<ContractDraftResponse | null>(null);
   const [contractConfirmed, setContractConfirmed] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedTest) return;
@@ -39,6 +40,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
     setCredentials([]);
     setContractDraft(null);
     setContractConfirmed(false);
+    setIdempotencyKey(null);
   }, [selectedTest]);
 
   const updateCredential = (index: number, patch: Partial<Credential>) =>
@@ -72,6 +74,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
         }
         setContractDraft(response);
         setContractConfirmed(false);
+        setIdempotencyKey(null);
       } else {
         const response = await createRun({
           url: url.trim(),
@@ -89,25 +92,44 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
   }
 
   async function confirmContract() {
-    if (!contractDraft?.draft_id) return;
+    if (!contractDraft?.draft_id || !contractDraft.draft) return;
     setError(null);
     setConfirmBusy(true);
+    let confirmedForQueue = contractDraft;
+    let wasConfirmed = contractConfirmed;
     try {
-      const response = await confirmContractDraft(contractDraft.draft_id);
-      if (response.status !== "confirmed" || !response.draft?.contract_sha256) {
-        throw new Error("The server did not confirm this exact contract. No run was started.");
+      if (!wasConfirmed) {
+        const response = await confirmContractDraft(contractDraft.draft_id);
+        if (response.status !== "confirmed" || !response.draft?.contract_sha256) {
+          throw new Error("The server did not confirm this exact contract. No run was started.");
+        }
+        confirmedForQueue = response;
+        wasConfirmed = true;
+        setContractDraft(response);
+        setContractConfirmed(true);
       }
-      setContractDraft(response);
-      setContractConfirmed(true);
+
+      const contractHash = confirmedForQueue.draft?.contract_sha256;
+      if (!contractHash) throw new Error("The confirmed contract fingerprint is unavailable.");
+      const key = idempotencyKey ?? crypto.randomUUID();
+      if (!idempotencyKey) setIdempotencyKey(key);
+      const queued = await createQueuedRun({
+        draft_id: contractDraft.draft_id,
+        contract_sha256: contractHash,
+        max_steps: maxSteps,
+      }, key);
+      onCreated(queued.run_id);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (err instanceof ApiError && err.status === 409 && !wasConfirmed) {
         setError("This contract changed or failed its integrity check. Cancel this review and create a new draft.");
-      } else if (err instanceof ApiError && err.status === 410) {
+      } else if (err instanceof ApiError && err.status === 410 && !wasConfirmed) {
         setError("This contract draft has expired. Create a new draft.");
-      } else if (err instanceof ApiError && err.status === 403) {
+      } else if (err instanceof ApiError && err.status === 403 && !wasConfirmed) {
         setError("Your workspace session does not have permission to confirm this contract.");
+      } else if (wasConfirmed) {
+        setError("The contract is confirmed, but the run could not be queued. Retry starting the run; the same request key will prevent duplicate runs.");
       } else {
-        setError(err instanceof Error ? err.message : "Could not confirm the contract");
+        setError(err instanceof Error ? err.message : "Could not confirm and start the run");
       }
     } finally {
       setConfirmBusy(false);
@@ -123,7 +145,7 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
           busy={confirmBusy}
           confirmed={contractConfirmed}
           onConfirm={confirmContract}
-          onCancel={() => { setContractDraft(null); setContractConfirmed(false); setError(null); }}
+          onCancel={() => { setContractDraft(null); setContractConfirmed(false); setIdempotencyKey(null); setError(null); }}
         />
       </div>
     );
@@ -152,46 +174,49 @@ export default function RunForm({ onCreated, selectedTest }: { onCreated: (runId
         onChange={(e) => setGoal(e.target.value)}
         className={`${FIELD} resize-y`}
       />
-      <p id="goal-help" className="mt-1 text-xs text-gray-600">Describe the task in detail. Write {"{{name}}"} where a secret goes, and add it below.</p>
+      <p id="goal-help" className="mt-1 text-xs text-gray-600">{CONTRACT_FLOW_ENABLED ? "Describe the observable checks for a public, unauthenticated website." : <>Describe the task in detail. Write {"{{name}}"} where a secret goes, and add it below.</>}</p>
 
-      <p className={LABEL}>Test credentials (the AI never sees the values)</p>
-      <div className="space-y-2">
-        {credentials.map((credential, index) => (
-          <div key={index} className="flex gap-2">
-            <input
-              aria-label={`Credential ${index + 1} name`}
-              value={credential.key}
-              onChange={(e) => updateCredential(index, { key: e.target.value })}
-              placeholder="name"
-              className={`${FIELD} min-w-0 flex-1`}
-            />
-            <input
-              aria-label={`Credential ${index + 1} value`}
-              type="password"
-              value={credential.value}
-              onChange={(e) => updateCredential(index, { value: e.target.value })}
-              placeholder="value"
-              className={`${FIELD} min-w-0 flex-1`}
-            />
-            <button
-              type="button"
-              aria-label={`Remove credential ${index + 1}`}
-              onClick={() => setCredentials((list) => list.filter((_, i) => i !== index))}
-              className="rounded-lg border border-gray-400 px-2 text-sm hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-            >
-              x
-            </button>
-          </div>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={() => setCredentials((list) => [...list, { key: "", value: "" }])}
-        className="mt-2 text-sm font-semibold text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-      >
-        Add a credential
-      </button>
-
+      {!CONTRACT_FLOW_ENABLED && (
+        <>
+        <p className={LABEL}>Test credentials (the AI never sees the values)</p>
+        <div className="space-y-2">
+          {credentials.map((credential, index) => (
+            <div key={index} className="flex gap-2">
+              <input
+                aria-label={`Credential ${index + 1} name`}
+                value={credential.key}
+                onChange={(e) => updateCredential(index, { key: e.target.value })}
+                placeholder="name"
+                className={`${FIELD} min-w-0 flex-1`}
+              />
+              <input
+                aria-label={`Credential ${index + 1} value`}
+                type="password"
+                value={credential.value}
+                onChange={(e) => updateCredential(index, { value: e.target.value })}
+                placeholder="value"
+                className={`${FIELD} min-w-0 flex-1`}
+              />
+              <button
+                type="button"
+                aria-label={`Remove credential ${index + 1}`}
+                onClick={() => setCredentials((list) => list.filter((_, i) => i !== index))}
+                className="rounded-lg border border-gray-400 px-2 text-sm hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              >
+                x
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setCredentials((list) => [...list, { key: "", value: "" }])}
+          className="mt-2 text-sm font-semibold text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+        >
+          Add a credential
+        </button>
+        </>
+      )}
       <label htmlFor="max-steps" className={LABEL}>Maximum steps</label>
       <input
         id="max-steps" type="number" min={1} max={30} value={maxSteps}
