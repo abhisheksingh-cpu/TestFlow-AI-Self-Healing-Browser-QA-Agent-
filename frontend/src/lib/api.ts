@@ -74,6 +74,7 @@ export const listRuns = () => requestJson<RunSummary[]>("/api/runs");
 export const clearFailedRuns = () => requestJson<{ deleted: number }>("/api/runs/failed", { method: "DELETE" });
 export const cancelRun = (runId: string) => requestJson<{ cancelled: boolean }>(`/api/runs/${runId}/cancel`, { method: "POST" });
 export const decideApproval = (runId: string, approved: boolean) => requestJson<{ approved: boolean }>(`/api/runs/${runId}/approval`, jsonPost({ approved }));
+export const submitRunCredentials = (runId: string, credentials: Record<string, string>) => requestJson<{ accepted: boolean; field_names: string[] }>(`/api/runs/${runId}/credentials`, jsonPost({ credentials }));
 export const fetchScript = async (runId: string) => (await send(`/api/runs/${runId}/script`)).text();
 export const fetchReport = async (runId: string) => (await send(`/api/runs/${runId}/report`)).text();
 export const fetchEvidenceBundle = async (runId: string): Promise<Blob> => (await send(`/api/runs/${runId}/evidence`)).blob();
