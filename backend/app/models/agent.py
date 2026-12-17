@@ -119,6 +119,9 @@ class StepRecord(BaseModel):
     issues: list[str] = Field(default_factory=list)  # console errors / failed requests seen
     llm_ms: int = 0  # time spent waiting for the LLM before this step
     evidence: str | None = None  # done step only: page text that proves the goal, verified by code
+    command: str = ""
+    target_details: dict[str, Any] = Field(default_factory=dict)
+    execution_ms: int = 0
 
 
 class BugInfo(BaseModel):
