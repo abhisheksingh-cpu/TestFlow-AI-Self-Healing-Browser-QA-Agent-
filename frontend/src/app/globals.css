@@ -326,3 +326,66 @@ button:disabled { cursor: default; opacity: .5; }
 .tf-secondary-settings:hover{background:#eaeae8;border-radius:5px}
 @media(max-width:900px){.tf-secondary-page{grid-template-columns:210px minmax(0,1fr)}.tf-secondary-content{padding:20px 18px 40px}}
 @media(max-width:650px){.tf-secondary-page{display:flex;flex-direction:column;height:auto;min-height:100dvh;overflow:visible}.tf-secondary-page>.tf-left{min-height:auto}.tf-secondary-session-list{display:none}.tf-secondary-center{overflow:visible}.tf-secondary-content{padding:16px}}
+
+
+/* Stronger neutral boundaries for the browser workspace and section cards. */
+.tf-left,
+.tf-center,
+.tf-session-top,
+.tf-right-tabs,
+.tf-topbar,
+.tf-sidebar,
+.tf-sidebar-section,
+.tf-sidebar-status,
+.tf-browser-toolbar,
+.tf-devtools,
+.tf-devtools-tabs,
+.tf-product-section,
+.tf-analytics-tabs {
+  border-color: #c8c8c2;
+}
+
+.tf-composer,
+.tf-home-composer {
+  border: 1px solid #a9a9a2;
+  box-shadow: 0 1px 3px #0000000d;
+}
+
+.tf-home-composer:focus-within,
+.tf-composer:focus-within {
+  border-color: #77776f;
+  outline: 2px solid #e0e0da;
+  outline-offset: 1px;
+}
+
+.tf-home-composer textarea,
+.tf-composer textarea {
+  border-color: #bdbdb6;
+}
+
+.tf-home-url input,
+.tf-url-field input,
+.tf-auth input,
+.tf-search,
+.tf-avatar {
+  border-color: #bdbdb6;
+}
+
+.tf-home-url input:focus,
+.tf-url-field input:focus,
+.tf-auth input:focus {
+  border-color: #77776f;
+}
+
+.tf-brief-grid button,
+.tf-section-card,
+.tf-browser-frame,
+.tf-log-table,
+.tf-final,
+.tf-step-screenshot {
+  border-color: #c8c8c2;
+}
+
+.tf-brief-grid button:hover {
+  border-color: #a9a9a2;
+}
