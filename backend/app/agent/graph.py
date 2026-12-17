@@ -414,7 +414,7 @@ class GraphAgent(Agent):
                 f"{observation.url} {observation.title} {observation.visible_text[:1200]}",
                 re.IGNORECASE,
             ))
-            if password_inputs and auth_context and not credentials:
+            if password_inputs and auth_context and "password" not in credentials:
                 fields = []
                 for item in observation.elements:
                     if item.role != "input":
@@ -434,11 +434,15 @@ class GraphAgent(Agent):
                     "url": observation.url,
                     "fields": list(unique_fields.values()),
                 }
-                await rec.event("access_required", info)
-                await self._on_status("needs_credentials")
-                supplied = await self._gate.request_credentials(
-                    self._run_id, info, settings.approval_timeout_seconds
+                credential_wait = __import__("asyncio").create_task(
+                    self._gate.request_credentials(self._run_id, info, settings.approval_timeout_seconds)
                 )
+                # Register the in-memory waiter before the event reaches the UI, avoiding
+                # a fast-submit race where the endpoint sees no pending credential request.
+                await __import__("asyncio").sleep(0)
+                await self._on_status("needs_credentials")
+                await rec.event("access_required", info)
+                supplied = await credential_wait
                 await self._on_status("running")
                 if not supplied:
                     return {
