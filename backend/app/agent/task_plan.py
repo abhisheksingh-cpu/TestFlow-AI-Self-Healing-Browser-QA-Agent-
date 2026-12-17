@@ -15,8 +15,6 @@ _FIELD_NAMES = (
 )
 _STOP = {
     "the", "and", "for", "from", "with", "that", "this", "then", "into",
-    "onto", "page", "site", "website", "please", "make", "sure", "should",
-    "would", "could", "about", "after", "before", "each", "every", "all",
 }
 
 
@@ -41,7 +39,7 @@ def _split_goal(goal: str) -> list[str]:
     if not text:
         return []
     # Explicit list items and sentence boundaries are reliable task boundaries.
-    chunks = re.split(r"\\n+|(?<=[.!?;])\\s+|\\s+(?:then|and then|after that|finally|next)\\s+", text, flags=re.I)
+    chunks = re.split(r"\n+|(?<=[.!?;])\\s+|\\s+(?:then|and then|after that|finally|next)\\s+", text, flags=re.I)
     clauses: list[str] = []
     for chunk in chunks:
         chunk = re.sub(r"^\\s*(?:[-*]|\\d+[.)])\\s*", "", chunk).strip()
@@ -50,9 +48,9 @@ def _split_goal(goal: str) -> list[str]:
         # Split coordinated actions only when the second clause begins with an
         # imperative/action verb; preserve ordinary noun phrases and constraints.
         parts = re.split(
-            r"\\s+and\\s+(?=(?:open|visit|go|navigate|click|select|choose|search|find|"
+            r"\s+and\\s+(?=(?:open|visit|go|navigate|click|select|choose|search|find|"
             r"inspect|check|verify|confirm|compare|extract|report|list|count|enter|type|"
-            r"submit|add|remove|create|update|delete|log in|sign in|sign up|do not|don't)\\b)",
+            r"submit|add|remove|create|update|delete|log in|sign in|sign up|do not|don't)\b)",
             chunk,
             flags=re.I,
         )
@@ -74,7 +72,7 @@ def build_objective_ledger(goal: str) -> list[dict[str, Any]]:
     fields = requested_fields(goal)
     # Domain-specific harness verifiers validate these compound reports as one
     # contract. Keep their ledger atomic so a single verifier cannot overclaim.
-    if re.search(r"\\b(?:every|each|all)\\b.{0,100}\\b(?:book|product)\\b", goal, re.I | re.S):
+    if re.search(r"\b(?:every|each|all)\\b.{0,100}\\b(?:book|product)\\b", goal, re.I | re.S):
         clauses = [goal.strip()]
     if not clauses:
         clauses = [goal.strip() or "Complete the requested browser task."]
