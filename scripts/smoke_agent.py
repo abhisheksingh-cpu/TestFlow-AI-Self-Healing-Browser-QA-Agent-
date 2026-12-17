@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
@@ -19,6 +20,7 @@ from app.agent.loop import Agent
 from app.browser.playwright_browser import PlaywrightRuntime
 from app.config import Settings
 from app.llm.factory import build_llm
+from app.models.agent import StepRecord
 
 
 class SmokeRecorder:
@@ -28,7 +30,7 @@ class SmokeRecorder:
         if event_type == "action":
             print(f"Planned action: {data.get('action')} target={data.get('element_label')!r}")
 
-    async def step(self, step) -> None:
+    async def step(self, step: StepRecord) -> None:
         print(f"Step {step.index}: {step.action} -> {step.status}")
         if step.error:
             print(f"  Error: {step.error}")
@@ -51,7 +53,6 @@ async def main() -> int:
         return 1
 
     # Load backend/.env exactly as the backend does; the key is never printed.
-    import os
     os.chdir(BACKEND)
     settings = Settings(
         llm_provider="gemini",
