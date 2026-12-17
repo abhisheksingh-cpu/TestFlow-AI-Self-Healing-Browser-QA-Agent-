@@ -28,7 +28,7 @@ export default function Home() {
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
   const [logFilter, setLogFilter] = useState("");
-  const [showUrlField, setShowUrlField] = useState(false);
+  const [showUrlField, setShowUrlField] = useState(true);
 
   const checkSession = useCallback(async () => {
     setSessionReady(false);
@@ -99,7 +99,7 @@ export default function Home() {
   return (
     <main className="tf-momentic">
       <aside className="tf-left">
-        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>testflow <span>⌄</span></button>
+        <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(true); }}>testflow <span>⌄</span></button>
         <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
         <div className="tf-team"><span>‹</span><b>Mo</b></div>
         <nav className="tf-side-nav">
@@ -136,14 +136,14 @@ export default function Home() {
             </div>
             <form className="tf-home-composer" onSubmit={startRun}>
               <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test..." rows={3} />
-              {showUrlField && <label className="tf-home-url">Website URL<input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
+              <label className="tf-home-url" htmlFor="tf-website-url">Website URL <span>(required)</span><input id="tf-website-url" type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.example.com" /></label>
               {formError && <p role="alert" className="tf-form-error">{formError}</p>}
               <div className="tf-home-composer-tools">
-                <button type="button" title="Add website URL" aria-label="Add website URL" onClick={() => setShowUrlField((value) => !value)}>＋</button>
+                <button type="button" title="Focus website URL" aria-label="Focus website URL" onClick={() => document.getElementById("tf-website-url")?.focus()}>＋</button>
                 <button type="button" title="Test settings" aria-label="Test settings" onClick={() => setShowUrlField(true)}>☷</button>
-                <span className="tf-tool-spacer" />
+                <span className="tf-composer-hint">Website URL required · Task must be 10–500 characters</span><span className="tf-tool-spacer" />
                 <span className="tf-effort">Medium effort</span>
-                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test">{busy ? "…" : "↑"}</button>
+                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test" title="Start test — enter a website URL and a task of 10–500 characters">{busy ? "…" : "↑"}</button>
               </div>
             </form>
             <div className="tf-brief-label">Or start with a brief</div>
