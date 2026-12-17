@@ -101,13 +101,13 @@ export default function Home() {
       <aside className="tf-left">
         <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>testflow <span>⌄</span></button>
         <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
-        <div className="tf-team"><span>‹</span><b>{account?.workspace.name || "Workspace"}</b></div>
+        <div className="tf-team"><span>‹</span><b>Mo</b></div>
         <nav className="tf-side-nav">
           <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); setShowUrlField(false); }}>＋ <span>New session</span></button>
           <button onClick={() => setSelectedRun(null)}>▣ <span>Sessions</span></button>
-          <button disabled>⑂ <span>Pull requests</span></button>
-          <button disabled>◌ <span>Findings</span></button>
-          <button disabled>◷ <span>Schedules</span></button>
+          <a href="/pull-requests/" className="tf-main-nav-link">⑂ <span>Pull requests</span></a>
+          <a href="/findings/" className="tf-main-nav-link">◌ <span>Findings</span></a>
+          <a href="/schedules/" className="tf-main-nav-link">◷ <span>Schedules</span></a>
         </nav>
         <div className="tf-session-list">
           <div className="tf-session-heading">Your sessions <span>☷</span></div>
@@ -119,7 +119,7 @@ export default function Home() {
           {!recentRuns.length && <p className="tf-empty-sessions">Your runs will appear here.</p>}
         </div>
         <div className="tf-left-bottom">
-          <div><b>Usage</b><span>Billing</span></div><div className="tf-usage-line"><i /></div><div><a href="/analytics/" className="tf-left-action">◷ Analytics</a></div><div><a href="/knowledge/" className="tf-left-action">▧ Knowledge</a></div><div><a href="/settings/" className="tf-left-action">⚙ Settings</a></div>
+          <div><b>Usage</b><span>Billing</span></div><div className="tf-usage-line"><i /></div><div><a href="/settings/" className="tf-left-action">⚙ Settings</a></div>
           <button disabled>ⓘ Help & updates</button>
           {account && <button onClick={() => void signOut()}>Sign out</button>}
         </div>
