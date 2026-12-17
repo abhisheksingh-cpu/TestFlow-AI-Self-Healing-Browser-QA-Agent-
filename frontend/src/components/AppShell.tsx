@@ -15,6 +15,7 @@ const navigation: { label: AppSection; href: string; icon: string }[] = [
 ];
 
 export default function AppShell({ children, active = "Home" }: { children: ReactNode; active?: AppSection }) {
+  const { runs } = useRuns(15000);
   return (
     <main className="tf-momentic tf-secondary-page">
       <aside className="tf-left" aria-label="Main navigation">
@@ -32,7 +33,8 @@ export default function AppShell({ children, active = "Home" }: { children: Reac
         </nav>
         <div className="tf-session-list tf-secondary-session-list">
           <div className="tf-session-heading">Your sessions <a href="/runs/" aria-label="View all sessions">☷</a></div>
-          {runs.slice(0, 8).map((run) => <a className="tf-session" href={`/runs/?id=${run.id}`} key={run.id}><span className="tf-session-title">{run.goal}</span><small><span>{run.status} · Web</span><span>{timeAgo(run.created_at)}</span></small></a>)}\n          {!runs.length && <a className="tf-session" href="/runs/"><span className="tf-session-title">No sessions yet</span></a>}
+          {runs.slice(0, 8).map((run) => <a className="tf-session" href={`/runs/?id=${run.id}`} key={run.id}><span className="tf-session-title">{run.goal}</span><small><span>{run.status} · Web</span><span>{timeAgo(run.created_at)}</span></small></a>)} 
+          {!runs.length && <a className="tf-session" href="/runs/"><span className="tf-session-title">No sessions yet</span></a>}
         </div>
         <div className="tf-left-bottom">
           <div><b>Usage</b><a href="/settings/">Billing</a></div>
