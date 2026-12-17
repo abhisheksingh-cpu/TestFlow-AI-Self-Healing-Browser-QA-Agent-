@@ -69,6 +69,8 @@ export const createContractDraft = (body: { url: string; goal: string }) => requ
 export const confirmContractDraft = (draftId: string) => requestJson<ContractDraftResponse>(`/api/verification/contract-drafts/${encodeURIComponent(draftId)}/confirm`, { method: "POST" });
 export const createQueuedRun = (body: { draft_id: string; contract_sha256: string; max_steps: number }, idempotencyKey: string) => requestJson<{ run_id: string; status: string }>("/api/runs/queued", { ...jsonPost(body), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } });
 export const fetchConfig = () => requestJson<AppConfig>("/api/config");
+export const fetchAccountPreferences = () => requestJson<{ profile: { firstName?: string; lastName?: string }; preferences: { toggles?: Record<string, boolean>; selects?: Record<string, string> } }>("/api/auth/preferences");
+export const saveAccountPreferences = (body: { profile: { firstName: string; lastName: string }; preferences: { toggles: Record<string, boolean>; selects: Record<string, string> } }) => requestJson<{ saved: boolean }>("/api/auth/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const createScenarioRun = (scenario: string) => requestJson<{ run_id: string; status: string }>("/api/runs", jsonPost({ scenario }));
 export const listRuns = () => requestJson<RunSummary[]>("/api/runs");
 export const clearFailedRuns = () => requestJson<{ deleted: number }>("/api/runs/failed", { method: "DELETE" });
