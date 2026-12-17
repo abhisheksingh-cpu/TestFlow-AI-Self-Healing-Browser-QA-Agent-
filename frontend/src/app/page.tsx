@@ -134,7 +134,7 @@ export default function Home() {
               <button type="button" disabled title="Desktop testing is not available yet">▱ Mac</button>
             </div>
             <form className="tf-home-composer" onSubmit={startRun}>
-              <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test, or paste a website URL..." rows={3} />
+              <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test..." rows={3} />
               {showUrlField && <label className="tf-home-url">Website URL<input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.amazon.in" /></label>}
               {formError && <p role="alert" className="tf-form-error">{formError}</p>}
               <div className="tf-home-composer-tools">
@@ -147,12 +147,12 @@ export default function Home() {
             </form>
             <div className="tf-brief-label">Or start with a brief</div>
             <div className="tf-brief-grid">
-              <button type="button" onClick={() => setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues.")}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
-              <button type="button" onClick={() => setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions.")}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
-              <button type="button" onClick={() => setGoal("Explore this website thoroughly and find reproducible bugs. Report the steps and evidence for each issue.")}><span className="tf-brief-icon green">♧</span><b>Bug bash an area</b><small>Explore a feature and find bugs.</small></button>
-              <button type="button" onClick={() => setGoal("Reproduce the reported bug on this website, capture the steps, and verify whether it still occurs.")}><span className="tf-brief-icon gold">♧</span><b>Reproduce a bug</b><small>Try a reported issue in the app.</small></button>
-              <button type="button" onClick={() => setGoal("Verify the reported fix on this website and check nearby behavior for regressions.")}><span className="tf-brief-icon teal">♢</span><b>Verify a fix</b><small>Recheck a bug and nearby behavior.</small></button>
-              <button type="button" onClick={() => setGoal("Test this website against the following specification: ") }><span className="tf-brief-icon violet">▤</span><b>Test a spec</b><small>Check the app against a test plan.</small></button>
+              <button type="button" onClick={() => setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues."); setShowUrlField(true)}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions."); setShowUrlField(true)}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Explore this website thoroughly and find reproducible bugs. Report the steps and evidence for each issue."); setShowUrlField(true)}><span className="tf-brief-icon green">♧</span><b>Bug bash an area</b><small>Explore a feature and find bugs.</small></button>
+              <button type="button" onClick={() => setGoal("Reproduce the reported bug on this website, capture the steps, and verify whether it still occurs."); setShowUrlField(true)}><span className="tf-brief-icon gold">♧</span><b>Reproduce a bug</b><small>Try a reported issue in the app.</small></button>
+              <button type="button" onClick={() => setGoal("Verify the reported fix on this website and check nearby behavior for regressions."); setShowUrlField(true)}><span className="tf-brief-icon teal">♢</span><b>Verify a fix</b><small>Recheck a bug and nearby behavior.</small></button>
+              <button type="button" onClick={() => setGoal("Test this website against the following specification: "); setShowUrlField(true) }><span className="tf-brief-icon violet">▤</span><b>Test a spec</b><small>Check the app against a test plan.</small></button>
             </div>
           </div>
         ) : (
