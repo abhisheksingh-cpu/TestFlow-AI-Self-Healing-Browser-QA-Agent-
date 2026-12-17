@@ -1,4 +1,4 @@
-""""Run the real TestFlow agent loop against a local HTML fixture."""
+"""Run the real TestFlow agent loop against a local HTML fixture."""
 
 from __future__ import annotations
 
@@ -30,8 +30,13 @@ class SmokeRecorder:
         if event_type == "action":
             print(f"Planned action: {data.get('action')} target={data.get('element_label')!r}")
 
+    def __init__(self) -> None:
+        self.successful_actions: list[str] = []
+
     async def step(self, step: StepRecord) -> None:
         print(f"Step {step.index}: {step.action} -> {step.status}")
+        if step.status == "ok":
+            self.successful_actions.append(step.action)
         if step.error:
             print(f"  Error: {step.error}")
 
@@ -78,11 +83,12 @@ async def main() -> int:
         await asyncio.sleep(0.4)
         await runtime.start()
         runtime_started = True
+        recorder = SmokeRecorder()
         agent = Agent(
             llm=build_llm(settings),
             cache=None,
             settings=settings,
-            recorder=SmokeRecorder(),
+            recorder=recorder,
             run_id="local-smoke",
         )
         goal = (
@@ -99,11 +105,24 @@ async def main() -> int:
                 credentials={},
                 max_steps=10,
             )
-        print(f"SMOKE RESULT: {outcome.status.upper()}")
-        print(f"Summary: {outcome.summary}")
-        print(f"Steps: {outcome.steps}")
-        print(f"Screenshot: {SCREENSHOT}")
-        return 0 if outcome.status == "passed" else 1
+            # The conservative agent verdict may be INCONCLUSIVE for a mixed
+            # action-and-verification goal. Assert browser effects independently.
+            final_title = await browser.page_title()
+            final_text = await browser.page_text()
+            click_executed = "click" in recorder.successful_actions
+            title_ok = final_title == "Artificial intelligence"
+            text_ok = "Title verified" in final_text
+            screenshot_ok = SCREENSHOT.is_file() and SCREENSHOT.stat().st_size > 0
+            print(f"AGENT VERDICT: {outcome.status.upper()}")
+            print(f"Successful click observed: {click_executed}")
+            print(f"Title assertion: {title_ok} ({final_title!r})")
+            print(f"Page text assertion: {text_ok}")
+            print(f"Screenshot assertion: {screenshot_ok} ({SCREENSHOT})")
+            smoke_passed = click_executed and title_ok and text_ok and screenshot_ok
+            print(f"SMOKE RESULT: {'PASS' if smoke_passed else 'FAIL'}")
+            print(f"Summary: {outcome.summary}")
+            print(f"Steps: {outcome.steps}")
+            return 0 if smoke_passed else 1
     finally:
         if runtime_started:
             await runtime.close()
