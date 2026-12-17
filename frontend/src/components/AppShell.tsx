@@ -2,13 +2,15 @@
 
 import type { ReactNode } from "react";
 
-type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "Settings";
+type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "Analytics" | "Knowledge" | "Settings";
 
 const navigation: { label: AppSection; href: string; icon: string; soon?: boolean }[] = [
   { label: "Home", href: "/", icon: "+" },
   { label: "Runs", href: "/runs/", icon: "⌕" },
   { label: "Contracts", href: "/contracts/", icon: "▱" },
   { label: "Evidence", href: "/evidence/", icon: "▤" },
+  { label: "Analytics", href: "/analytics/", icon: "◷" },
+  { label: "Knowledge", href: "/knowledge/", icon: "▧" },
   { label: "Credentials", href: "/credentials/", icon: "⌘", soon: true },
   { label: "Settings", href: "/settings/", icon: "⚙" },
 ];
