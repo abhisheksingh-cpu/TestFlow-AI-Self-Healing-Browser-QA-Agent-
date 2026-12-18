@@ -39,7 +39,7 @@ def verify_navigation_goal(
         "visible_text": visible_text,
     }
     matched: list[str] = []
-    for index, requirement in enumerate(requirements, start=1):
+    for requirement in requirements:
         check = VerifierCheck(
             verifier_id=requirement.verifier_id,
             verifier_version=requirement.verifier_version,

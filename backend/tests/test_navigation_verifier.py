@@ -1,5 +1,3 @@
-import pytest
-
 from app.agent.navigation_verifier import verify_navigation_goal
 
 
