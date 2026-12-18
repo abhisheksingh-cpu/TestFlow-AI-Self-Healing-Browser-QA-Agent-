@@ -117,7 +117,8 @@ export default function Home() {
         <nav className="tf-side-nav" aria-label="Workspace navigation">
           <button className="is-active" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
           <button onClick={() => setSelectedRun(null)}>▤ <span>Sessions</span></button>
-          <a href="/contracts/" className="tf-main-nav-link">▧ <span>Test cases</span></a>
+          <a href="/test-cases/" className="tf-main-nav-link">▧ <span>Test cases</span></a>
+          <a href="/explore/" className="tf-main-nav-link">⌕ <span>Explore app</span></a>
           <a href="/findings/" className="tf-main-nav-link">⌁ <span>Bugs &amp; findings</span></a>
           <a href="/evidence/" className="tf-main-nav-link">▣ <span>Evidence</span></a>
           <a href="/pull-requests/" className="tf-main-nav-link">⑂ <span>Pull requests</span></a>
