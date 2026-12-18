@@ -54,6 +54,7 @@ def build_quality_insights(runs) -> dict:
             "latest_status": items[0].status,
             "latest_at": items[0].created_at.isoformat(),
             "statuses": [r.status for r in finished],
+            "reproduction_source_run_id": next((r.id for r in items if r.status in {"failed", "error", "inconclusive"}), None),
         })
     tests.sort(key=lambda item: (item["flaky"], item["completed_runs"], item["latest_at"]), reverse=True)
     failures = [
