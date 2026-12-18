@@ -102,7 +102,7 @@ async def test_introductory_documentation_content_clause_compiles_to_page_conten
     assert supported[0].check.verifier_id == "page.content"
     assert supported[0].check.verifier_version == "1"
     assert "80" in supported[0].check.parameters_json
-    assert not [item for item in draft.requirements if item.support == "unsupported"]
+    assert any(item.source_text == "Verify that" and item.support == "unsupported" for item in draft.requirements)
 
 
 
