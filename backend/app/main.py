@@ -193,7 +193,8 @@ def create_app(
             recovered_runs = await manager.recover_interrupted_runs()
             if recovered_runs:
                 log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
-            recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))\n            schedule_worker = asyncio.create_task(_run_due_schedules(sessions, repo, manager, suite_manager))
+            recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
+            schedule_worker = asyncio.create_task(_run_due_schedules(sessions, repo, manager, suite_manager))
             queued_dispatcher_health = {"last_success": time.monotonic()}
             queued_dispatcher = (
                 asyncio.create_task(_dispatch_queued_v1(repo, manager, settings, queued_dispatcher_health))
