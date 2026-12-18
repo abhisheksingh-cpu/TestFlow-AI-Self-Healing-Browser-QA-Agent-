@@ -11,8 +11,8 @@ _TITLE_PATTERNS = (
     (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
 _NAVIGATION_PATTERNS = (
-    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title"),
-    (re.compile(rf"\b(?:guide\s+)?section\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "element.text"),
+    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title", "contains"),
+    (re.compile(rf"\b(?:guide\s+)?section\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "element.text", "exact"),
 )
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
@@ -48,7 +48,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     found: list[ExtractedRequirement] = []
     occupied: list[tuple[int, int]] = []
     patterns = [(p, "page.title", mode) for p, mode in _TITLE_PATTERNS]
-    patterns.extend((p, verifier_id, "contains") for p, verifier_id in _NAVIGATION_PATTERNS)
+    patterns.extend(_NAVIGATION_PATTERNS)
     patterns.extend(_PLAIN_PATTERNS)
 
     for pattern, verifier_id, mode in patterns:
