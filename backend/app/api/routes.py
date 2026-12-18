@@ -511,6 +511,88 @@ async def create_learned_workflow(
     return workflow
 
 
+
+def _schedule_payload(row: ScheduleRow, target_name: str) -> TestSchedule:
+    return TestSchedule(
+        id=row.id, name=row.name, target_type=row.target_type, target_id=row.target_id,
+        target_name=target_name, interval_minutes=row.interval_minutes, enabled=row.enabled,
+        next_run_at=row.next_run_at, last_run_at=row.last_run_at,
+        last_execution_id=row.last_execution_id, created_at=row.created_at,
+    )
+
+
+@router.get("/schedules", response_model=list[TestSchedule])
+async def list_schedules(request: Request, repo: RunRepository = Depends(get_repo)) -> list[TestSchedule]:
+    workspace_id = current_workspace_id.get()
+    if not workspace_id:
+        raise HTTPException(status_code=403, detail="Sign in to manage schedules")
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(ScheduleRow).where(ScheduleRow.workspace_id == workspace_id).order_by(ScheduleRow.created_at.desc()))).scalars().all()
+    tests = {item.id: item.name for item in await repo.list_saved_tests()}
+    suites = {item.id: item.name for item in await repo.list_suites()}
+    return [_schedule_payload(row, (tests if row.target_type == "test" else suites).get(row.target_id, "Deleted target")) for row in rows]
+
+
+@router.post("/schedules", response_model=TestSchedule, status_code=201)
+async def create_schedule(body: CreateScheduleRequest, request: Request, repo: RunRepository = Depends(get_repo)) -> TestSchedule:
+    workspace_id = current_workspace_id.get()
+    actor_id = current_actor_id.get()
+    if not workspace_id or not actor_id:
+        raise HTTPException(status_code=403, detail="Sign in to create a schedule")
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Schedules are disabled in demo mode")
+    if body.target_type == "test":
+        targets = {item.id: item.name for item in await repo.list_saved_tests()}
+    else:
+        targets = {item.id: item.name for item in await repo.list_suites()}
+    target_name = targets.get(body.target_id)
+    if not target_name:
+        raise HTTPException(status_code=404, detail="Saved test or suite not found in this workspace")
+    now = datetime.now(UTC)
+    row = ScheduleRow(id=uuid.uuid4().hex, workspace_id=workspace_id, name=body.name.strip(),
+        target_type=body.target_type, target_id=body.target_id, interval_minutes=body.interval_minutes,
+        enabled=True, next_run_at=now, created_by_user_id=actor_id)
+    async with request.app.state.sessions() as db:
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    await record_activity(request.app.state.sessions, "schedule_created", details={"schedule_id": row.id, "name": row.name})
+    return _schedule_payload(row, target_name)
+
+
+@router.patch("/schedules/{schedule_id}", response_model=TestSchedule)
+async def update_schedule(schedule_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], body: UpdateScheduleRequest, request: Request, repo: RunRepository = Depends(get_repo)) -> TestSchedule:
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(ScheduleRow).where(ScheduleRow.id == schedule_id, ScheduleRow.workspace_id == workspace_id))).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        changes = body.model_dump(exclude_unset=True)
+        for key, value in changes.items():
+            if value is not None:
+                setattr(row, key, value)
+        if changes.get("enabled") is True:
+            row.next_run_at = datetime.now(UTC)
+        row.updated_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(row)
+    names = {item.id: item.name for item in (await repo.list_saved_tests() if row.target_type == "test" else await repo.list_suites())}
+    await record_activity(request.app.state.sessions, "schedule_updated", details={"schedule_id": row.id, **changes})
+    return _schedule_payload(row, names.get(row.target_id, "Deleted target"))
+
+
+@router.delete("/schedules/{schedule_id}", status_code=204)
+async def delete_schedule(schedule_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], request: Request) -> None:
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(ScheduleRow).where(ScheduleRow.id == schedule_id, ScheduleRow.workspace_id == workspace_id))).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        await db.delete(row)
+        await db.commit()
+    await record_activity(request.app.state.sessions, "schedule_deleted", details={"schedule_id": schedule_id})
+
+
 @router.get("/workflows", response_model=list[LearnedWorkflow])
 async def list_learned_workflows(request: Request, repo: RunRepository = Depends(get_repo)) -> list[LearnedWorkflow]:
     if request.app.state.settings.demo_mode:
