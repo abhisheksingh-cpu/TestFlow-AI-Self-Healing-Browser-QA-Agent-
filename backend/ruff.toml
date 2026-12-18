@@ -1,0 +1,9 @@
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B008"]
+
+[lint.per-file-ignores]
+"app/observability.py" = ["BLE001"]
+"tests/integration/test_demo_site.py" = ["BLE001"]

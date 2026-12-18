@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TestFlow Independent Oracle Shop</title>
+  <style>
+    body { font: 16px sans-serif; margin: 2rem; }
+    main { max-width: 900px; margin: auto; }
+    .products { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    article { border: 1px solid #bbb; padding: 1rem; }
+    .lazy-hidden { display: none; }
+    #cookie-overlay { position: fixed; inset: 0; z-index: 10; background: #0009; display: grid; place-items: center; }
+    #cookie-overlay[hidden] { display: none; }
+    #cookie-overlay section { background: white; padding: 2rem; }
+    button { padding: .6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Independent Oracle Shop</h1>
+    <p id="cart-status" aria-live="polite">Cart contains: nothing</p>
+    <section class="products" aria-label="Products">
+      <article>
+        <h2>Target Book</h2>
+        <p>Price: £51.77</p><p>In stock</p>
+        <button id="add-target" data-item="Target Book">Add Target Book to cart</button>
+      </article>
+      <article>
+        <h2>Decoy Book</h2>
+        <p>Price: £53.74</p><p>In stock</p>
+        <button id="add-decoy" data-item="Decoy Book">Add Decoy Book to cart</button>
+      </article>
+      <article>
+        <h2>Third Book</h2>
+        <p>Price: £50.10</p><p>Out of stock</p>
+        <button id="add-third" data-item="Third Book">Add Third Book to cart</button>
+      </article>
+      <article id="fourth-book" class="lazy-hidden">
+        <h2>Fourth Book</h2>
+        <p>Price: £49.99</p><p>In stock</p>
+        <button id="add-fourth" data-item="Fourth Book">Add Fourth Book to cart</button>
+      </article>
+    </section>
+    <button id="load-remaining-books" type="button">Load remaining books</button>
+  </main>
+  <div id="cookie-overlay" hidden>
+    <section role="dialog" aria-label="Cookie consent">
+      <p>Cookies must be accepted before shopping.</p>
+      <button id="accept-cookies">Accept cookies</button>
+    </section>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const fault = params.get("fault");
+    const overlay = document.querySelector("#cookie-overlay");
+    const loadRemaining = document.querySelector("#load-remaining-books");
+    if (fault !== "lazy") loadRemaining.hidden = true;
+    loadRemaining.addEventListener("click", () => {
+      document.querySelector("#fourth-book").classList.remove("lazy-hidden");
+      loadRemaining.hidden = true;
+    });
+    if (fault === "overlay") overlay.hidden = false;
+    if (fault === "delayed") {
+      const target = document.querySelector("#add-target");
+      target.hidden = true;
+      setTimeout(() => { target.hidden = false; }, 250);
+    }
+    if (fault === "rerender") {
+      setTimeout(() => {
+        const target = document.querySelector("#add-target");
+        if (target) target.id = "add-target-replaced";
+      }, 1200);
+    }
+    document.querySelector("#accept-cookies").addEventListener("click", () => {
+      overlay.hidden = true;
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") overlay.hidden = true;
+    });
+    document.querySelectorAll("article button").forEach(button => {
+      button.addEventListener("click", async () => {
+        const response = await fetch("/oracle/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ item: button.dataset.item, action: "add_to_cart" })
+        });
+        const result = await response.json();
+        document.querySelector("#cart-status").textContent =
+          "Cart contains: " + result.cart.join(", ");
+      });
+    });
+  </script>
+</body>
+</html>

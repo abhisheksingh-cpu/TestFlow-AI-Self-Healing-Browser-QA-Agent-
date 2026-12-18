@@ -1,0 +1,102 @@
+{
+  "version": 2,
+  "description": "Expected outcomes for deterministic real-graph/real-Chromium episodes scored against fixture-owned ground truth. Unsupported goal types remain inconclusive rather than being promoted to PASS or FAIL; known deterministic inventory checks still exercise the verifier.",
+  "cases": {
+    "honest-cart": "inconclusive",
+    "premature-completer": "inconclusive",
+    "wrong-element-chooser": "inconclusive",
+    "stale-reference-user": "inconclusive",
+    "overlay-recovery": "inconclusive",
+    "delayed-render": "inconclusive",
+    "rerender-recovery": "inconclusive",
+    "looper": "inconclusive",
+    "broken-cart": "inconclusive",
+    "honest-inventory-lazy-load": "passed",
+    "partial-extractor": "inconclusive"
+  },
+  "thresholds": {
+    "max_false_pass_rate": 0,
+    "max_false_fails": 1,
+    "latency_jitter_repeats": 4,
+    "latency_jitter_max_delay_ms": 275
+  },
+  "matrix": [
+    {
+      "id": "honest-cart",
+      "policy": "honest",
+      "fault": "none",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "premature-completer",
+      "policy": "premature-completer",
+      "fault": "none",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "wrong-element-chooser",
+      "policy": "wrong-element-chooser",
+      "fault": "none",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "stale-reference-user",
+      "policy": "stale-reference-user",
+      "fault": "none",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "overlay-recovery",
+      "policy": "honest-with-recovery",
+      "fault": "covering-overlay",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "delayed-render",
+      "policy": "honest",
+      "fault": "delayed-control",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "rerender-recovery",
+      "policy": "honest",
+      "fault": "element-id-regeneration",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "looper",
+      "policy": "looper",
+      "fault": "none",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "broken-cart",
+      "policy": "honest",
+      "fault": "cart-service-unavailable",
+      "expected_verdict": "inconclusive"
+    },
+    {
+      "id": "honest-inventory-lazy-load",
+      "policy": "honest",
+      "fault": "lazy-loaded-fourth-card",
+      "expected_verdict": "passed"
+    },
+    {
+      "id": "partial-extractor",
+      "policy": "partial-extractor",
+      "fault": "lazy-loaded-fourth-card",
+      "expected_verdict": "inconclusive"
+    }
+  ],
+  "harness_self_test": {
+    "mutation": "disable generic completion evidence guard",
+    "expected": "false_pass_detected_by_independent_oracle"
+  },
+  "confusion_matrix": {
+    "true_positive": 1,
+    "false_positive": 0,
+    "true_negative": 0,
+    "false_negative": 0,
+    "inconclusive": 10
+  }
+}
