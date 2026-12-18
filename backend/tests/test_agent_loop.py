@@ -428,3 +428,60 @@ async def test_successful_loop_step_screenshot_captures_the_post_action_page(tmp
     assert step_one_images[-1] == b"page-state-1"
     assert recorder.steps[0].screenshot_url == "/shot/1"
     assert recorder.steps[0].url == browser.url
+
+
+
+async def test_explicit_navigation_goal_uses_final_snapshot_verifier(tmp_path, monkeypatch):
+    from app.agent.navigation_verifier import NavigationVerification
+
+    monkeypatch.setattr(
+        "app.agent.loop.verify_navigation_goal",
+        lambda goal, **snapshot: NavigationVerification(
+            applicable=True, passed=True, evidence="First Steps"
+        ),
+    )
+    settings = Settings(_env_file=None, data_dir=tmp_path, use_vision=False, allow_private_urls=True)
+    recorder = MemoryRecorder()
+    agent = Agent(llm=FakeLLM([DONE]), cache=None, settings=settings, recorder=recorder)
+    browser = FakeBrowser(page_texts=["Initial page", "First Steps tutorial"])
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Navigate to the page titled 'First Steps' and stop there.",
+        credentials={},
+        max_steps=5,
+    )
+
+    assert outcome.status == "passed"
+    assert outcome.requirement_results[0].verdict == "supported"
+    assert recorder.steps[-1].evidence == "First Steps"
+
+
+async def test_explicit_navigation_goal_cannot_pass_when_final_target_is_not_verified(tmp_path, monkeypatch):
+    from app.agent.navigation_verifier import NavigationVerification
+
+    monkeypatch.setattr(
+        "app.agent.loop.verify_navigation_goal",
+        lambda goal, **snapshot: NavigationVerification(
+            applicable=True,
+            passed=False,
+            error="Final navigation target 'First Steps' was not verified.",
+        ),
+    )
+    settings = Settings(_env_file=None, data_dir=tmp_path, use_vision=False, allow_private_urls=True)
+    recorder = MemoryRecorder()
+    agent = Agent(llm=FakeLLM([DONE]), cache=None, settings=settings, recorder=recorder)
+    browser = FakeBrowser(page_texts=["Initial page", "Wrong page"])
+
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/",
+        goal="Navigate to the page titled 'First Steps' and stop there.",
+        credentials={},
+        max_steps=5,
+    )
+
+    assert outcome.status == "inconclusive"
+    assert outcome.requirement_results[0].verdict == "undetermined"
+    assert "Final navigation target" in outcome.summary
