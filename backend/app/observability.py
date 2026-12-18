@@ -153,6 +153,12 @@ class LangfuseTracer(Tracer):
         self._client = client
 
     def _open(self, kind: str, name: str, attrs: dict) -> Any:
+        # Langfuse SDK v3 unified spans and generations under
+        # start_as_current_observation(as_type=...). Keep the legacy methods
+        # as a compatibility fallback for older SDK releases.
+        start_observation = getattr(self._client, "start_as_current_observation", None)
+        if callable(start_observation):
+            return start_observation(as_type=kind, name=name, **attrs)
         if kind == "generation":
             return self._client.start_as_current_generation(name=name, **attrs)
         return self._client.start_as_current_span(name=name, **attrs)

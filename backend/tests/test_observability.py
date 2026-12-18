@@ -52,3 +52,32 @@ def test_a_broken_tracing_backend_never_breaks_the_run():
     with tracer.generation("decide") as generation:
         generation.update(output={})
     tracer.close()
+
+
+class ModernLangfuseClient:
+    def __init__(self):
+        self.calls = []
+
+    def start_as_current_observation(self, **kwargs):
+        from contextlib import nullcontext
+        self.calls.append(kwargs)
+        return nullcontext(SimpleNamespace(update=lambda **fields: None))
+
+    def flush(self):
+        pass
+
+
+def test_langfuse_v3_uses_unified_observation_api_for_spans_and_generations():
+    client = ModernLangfuseClient()
+    tracer = LangfuseTracer(client)
+
+    with tracer.span("observe", metadata={"step": 1}) as span:
+        span.update(output="page")
+    with tracer.generation("decide", model="gemini") as generation:
+        generation.update(output={"action": "click"})
+
+    assert client.calls == [
+        {"as_type": "span", "name": "observe", "metadata": {"step": 1}},
+        {"as_type": "generation", "name": "decide", "model": "gemini"},
+    ]
+    tracer.close()
