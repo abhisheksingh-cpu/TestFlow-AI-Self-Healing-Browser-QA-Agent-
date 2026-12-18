@@ -89,7 +89,7 @@ export const fetchRunRecording = async (runId: string): Promise<Blob> => (await 
 export const deleteRunRecording = async (runId: string): Promise<void> => { await send(`/api/runs/${runId}/recording`, { method: "DELETE" }); };
 export const eventsUrl = (runId: string) => `${API_URL}/api/runs/${runId}/events`;
 export const listSavedTests = () => requestJson<SavedTest[]>("/api/saved-tests");
-export const createSavedTest = (body: Omit<SavedTest, "id" | "created_at">) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
+export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal"> & Partial<Pick<SavedTest, "folder" | "tags" | "description">>) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
 export const updateSavedTest = (testId: string, body: Omit<SavedTest, "id" | "created_at">) => requestJson<SavedTest>(`/api/saved-tests/${encodeURIComponent(testId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const deleteSavedTest = async (testId: string) => send(`/api/saved-tests/${testId}`, { method: "DELETE" });
 export const createExploration = (body: { url: string; focus?: string; max_steps?: number }) => requestJson<{ id: string; run_id: string; url: string; status: string; created_at: string }>("/api/explorations", jsonPost(body));
