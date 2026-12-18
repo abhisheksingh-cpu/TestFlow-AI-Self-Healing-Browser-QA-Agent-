@@ -172,17 +172,64 @@ class PlaywrightSession:
         raise ActionError("The page kept navigating while TestFlow was inspecting it. Retry the test.")
 
     async def observe(self, max_elements: int) -> Observation:
+        """Observe the main document and a bounded set of direct child frames."""
         raw = await self._evaluate_after_navigation(EXTRACT_JS, max_elements)
         structures = await self._evaluate_after_navigation(STRUCTURE_JS)
+        frame_text: list[str] = []
+        main_frame = self._page.main_frame
+        observed_frames = 0
+        # Bound work and payload size for the small Render instance. Nested frames
+        # are deferred; each direct child receives a selector valid for this turn.
+        for frame in self._page.frames:
+            if frame == main_frame or frame.parent_frame != main_frame or observed_frames >= 4:
+                continue
+            remaining = max_elements - len(raw)
+            if remaining <= 0:
+                break
+            try:
+                frame_element = await frame.frame_element()
+                if not await frame_element.is_visible():
+                    continue
+                frame_meta = await frame_element.evaluate("""el => ({
+                    index: [...el.ownerDocument.querySelectorAll('iframe,frame')].indexOf(el),
+                    tag: el.tagName.toLowerCase()
+                })""")
+                if frame_meta["index"] < 0:
+                    continue
+                frame_selector = f"{frame_meta['tag']} >> nth={frame_meta['index']}"
+                parsed_url = urlsplit(frame.url)
+                safe_frame_url = f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"[:300]
+                frame_elements = await frame.evaluate(EXTRACT_JS, remaining)
+                for item in frame_elements:
+                    item["frameSelector"] = frame_selector
+                    item["frameUrl"] = safe_frame_url
+                raw.extend(frame_elements)
+                if len(structures) < 80:
+                    frame_structures = await frame.evaluate(STRUCTURE_JS)
+                    for item in frame_structures[:80 - len(structures)]:
+                        item["frame_url"] = safe_frame_url
+                        structures.append(item)
+                if len(frame_text) < 4:
+                    text = await frame.locator("body").inner_text(timeout=1000)
+                    if text.strip():
+                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\\n{text[:1200]}")
+                observed_frames += 1
+            except (PlaywrightError, KeyError, TypeError, ValueError):
+                # A detached or navigating frame can disappear between enumeration
+                # and evaluation; skip it rather than failing the whole observation.
+                continue
         issues = list(self._issues)
-        self._issues.clear()  # each issue is reported once
+        self._issues.clear()
+        visible_text = await self.page_text(limit=6500)
+        if frame_text:
+            visible_text = (visible_text + "\\n\\n" + "\\n\\n".join(frame_text))[:6500]
         return Observation(
             url=self._page.url,
             title=await self._page.title(),
             elements=parse_elements(raw),
-            visible_text=(await self.page_text(limit=6500)),
+            visible_text=visible_text,
             recent_issues=issues,
-            structures=structures,
+            structures=structures[:80],
         )
 
     async def screenshot(self) -> bytes:
@@ -202,6 +249,12 @@ class PlaywrightSession:
         """Return the CSS class of the Books to Scrape rating element, if present."""
         return await self._page.locator(".product_main .star-rating").get_attribute("class")
 
+    def _locator_for_element(self, element: PageElement, selector: str):
+        """Resolve a selector in its observed document, including child frames."""
+        if element.frame_selector:
+            return self._page.frame_locator(element.frame_selector).locator(selector)
+        return self._page.locator(selector)
+
     @staticmethod
     def _intent_locator_key(element: PageElement) -> tuple[str, ...]:
         """Build a non-sensitive semantic cache key; never include typed values."""
@@ -212,6 +265,7 @@ class PlaywrightSession:
             normalize(element.placeholder),
             normalize(element.tag_name),
             normalize(element.context)[:120],
+            normalize(element.frame_url),
         )
 
     def _ordered_intent_locators(self, element: PageElement) -> tuple[list[str], str | None]:
@@ -281,7 +335,7 @@ class PlaywrightSession:
             candidates, cached_selector = self._ordered_intent_locators(element)
             for candidate_index, candidate in enumerate(candidates):
                 await self._assert_action_authority()
-                locator = self._page.locator(candidate)
+                locator = self._locator_for_element(element, candidate)
                 try:
                     if await locator.count() != 1:
                         if candidate == cached_selector:
@@ -313,7 +367,8 @@ class PlaywrightSession:
 
         if selector and element is not None:
             self._remember_intent_locator(element, selector)
-        locator_hash = hashlib.sha256(selector.encode()).hexdigest() if selector else None
+        locator_scope = f"{element.frame_url}|{selector}" if selector and element else (selector or "")
+        locator_hash = hashlib.sha256(locator_scope.encode()).hexdigest() if selector else None
         value_fingerprint = hashlib.sha256((value or "").encode()).hexdigest() if value is not None else None
         parsed = urlsplit(self._page.url)
         page_path = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"[:512]
@@ -423,7 +478,7 @@ class PlaywrightSession:
         if self._action_journal is not None and action.action in {"click", "type", "press_key"}:
             result = await self._perform_journaled(action, element, value)
             if action.action == "type" and element and value is not None and result.locator_used:
-                target = self._page.locator(result.locator_used)
+                target = self._locator_for_element(element, result.locator_used)
                 await self._verify_typed_control(target, element, value)
                 result.verified = True
                 result.verification = "Control state matches the requested value."
@@ -438,7 +493,7 @@ class PlaywrightSession:
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
                 if result.locator_used:
-                    target = self._page.locator(result.locator_used)
+                    target = self._locator_for_element(element, result.locator_used)
                     await self._verify_typed_control(target, element, value)
                     result.verified = True
                     result.verification = "Control state matches the requested value."
@@ -572,7 +627,7 @@ class PlaywrightSession:
         candidates, cached_selector = self._ordered_intent_locators(element)
         for index, selector in enumerate(candidates):
             await self._assert_action_authority()
-            target = self._page.locator(selector)
+            target = self._locator_for_element(element, selector)
             try:
                 count = await target.count()
                 if count != 1:
