@@ -133,3 +133,39 @@ def test_extracts_mdn_guide_section_target_without_requiring_document_title():
 def test_navigation_target_extraction_rejects_negated_or_ambiguous_targets():
     assert extract_requirements("Do not open the page titled 'Checkout complete'.") == []
     assert extract_requirements("Open the page titled 'A' or 'B'.") == []
+
+
+@pytest.mark.parametrize("goal, expected, verifier_id", [
+    ("Click Writing tests and verify that the page heading is Writing tests.", "Writing tests", "page.text"),
+    ("Navigate to the section titled Writing tests and stop there.", "Writing tests", "page.text"),
+    ("Open the page titled First Steps and verify the heading contains First Steps.", "First Steps", "page.title"),
+])
+def test_extracts_unquoted_navigation_targets(goal, expected, verifier_id):
+    found = extract_requirements(goal)
+    assert any(item.expected == expected and item.verifier_id == verifier_id for item in found)
+
+
+def test_unquoted_navigation_target_is_used_by_independent_final_verifier():
+    from app.agent.navigation_verifier import verify_navigation_goal
+
+    result = verify_navigation_goal(
+        "Click Writing tests and verify that the page heading is Writing tests.",
+        url="https://playwright.dev/docs/writing-tests",
+        title="Writing tests | Playwright",
+        visible_text="Writing tests Writing tests",
+    )
+    assert result.applicable is True
+    assert result.passed is True
+
+
+def test_unquoted_target_does_not_accept_wrong_final_heading():
+    from app.agent.navigation_verifier import verify_navigation_goal
+
+    result = verify_navigation_goal(
+        "Click Writing tests and verify that the page heading is Writing tests.",
+        url="https://playwright.dev/docs/intro",
+        title="Installation | Playwright",
+        visible_text="Installation",
+    )
+    assert result.applicable is True
+    assert result.passed is False
