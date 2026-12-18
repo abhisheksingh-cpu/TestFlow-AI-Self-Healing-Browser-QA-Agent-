@@ -172,53 +172,60 @@ class PlaywrightSession:
         raise ActionError("The page kept navigating while TestFlow was inspecting it. Retry the test.")
 
     async def observe(self, max_elements: int) -> Observation:
-        """Observe the main document and a bounded set of direct child frames."""
+        """Observe the main document plus a bounded two-level iframe tree."""
         main_budget = max(1, int(max_elements * 0.6))
         raw = await self._evaluate_after_navigation(EXTRACT_JS, main_budget)
         structures = await self._evaluate_after_navigation(STRUCTURE_JS)
         frame_text: list[str] = []
         main_frame = self._page.main_frame
         observed_frames = 0
-        # Bound work and payload size for the small Render instance. Nested frames
-        # are deferred; each direct child receives a selector valid for this turn.
+        max_frames = 6
+        max_frame_depth = 2
         for frame in self._page.frames:
-            if frame == main_frame or frame.parent_frame != main_frame or observed_frames >= 4:
+            if frame == main_frame or observed_frames >= max_frames:
                 continue
-            observed_frames += 1  # cap attempted frames, including detached/unsupported ones
+            ancestry = []
+            current = frame
+            while current is not None and current != main_frame and len(ancestry) <= max_frame_depth:
+                ancestry.append(current)
+                current = current.parent_frame
+            if current != main_frame or not ancestry or len(ancestry) > max_frame_depth:
+                continue
+            observed_frames += 1
             remaining = max_elements - len(raw)
             if remaining <= 0:
                 break
             try:
-                frame_element = await frame.frame_element()
-                if not await frame_element.is_visible():
-                    continue
-                frame_meta = await frame_element.evaluate("""el => ({
-                    index: [...el.ownerDocument.querySelectorAll('iframe,frame')].indexOf(el),
-                    tag: el.tagName.toLowerCase()
-                })""")
-                if frame_meta["index"] < 0:
-                    continue
-                frame_selector = f"{frame_meta['tag']} >> nth={frame_meta['index']}"
+                frame_path = []
+                for child_frame in reversed(ancestry):
+                    frame_element = await child_frame.frame_element()
+                    if not await frame_element.is_visible():
+                        raise ValueError("frame ancestor is not visible")
+                    frame_meta = await frame_element.evaluate("el => ({ index: [...el.ownerDocument.querySelectorAll('iframe,frame')].indexOf(el), tag: el.tagName.toLowerCase() })")
+                    if frame_meta["index"] < 0:
+                        raise ValueError("frame element is detached")
+                    frame_path.append(f"{frame_meta['tag']} >> nth={frame_meta['index']}")
                 parsed_url = urlsplit(frame.url)
                 safe_frame_url = f"{parsed_url.scheme}://{parsed_url.hostname or ''}"[:200]
-                frame_budget = max(1, remaining // max(1, 4 - (observed_frames - 1)))
+                remaining_slots = max(1, max_frames - observed_frames + 1)
+                frame_budget = max(1, remaining // remaining_slots)
                 frame_elements = await frame.evaluate(EXTRACT_JS, frame_budget)
                 for item in frame_elements:
-                    item["frameSelector"] = frame_selector
+                    item["framePath"] = frame_path
+                    item["frameSelector"] = frame_path[0] if len(frame_path) == 1 else ""
                     item["frameUrl"] = safe_frame_url
-                raw.extend(frame_elements)
+                raw.extend(frame_elements[:remaining])
                 if len(structures) < 80:
                     frame_structures = await frame.evaluate(STRUCTURE_JS)
                     for item in frame_structures[:80 - len(structures)]:
                         item["frame_url"] = safe_frame_url
+                        item["frame_path"] = frame_path
                         structures.append(item)
-                if len(frame_text) < 4:
+                if len(frame_text) < max_frames:
                     text = await frame.locator("body").inner_text(timeout=1000)
                     if text.strip():
-                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\n{text[:1200]}")
+                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\n{text[:900]}")
             except (PlaywrightError, KeyError, TypeError, ValueError):
-                # A detached or navigating frame can disappear between enumeration
-                # and evaluation; skip it rather than failing the whole observation.
                 continue
         issues = list(self._issues)
         self._issues.clear()
@@ -253,9 +260,13 @@ class PlaywrightSession:
 
     def _locator_for_element(self, element: PageElement, selector: str):
         """Resolve a selector in its observed document, including child frames."""
-        if element.frame_selector:
-            return self._page.frame_locator(element.frame_selector).locator(selector)
-        return self._page.locator(selector)
+        frame_path = element.frame_path or ([element.frame_selector] if element.frame_selector else [])
+        if not frame_path:
+            return self._page.locator(selector)
+        frame_locator = self._page.frame_locator(frame_path[0])
+        for child_selector in frame_path[1:]:
+            frame_locator = frame_locator.frame_locator(child_selector)
+        return frame_locator.locator(selector)
 
     @staticmethod
     def _intent_locator_key(element: PageElement) -> tuple[str, ...]:
@@ -268,6 +279,7 @@ class PlaywrightSession:
             normalize(element.tag_name),
             normalize(element.context)[:120],
             normalize(element.frame_url),
+            "frame-path:" + " >> ".join(element.frame_path or ([element.frame_selector] if element.frame_selector else [])),
         )
 
     def _ordered_intent_locators(self, element: PageElement) -> tuple[list[str], str | None]:
@@ -369,7 +381,8 @@ class PlaywrightSession:
 
         if selector and element is not None:
             self._remember_intent_locator(element, selector)
-        locator_scope = f"{element.frame_url}|{selector}" if selector and element else (selector or "")
+        frame_scope = " >> ".join(element.frame_path or ([element.frame_selector] if element and element.frame_selector else [])) if element else ""
+        locator_scope = f"{element.frame_url}|{frame_scope}|{selector}" if selector and element else (selector or "")
         locator_hash = hashlib.sha256(locator_scope.encode()).hexdigest() if selector else None
         value_fingerprint = hashlib.sha256((value or "").encode()).hexdigest() if value is not None else None
         parsed = urlsplit(self._page.url)

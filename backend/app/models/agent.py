@@ -28,7 +28,8 @@ class PageElement(BaseModel):
     options: list[str] = Field(default_factory=list)
     bounding_box: dict[str, float] | None = None
     is_contenteditable: bool = False
-    frame_selector: str = ""  # Playwright frame-locator path for direct child iframes
+    frame_selector: str = ""  # Legacy direct-child frame selector
+    frame_path: list[str] = Field(default_factory=list)  # parent-to-child frame selectors
     frame_url: str = ""  # query-free frame URL for grounding
 
 
