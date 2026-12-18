@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -88,15 +89,51 @@ class PlaywrightSession:
         page.on("console", self._on_console)
         page.on("pageerror", lambda exc: self._issues.append(f"Page error: {str(exc)[:150]}"))
         page.on("response", self._on_response)
+        page.on("requestfailed", self._on_request_failed)
 
     # --- soft signals: collected here, judged by the LLM ---
+    @staticmethod
+    def _diagnostic_origin(raw_url: str) -> str:
+        """Keep the host for triage while dropping paths, credentials, queries and fragments."""
+        try:
+            parts = urlsplit(raw_url)
+            if not parts.scheme or not parts.hostname:
+                return "unknown origin"
+            host = parts.hostname.lower()
+            if ":" in host:
+                host = f"[{host}]"
+            if parts.port:
+                host = f"{host}:{parts.port}"
+            return f"{parts.scheme.lower()}://{host}"
+        except ValueError:
+            return "unknown origin"
+
     def _on_console(self, msg) -> None:
         if msg.type == "error":
             self._issues.append(f"Console error: {msg.text[:150]}")
 
     def _on_response(self, response) -> None:
-        if response.status >= 400 and not response.url.endswith("favicon.ico"):
-            self._issues.append(f"HTTP {response.status} {response.request.method} {response.url[:120]}")
+        try:
+            is_favicon = urlsplit(response.url).path.endswith("favicon.ico")
+        except ValueError:
+            is_favicon = False
+        if response.status >= 400 and not is_favicon:
+            origin = self._diagnostic_origin(response.url)
+            resource_type = getattr(response.request, "resource_type", "unknown")
+            self._issues.append(
+                f"HTTP {response.status} {response.request.method} {origin} ({resource_type})"
+            )
+
+    def _on_request_failed(self, request) -> None:
+        failure = getattr(request, "failure", None) or "request failed"
+        # Playwright failure strings are normally net::ERR_*; reject arbitrary text
+        # so an exception cannot smuggle a full URL or response payload into evidence.
+        failure_code = failure if re.fullmatch(r"net::ERR_[A-Z0-9_]+", str(failure)) else "request failed"
+        resource_type = getattr(request, "resource_type", "unknown")
+        origin = self._diagnostic_origin(request.url)
+        self._issues.append(
+            f"Request failed {request.method} {origin} ({resource_type}): {failure_code}"
+        )
 
     @property
     def page(self) -> Page:
