@@ -29,7 +29,10 @@ def compiler_reply():
     })
 
 
-def client_for(tmp_path, replies, *, demo_mode=False):
+def client_for(
+    tmp_path, replies, *, demo_mode=False,
+    llm_timeout_seconds=120, llm_call_timeout_seconds=25,
+):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
@@ -38,6 +41,8 @@ def client_for(tmp_path, replies, *, demo_mode=False):
         allow_private_urls=True,
         use_vision=False,
         demo_mode=demo_mode,
+        llm_timeout_seconds=llm_timeout_seconds,
+        llm_call_timeout_seconds=llm_call_timeout_seconds,
     )
     app = create_app(
         settings=settings,
@@ -71,12 +76,10 @@ def test_contract_draft_endpoint_uses_overall_llm_budget_not_single_call_timeout
         return await original(**kwargs)
 
     monkeypatch.setattr(routes, "compile_goal_draft", capture_timeout)
-    settings = Settings(
-        _env_file=None,
-        llm_timeout_seconds=120,
-        llm_call_timeout_seconds=25,
-    )
-    with client_for(tmp_path, [compiler_reply()]) as client:
+    with client_for(
+        tmp_path, [compiler_reply()],
+        llm_timeout_seconds=120, llm_call_timeout_seconds=25,
+    ) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/checkout",
