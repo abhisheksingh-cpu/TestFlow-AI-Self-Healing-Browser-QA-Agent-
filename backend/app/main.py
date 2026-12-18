@@ -7,6 +7,7 @@ whole API without a real browser or API key.
 import asyncio
 import logging
 import os
+import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
@@ -33,12 +34,18 @@ from app.suite_runner import SuiteRunManager
 log = logging.getLogger(__name__)
 
 
-async def _dispatch_queued_v1(repo: RunRepository, manager: RunManager, settings: Settings) -> None:
-    """Opt-in durable dispatcher and stale-start reaper for queued-v1 attempts."""
+async def _dispatch_queued_v1(
+    repo: RunRepository,
+    manager: RunManager,
+    settings: Settings,
+    health: dict[str, float],
+) -> None:
+    """Opt-in durable dispatcher; heartbeat advances only after a successful cycle."""
     while True:
         try:
             reaped = await repo.reap_expired_queued_v1_runs()
             dispatched = await manager.dispatch_queued_v1_once()
+            health["last_success"] = time.monotonic()
             if reaped or dispatched:
                 log.info("Queued-v1 worker reaped %d expired attempt(s) and dispatched %d attempt(s)", reaped, dispatched)
         except asyncio.CancelledError:
@@ -129,12 +136,14 @@ def create_app(
             if recovered_runs:
                 log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
             recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
+            queued_dispatcher_health = {"last_success": time.monotonic()}
             queued_dispatcher = (
-                asyncio.create_task(_dispatch_queued_v1(repo, manager, settings))
+                asyncio.create_task(_dispatch_queued_v1(repo, manager, settings, queued_dispatcher_health))
                 if settings.queued_v1_dispatch_enabled else None
             )
             app.state.browser_runtime_ready = True
             app.state.queued_dispatcher_task = queued_dispatcher
+            app.state.queued_dispatcher_health = queued_dispatcher_health if queued_dispatcher else None
             app.state.settings = settings
             app.state.sessions = sessions
             app.state.repo = repo
@@ -147,6 +156,7 @@ def create_app(
             yield
             app.state.browser_runtime_ready = False
             app.state.queued_dispatcher_task = None
+            app.state.queued_dispatcher_health = None
             recovery_sweeper.cancel()
             await asyncio.gather(recovery_sweeper, return_exceptions=True)
             if queued_dispatcher is not None:
@@ -162,6 +172,7 @@ def create_app(
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.state.browser_runtime_ready = False
     app.state.queued_dispatcher_task = None
+    app.state.queued_dispatcher_health = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
