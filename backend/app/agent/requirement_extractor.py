@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 _QUOTED = r"""(?:"(?P<dq>[^"\n]+)"|'(?P<sq>[^'\n]+)'|“(?P<tq>[^”\n]+)”)"""
 _TITLE_PATTERNS = (
-    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+{_QUOTED}", re.IGNORECASE), "exact"),
-    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
+    (re.compile(rf"\b(?:(?:and\s+)?that\s+the\s+)?(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+(?:exactly\s+)?{_QUOTED}", re.IGNORECASE), "exact"),
+    (re.compile(rf"\b(?:(?:and\s+)?that\s+the\s+)?(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
 _NAVIGATION_PATTERNS = (
     (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title", "contains"),
@@ -21,9 +21,10 @@ _PLAIN_PATTERNS = (
     # the expected value unambiguous.
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "exact"),
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "element.text", "exact"),
+    (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "element.text", "exact"),
     (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
-    (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
+    (re.compile(r"\b(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+to\s+the\s+path\s+" + _QUOTED, re.IGNORECASE), "page.url", "path"),
+    (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
     (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
     (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "exact"),
 )

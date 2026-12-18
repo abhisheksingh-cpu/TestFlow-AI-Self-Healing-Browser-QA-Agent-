@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import AppShell from "@/components/AppShell";
-import { createRun, createSavedTest, createAssistantPlan, deleteSavedTest, listSavedTests, updateSavedTest } from "@/lib/api";
+import SavedTestRunReview from "@/components/SavedTestRunReview";
+import { createSavedTest, createAssistantPlan, deleteSavedTest, listSavedTests, updateSavedTest } from "@/lib/api";
 import type { SavedTest } from "@/lib/types";
 
 type Editor = { name: string; url: string; goal: string; folder: string; tags: string; description: string };
@@ -12,6 +13,7 @@ export default function TestCasesPage() {
   const [items, setItems] = useState<SavedTest[]>([]);
   const [editor, setEditor] = useState<Editor>(emptyEditor);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pendingTest, setPendingTest] = useState<SavedTest | null>(null);
   const [search, setSearch] = useState("");
   const [folder, setFolder] = useState("All folders");
   const [loading, setLoading] = useState(true);
@@ -77,12 +79,16 @@ export default function TestCasesPage() {
     finally { setPlanning(false); }
   }
 
-  async function run(item: SavedTest) {
-    setRunningId(item.id); setError("");
-    try {
-      const result = await createRun({ url: item.url, goal: item.goal, max_steps: 20 });
-      window.location.assign(`/runs/?id=${encodeURIComponent(result.run_id)}`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not start this test."); setRunningId(null); }
+  function run(item: SavedTest) {
+    setRunningId(item.id);
+    setPendingTest(item);
+    setError("");
+    setNotice("");
+  }
+
+  function cancelPendingRun() {
+    setPendingTest(null);
+    setRunningId(null);
   }
 
   async function remove(item: SavedTest) {
@@ -100,6 +106,13 @@ export default function TestCasesPage() {
         </header>
         {error && <p className="tf-inline-error" role="alert">{error}</p>}
         {notice && <p className="tf-studio-notice" role="status">{notice}</p>}
+        {pendingTest && (
+          <SavedTestRunReview
+            test={pendingTest}
+            onCancel={cancelPendingRun}
+            onCreated={(runId) => window.location.assign(`/runs/?id=${encodeURIComponent(runId)}`)}
+          />
+        )}
         <div className="tf-studio-layout">
           <section className="tf-product-section tf-studio-editor">
             <div className="tf-studio-section-head"><div><h2>{editingId ? "Edit test case" : "Create a test case"}</h2><p>Describe the user journey and the observable result TestFlow must verify.</p></div>{editingId && <button type="button" onClick={resetEditor}>Cancel edit</button>}</div>
@@ -123,7 +136,7 @@ export default function TestCasesPage() {
                 <div className="tf-studio-test-top"><span>{item.folder || "General"}</span><small>{new Date(item.created_at).toLocaleDateString()}</small></div>
                 <h3>{item.name}</h3><p className="tf-studio-test-url">{item.url}</p><p className="tf-studio-test-goal">{item.description || item.goal}</p>
                 <div className="tf-studio-tags">{(item.tags || []).map((tag) => <span key={tag}>{tag}</span>)}</div>
-                <div className="tf-studio-test-actions"><button type="button" onClick={() => void run(item)} disabled={runningId !== null}>{runningId === item.id ? "Starting…" : "Run test"}</button><button type="button" onClick={() => beginEdit(item)}>Edit</button><button type="button" className="danger" onClick={() => void remove(item)}>Delete</button></div>
+                <div className="tf-studio-test-actions"><button type="button" onClick={() => void run(item)} disabled={runningId !== null}>{runningId === item.id ? "Preparing…" : "Run test"}</button><button type="button" onClick={() => beginEdit(item)}>Edit</button><button type="button" className="danger" onClick={() => void remove(item)}>Delete</button></div>
               </article>)}
             </div> : <div className="tf-studio-empty"><b>{items.length ? "No matching test cases" : "Your test library is empty"}</b><p>Create a test case here or explore an application to discover reusable workflows.</p></div>}
           </section>
