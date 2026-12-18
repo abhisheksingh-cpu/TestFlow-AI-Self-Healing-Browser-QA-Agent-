@@ -85,5 +85,5 @@ def test_summarize_reports_task_action_and_false_claim_rates():
 def test_judge_helpers():
     assert claim_of({"status": "failed", "summary": "x", "bug": None}) is None
     assert parse_verdict('{"supported": true, "reason": "ok"}')["supported"] is True
-    assert parse_verdict("```json\\n" + json.dumps({"supported": False}) + "\\n```")["supported"] is False
+    assert parse_verdict("```json\n" + json.dumps({"supported": False}) + "\n```")["supported"] is False
     assert parse_verdict("not json")["supported"] is None
