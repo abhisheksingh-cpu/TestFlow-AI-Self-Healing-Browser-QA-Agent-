@@ -461,11 +461,19 @@ class Agent:
                     result = await browser.perform(action, element, value)
                 except ActionOutcomeUnknown as exc:
                     message = redact(str(exc), credentials)
+                    screenshot_url = shot_url
+                    try:
+                        png = await browser.screenshot()
+                        if png:
+                            screenshot_url = await self._rec.screenshot(step_no, png)
+                    except Exception:
+                        log.warning("Could not capture post-action screenshot for step %s", step_no, exc_info=True)
                     step = self._make_step(
-                        step_no, action, element, observation, shot_url, step_llm_ms,
+                        step_no, action, element, observation, screenshot_url, step_llm_ms,
                         "inconclusive", error=message,
                         execution_ms=int((time.monotonic() - execution_started) * 1000),
                     )
+                    step = step.model_copy(update={"url": browser.url})
                     history.append(step)
                     await self._rec.step(step)
                     await self._rec.event("action_outcome_unknown", {
@@ -497,12 +505,19 @@ class Agent:
                     heals += 1
                 failures_in_row = 0
                 last_error = None
+                screenshot_url = shot_url
+                try:
+                    png = await browser.screenshot()
+                    if png:
+                        screenshot_url = await self._rec.screenshot(step_no, png)
+                except Exception:
+                    log.warning("Could not capture post-action screenshot for step %s", step_no, exc_info=True)
                 step = self._make_step(
                     step_no,
                     action,
                     element,
                     observation,
-                    shot_url,
+                    screenshot_url,
                     step_llm_ms,
                     "ok",
                     locator_used=result.locator_used,
@@ -512,6 +527,7 @@ class Agent:
                     healed=healed,
                     execution_ms=int((time.monotonic() - execution_started) * 1000),
                 )
+                step = step.model_copy(update={"url": browser.url})
                 history.append(step)
                 await self._rec.step(step)
 
