@@ -65,18 +65,18 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
 
 
 def _resolve_element_by_label(action: AgentAction, observation: Observation) -> AgentAction | None:
-    """Recover a stale/guessed numeric ref only when the model's own text uniquely names an element.
+    """Rebind a stale numeric ref only through a strong, unique semantic match.
 
-    Never map an invalid ID by position. A unique visible label must appear as a whole phrase
-    in the model's reasoning or value; ambiguous and weak matches remain invalid and trigger
-    the normal re-observation/retry path.
+    Exact accessible-name matches win. Conservative token overlap handles harmless
+    wording changes (for example, "Search field" vs "Search") while refusing ties.
+    Positional and bounding-box-only guesses are deliberately never accepted.
     """
     if action.action not in ("click", "type", "hover"):
         return None
-    import re
 
     def normalized(value: str) -> str:
-        return " ".join((value or "").split()).strip().casefold()
+        import re
+        return " ".join(re.findall(r"[\\w]+", (value or "").casefold()))
 
     def compatible(element: Any) -> bool:
         if action.action == "type":
@@ -89,29 +89,51 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         return {
             normalized(value)
             for value in (
-                element.text,
                 element.accessible_name,
+                element.text,
                 element.placeholder,
                 element.description,
             )
             if normalized(value)
         }
 
-    # A stale numeric ref may be rebound only through a unique semantic identity
-    # on the current observation. Accessible names and form labels are first-class
-    # identities, not just the rendered text node.
     target = normalized(action.target_label or "")
     if target:
-        matches = [
-            element for element in observation.elements
-            if compatible(element) and target in labels(element)
-        ]
-        if len(matches) == 1:
-            return action.model_copy(update={"element_ref": matches[0].ref})
-        return None
+        target_tokens = set(target.split())
+        ranked: list[tuple[float, Any]] = []
+        for element in observation.elements:
+            if not compatible(element):
+                continue
+            best = 0.0
+            for label in labels(element):
+                if label == target:
+                    best = max(best, 1.0)
+                    continue
+                label_tokens = set(label.split())
+                if not label_tokens or not target_tokens:
+                    continue
+                overlap = len(label_tokens & target_tokens)
+                precision = overlap / len(label_tokens)
+                recall = overlap / len(target_tokens)
+                # Prefer labels whose complete meaning is contained in the requested target.
+                score = (0.75 * precision) + (0.25 * recall)
+                if target in label or label in target:
+                    score = max(score, 0.88)
+                best = max(best, score)
+            if best >= 0.78:
+                ranked.append((best, element))
+
+        ranked.sort(key=lambda item: item[0], reverse=True)
+        if not ranked:
+            return None
+        # A near-tie is ambiguous: let the normal fresh-observation/LLM path decide.
+        if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.12:
+            return None
+        return action.model_copy(update={"element_ref": ranked[0][1].ref})
 
     # Compatibility path for older model replies: accept an exact current semantic
     # label only when it is explicitly named in the model's reasoning/value.
+    import re
     context = " ".join(part for part in (action.reasoning, action.value or "") if part).casefold()
     matches = []
     for element in observation.elements:
@@ -120,15 +142,13 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         for label in labels(element):
             if len(label) < 2:
                 continue
-            pattern = rf"(?<![\w]){re.escape(label)}(?![\w])"
+            pattern = rf"(?<![\\w]){re.escape(label)}(?![\\w])"
             if re.search(pattern, context):
                 matches.append(element)
                 break
     if len(matches) != 1:
         return None
     return action.model_copy(update={"element_ref": matches[0].ref})
-
-
 def _describe(exc: Exception) -> str:
     if isinstance(exc, ValidationError):
         return "; ".join(
