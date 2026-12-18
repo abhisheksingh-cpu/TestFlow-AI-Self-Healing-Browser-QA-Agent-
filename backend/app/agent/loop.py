@@ -161,6 +161,7 @@ class Agent:
         heals = int((resume_checkpoint or {}).get("heals", 0))
         failures_in_row = int((resume_checkpoint or {}).get("failures_in_row", 0))
         last_error: str | None = (resume_checkpoint or {}).get("last_error")
+        semantic_plan: list[dict] = list((resume_checkpoint or {}).get("semantic_plan") or [])
         step_no = len(history)
         planning_failures = 0
         batch = max(1, self._settings.max_actions_per_call)
@@ -214,6 +215,7 @@ class Agent:
                 "heals": heals,
                 "failures_in_row": failures_in_row,
                 "last_error": last_error,
+                "semantic_plan": semantic_plan,
                 "start_text": start_text,
                 "start_title": start_title,
                 "has_credentials": bool(credentials),
@@ -252,6 +254,7 @@ class Agent:
                 placeholders=sorted(credentials),
                 step_index=index,
                 max_steps=max_steps,
+                semantic_plan=semantic_plan,
                 max_actions=batch,
             )
             llm_started = time.monotonic()
@@ -266,6 +269,7 @@ class Agent:
                     cache_namespace=f"{self._settings.llm_provider}",
                     llm_timeout=self._settings.llm_timeout_seconds,
                     max_actions=batch,
+                    expected_task_plan=semantic_plan or None,
                 )
             except ActionParseError as exc:
                 planning_failures += 1
@@ -280,6 +284,8 @@ class Agent:
                     )
                 continue
             planning_failures = 0
+            if not semantic_plan and plan.task_plan:
+                semantic_plan = [item.model_dump() for item in plan.task_plan]
             llm_ms = int((time.monotonic() - llm_started) * 1000)
             actions = plan.actions[: max_steps - step_no]  # never plan past the step limit
 
@@ -501,6 +507,8 @@ class Agent:
                     "ok",
                     locator_used=result.locator_used,
                     locator_cache_hit=result.cache_hit,
+                    action_verified=result.verified,
+                    verification_summary=result.verification,
                     healed=healed,
                     execution_ms=int((time.monotonic() - execution_started) * 1000),
                 )

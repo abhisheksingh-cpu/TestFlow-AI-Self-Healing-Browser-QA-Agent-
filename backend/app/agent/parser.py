@@ -36,7 +36,12 @@ def _strip_fences(raw: str) -> str:
     return text.strip()
 
 
-def _validate_plan(raw: str, observation: Observation, max_actions: int) -> AgentPlan:
+def _validate_plan(
+    raw: str,
+    observation: Observation,
+    max_actions: int,
+    expected_task_plan: list[dict] | None = None,
+) -> AgentPlan:
     try:
         data = json.loads(_strip_fences(raw))
     except json.JSONDecodeError as exc:
@@ -50,6 +55,14 @@ def _validate_plan(raw: str, observation: Observation, max_actions: int) -> Agen
         )
     else:
         plan = AgentPlan(actions=[AgentAction.model_validate(data)])
+    if expected_task_plan:
+        returned_task_plan = [item.model_dump() for item in plan.task_plan]
+        if returned_task_plan and returned_task_plan != expected_task_plan:
+            raise InvalidActionError(
+                "semantic task_plan changed during the run; preserve the original objectives and criteria"
+            )
+        if not returned_task_plan:
+            plan = AgentPlan(actions=plan.actions, task_plan=expected_task_plan)
     if len(plan.actions) > max_actions:
         raise InvalidActionError(f"too many actions ({len(plan.actions)}); return at most {max_actions}")
     resolved_actions = []
@@ -190,13 +203,14 @@ async def get_next_plan(
     llm_timeout: int = 30,
     max_retries: int = MAX_RETRIES,
     max_actions: int = 1,
+    expected_task_plan: list[dict] | None = None,
 ) -> AgentPlan:
     key = _cache_key(cache_namespace, prompt, image_png)
     if cache is not None:
         cached = await cache.get(key)
         if cached:
             try:
-                return _validate_plan(cached, observation, max_actions)
+                return _validate_plan(cached, observation, max_actions, expected_task_plan)
             except (ValidationError, InvalidActionError):
                 pass  # stale or invalid cache entry: ask the LLM again
 
@@ -215,7 +229,7 @@ async def get_next_plan(
         except TimeoutError as exc:
             raise LLMError(f"LLM call timed out after {llm_timeout}s") from exc
         try:
-            plan = _validate_plan(raw, observation, max_actions)
+            plan = _validate_plan(raw, observation, max_actions, expected_task_plan)
         except (ValidationError, InvalidActionError) as exc:
             last_problem = _describe(exc)
             logger.warning(

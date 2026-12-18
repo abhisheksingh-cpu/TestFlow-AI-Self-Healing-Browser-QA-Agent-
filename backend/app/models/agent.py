@@ -124,6 +124,8 @@ class StepRecord(BaseModel):
     target_details: dict[str, Any] = Field(default_factory=dict)
     execution_ms: int = 0
     locator_cache_hit: bool = False
+    action_verified: bool | None = None
+    verification_summary: str | None = None
 
 
 class BugInfo(BaseModel):
