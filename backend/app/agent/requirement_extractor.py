@@ -24,7 +24,7 @@ _PLAIN_PATTERNS = (
     (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "element.text", "exact"),
     (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
     (re.compile(r"\b(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+to\s+the\s+path\s+" + _QUOTED, re.IGNORECASE), "page.url", "path"),
-    (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
+    (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
     (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
     (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "exact"),
 )
