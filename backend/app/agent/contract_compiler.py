@@ -101,7 +101,7 @@ async def compile_goal_draft(
     # destination rendered the expected content.
     if scope.start_url:
         for match in re.finditer(
-            r"\\b(?:verify\\s+that\\s+)?(?:the\\s+)?[^,.;\\n]{1,120}?\\bpage\\s+loads?\\s+successfully\\b",
+            r"\b(?:verify\s+that\s+)?(?:the\s+)?[^,.;\n]{1,120}?\bpage\s+loads?\s+successfully\b",
             goal,
             re.IGNORECASE,
         ):
@@ -119,7 +119,7 @@ async def compile_goal_draft(
     # behavior. Keep them in the verbatim goal without treating them as a
     # product assertion that requires a browser verifier.
     for match in re.finditer(
-        r"\\breport\\s+whether\\s+(?:both|all)\\s+(?:the\\s+)?checks?\\s+pass\\b[.!?]?",
+        r"\breport\s+whether\s+(?:both|all)\s+(?:the\s+)?checks?\s+pass\b[.!?]?",
         goal,
         re.IGNORECASE,
     ):
