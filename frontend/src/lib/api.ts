@@ -140,5 +140,5 @@ export const changeAccountPassword = (current_password: string, new_password: st
 export interface TestSchedule { id: string; name: string; target_type: "test" | "suite"; target_id: string; target_name: string; interval_minutes: number; enabled: boolean; next_run_at: string; last_run_at: string | null; last_execution_id: string | null; created_at: string; }
 export const listSchedules = () => requestJson<TestSchedule[]>("/api/schedules");
 export const createSchedule = (body: { name: string; target_type: "test" | "suite"; target_id: string; interval_minutes: number }) => requestJson<TestSchedule>("/api/schedules", jsonPost(body));
-export const updateSchedule = (id: string, body: { name?: string; interval_minutes?: number; enabled?: boolean }) => requestJson<TestSchedule>(`/api/schedules/${encodeURIComponent(id)}`, { method: "PATCH", ...jsonPost(body) });
+export const updateSchedule = (id: string, body: { name?: string; interval_minutes?: number; enabled?: boolean }) => requestJson<TestSchedule>(`/api/schedules/${encodeURIComponent(id)}`, { ...jsonPost(body), method: "PATCH" });
 export const deleteSchedule = (id: string) => send(`/api/schedules/${encodeURIComponent(id)}`, { method: "DELETE" });
