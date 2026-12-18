@@ -29,34 +29,13 @@ def test_does_not_extract_negated_ambiguous_or_unsupported_title_checks(goal):
     assert extract_requirements(goal) == []
 
 
-class RemainingTextLLM:
-    def __init__(self):
-        self.calls = 0
-
-    async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
-        self.calls += 1
-        masked = json.loads(prompt.split("The goal is supplied as a JSON string:\n", 1)[1].split("\nReturn JSON only.", 1)[0])
-        spans = []
-        start = None
-        for index, char in enumerate(masked + " "):
-            if not char.isspace() and start is None:
-                start = index
-            elif char.isspace() and start is not None:
-                spans.append({"start": start, "end": index})
-                start = None
-        return json.dumps({"requirements": [], "unmapped_spans": spans})
-
-
 @pytest.mark.asyncio
 async def test_golden_goal_keeps_deterministic_title_when_other_clauses_are_unmapped():
     goal = ('Open the page and verify that its title is "Artificial intelligence". '
             "Capture screenshots of the page and report whether the title verification passed.")
-    llm = RemainingTextLLM()
     draft = await compile_goal_draft(
         goal=goal,
         scope=ContractScope(target_origin="https://en.wikipedia.org"),
-        llm=llm,
-        compiler_model="gemini-test",
     )
     title_checks = [
         item for item in draft.requirements
@@ -68,43 +47,26 @@ async def test_golden_goal_keeps_deterministic_title_when_other_clauses_are_unma
     assert json.loads(title_checks[0].check.expected_json) == "Artificial intelligence"
     assert any(item.support == "unsupported" for item in draft.requirements)
     assert verify_contract_hash(draft)
-    assert llm.calls == 1
 
 
 @pytest.mark.asyncio
-async def test_gemini_failure_does_not_erase_deterministic_title_requirement():
-    class BrokenLLM:
-        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
-            raise RuntimeError("provider unavailable")
-
+async def test_title_compilation_never_needs_a_provider():
     goal = 'Verify the title is "Checkout complete" and capture a screenshot.'
     draft = await compile_goal_draft(
         goal=goal,
         scope=ContractScope(target_origin="https://shop.example"),
-        llm=BrokenLLM(),
-        compiler_model="gemini-test",
     )
     title = next(item for item in draft.requirements if item.check is not None)
     assert json.loads(title.check.expected_json) == "Checkout complete"
-    assert any(
-        item.support == "unsupported"
-        and "Gemini was unavailable" in (item.unsupported_reason or "")
-        for item in draft.requirements
-    )
+    assert any(item.support == "unsupported" for item in draft.requirements)
     assert verify_contract_hash(draft)
 
 
 @pytest.mark.asyncio
-async def test_fully_deterministic_goal_does_not_call_gemini():
-    class NeverCallLLM:
-        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
-            raise AssertionError("Gemini must not be called for a fully extracted goal")
-
+async def test_fully_deterministic_goal_compiles_without_a_provider_argument():
     draft = await compile_goal_draft(
         goal='title is "Checkout complete"',
         scope=ContractScope(target_origin="https://shop.example"),
-        llm=NeverCallLLM(),
-        compiler_model="gemini-test",
     )
     assert len(draft.requirements) == 1
     assert draft.requirements[0].support == "supported"
@@ -171,7 +133,6 @@ def test_unquoted_target_does_not_accept_wrong_final_heading():
     assert result.passed is False
 
 
-
 def test_extracts_quoted_exact_heading_and_explicit_destination_url():
     goal = (
         'Navigate to the docs and verify that the browser navigates to '
@@ -186,11 +147,7 @@ def test_extracts_quoted_exact_heading_and_explicit_destination_url():
 
 
 @pytest.mark.asyncio
-async def test_contract_draft_keeps_url_and_quoted_heading_when_gemini_is_unavailable():
-    class BrokenLLM:
-        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
-            raise RuntimeError("Gemini unavailable")
-
+async def test_contract_draft_keeps_url_and_quoted_heading_without_a_provider():
     goal = (
         'Navigate to the Playwright documentation. Locate and click the "Writing tests" link '
         'in the sidebar. Verify that the browser navigates to '
@@ -203,8 +160,6 @@ async def test_contract_draft_keeps_url_and_quoted_heading_when_gemini_is_unavai
             target_origin="https://playwright.dev",
             start_url="https://playwright.dev/docs/intro",
         ),
-        llm=BrokenLLM(),
-        compiler_model="gemini-test",
     )
     checks = {
         (item.check.verifier_id, json.loads(item.check.expected_json))

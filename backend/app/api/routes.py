@@ -283,9 +283,6 @@ async def create_contract_draft(
         draft = await compile_goal_draft(
             goal=body.goal,
             scope=ContractScope(target_origin=target_origin, start_url=str(body.url)),
-            llm=request.app.state.llm,
-            compiler_model=settings.active_model,
-            timeout_seconds=settings.llm_timeout_seconds,
         )
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
@@ -378,7 +375,6 @@ async def revise_contract_draft(
     if parsed_start.username is not None or parsed_start.password is not None or parsed_start.fragment:
         raise HTTPException(status_code=422, detail="Revision start URL must not contain credentials or a fragment")
     target_origin = f"{parsed_start.scheme}://{parsed_start.netloc}"
-    settings = request.app.state.settings
     try:
         draft = await compile_goal_draft(
             goal=body.goal,
@@ -389,9 +385,6 @@ async def revise_contract_draft(
                 account_role=prior_contract.scope.account_role,
                 test_inputs=prior_contract.scope.test_inputs,
             ),
-            llm=request.app.state.llm,
-            compiler_model=settings.active_model,
-            timeout_seconds=settings.llm_timeout_seconds,
         )
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")

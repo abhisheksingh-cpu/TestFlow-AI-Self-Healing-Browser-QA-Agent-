@@ -1,5 +1,3 @@
-import json
-
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -8,29 +6,11 @@ from app.main import create_app
 from tests.fakes import FakeBrowser, FakeRuntime
 
 
-GOAL = "Verify that the page title contains Order confirmed"
-
-
-def compiler_reply():
-    return json.dumps({
-        "requirements": [{
-            "start": 0,
-            "end": len(GOAL),
-            "kind": "outcome",
-            "origin": "explicit",
-            "support": "supported",
-            "verifier_id": "page.title",
-            "verifier_version": "1",
-            "parameters": {"match": "contains"},
-            "expected": "Order confirmed",
-            "unsupported_reason": None,
-        }],
-        "unmapped_spans": [],
-    })
+GOAL = 'Verify that the page title contains "Order confirmed"'
 
 
 def client_for(
-    tmp_path, replies, *, demo_mode=False,
+    tmp_path, replies=None, *, demo_mode=False,
     llm_timeout_seconds=150, llm_call_timeout_seconds=25,
 ):
     settings = Settings(
@@ -46,7 +26,7 @@ def client_for(
     )
     app = create_app(
         settings=settings,
-        llm=FakeLLM(replies),
+        llm=FakeLLM(replies or []),
         runtime=FakeRuntime(FakeBrowser()),
     )
     return TestClient(
@@ -65,33 +45,32 @@ def register(client):
     assert response.status_code == 201, response.text
 
 
-def test_contract_draft_endpoint_uses_overall_llm_budget_not_single_call_timeout(tmp_path, monkeypatch):
+def test_contract_draft_endpoint_has_no_gemini_or_timeout_dependency(tmp_path, monkeypatch):
     import app.api.routes as routes
 
     original = routes.compile_goal_draft
     observed = {}
 
-    async def capture_timeout(**kwargs):
-        observed["timeout_seconds"] = kwargs["timeout_seconds"]
+    async def capture_arguments(**kwargs):
+        observed.update(kwargs)
         return await original(**kwargs)
 
-    monkeypatch.setattr(routes, "compile_goal_draft", capture_timeout)
-    with client_for(
-        tmp_path, [compiler_reply()],
-        llm_timeout_seconds=150, llm_call_timeout_seconds=25,
-    ) as client:
+    monkeypatch.setattr(routes, "compile_goal_draft", capture_arguments)
+    with client_for(tmp_path, [], llm_timeout_seconds=150, llm_call_timeout_seconds=25) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/checkout",
             "goal": GOAL,
         })
+        assert response.status_code == 200, response.text
+        assert client.app.state.llm.prompts == []
 
-    assert response.status_code == 200, response.text
-    assert observed["timeout_seconds"] == 150
+    assert set(observed) == {"goal", "scope"}
+    assert observed["goal"] == GOAL
 
 
 def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path):
-    with client_for(tmp_path, [compiler_reply()]) as client:
+    with client_for(tmp_path, []) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/checkout",
@@ -107,33 +86,26 @@ def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path)
         assert draft["confirmed_by"] is None
         assert draft["confirmed_at"] is None
         assert draft["contract_sha256"]
-        assert draft["requirements"][0]["support"] == "supported"
+        assert any(item["support"] == "supported" for item in draft["requirements"])
 
         # Draft generation is a preview only: it must not enqueue a browser run.
         assert client.get("/api/runs").json() == []
 
 
-def test_contract_draft_endpoint_degrades_provider_failure_to_unavailable(tmp_path):
+def test_contract_draft_endpoint_succeeds_when_provider_has_no_replies(tmp_path):
     with client_for(tmp_path, []) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
             "goal": GOAL,
         })
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "status": "unavailable",
-        "draft_id": None,
-        "supersedes_draft_id": None,
-        "superseded_by_draft_id": None,
-        "draft": None,
-        "error_code": "compiler_unavailable",
-    }
+        assert response.status_code == 200
+        assert response.json()["status"] == "draft"
+        assert client.app.state.llm.prompts == []
 
 
 def test_contract_draft_endpoint_is_disabled_in_replay_demo(tmp_path):
-    with client_for(tmp_path, [compiler_reply()], demo_mode=True) as client:
+    with client_for(tmp_path, [], demo_mode=True) as client:
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
             "goal": GOAL,
@@ -152,25 +124,9 @@ def test_contract_draft_endpoint_enforces_compiler_goal_limit(tmp_path):
     assert response.status_code == 422
 
 
-
 def test_contract_draft_endpoint_accepts_5000_character_goal(tmp_path):
     goal = "x" * 5000
-    reply = json.dumps({
-        "requirements": [{
-            "start": 0,
-            "end": len(goal),
-            "kind": "outcome",
-            "origin": "explicit",
-            "support": "unsupported",
-            "verifier_id": None,
-            "verifier_version": None,
-            "parameters": {},
-            "expected": None,
-            "unsupported_reason": "No deterministic verifier is available for this clause.",
-        }],
-        "unmapped_spans": [],
-    })
-    with client_for(tmp_path, [reply]) as client:
+    with client_for(tmp_path, []) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/",
