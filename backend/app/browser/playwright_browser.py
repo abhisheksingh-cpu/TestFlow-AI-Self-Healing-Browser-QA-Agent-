@@ -128,7 +128,7 @@ class PlaywrightSession:
         failure = getattr(request, "failure", None) or "request failed"
         # Playwright failure strings are normally net::ERR_*; reject arbitrary text
         # so an exception cannot smuggle a full URL or response payload into evidence.
-        failure_code = failure if re.fullmatch(r"net::ERR_[A-Z_]+", str(failure)) else "request failed"
+        failure_code = failure if re.fullmatch(r"net::ERR_[A-Z0-9_]+", str(failure)) else "request failed"
         resource_type = getattr(request, "resource_type", "unknown")
         origin = self._diagnostic_origin(request.url)
         self._issues.append(
