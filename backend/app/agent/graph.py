@@ -347,6 +347,16 @@ class GraphAgent(Agent):
         batch = 1
         box = {"png": b""}  # screenshot bytes: too big and not needed in saved state
 
+        async def capture_step_screenshot(index: int, fallback_url: str) -> str:
+            """Replace the pre-action observation image with evidence of the resulting page."""
+            try:
+                png = await browser.screenshot()
+                if png:
+                    return await rec.screenshot(index, png)
+            except Exception:
+                log.warning("Could not capture post-action screenshot for step %s", index, exc_info=True)
+            return fallback_url
+
         async def observe(state: AgentState) -> dict:
             if state["step_index"] >= max_steps:
                 return {
@@ -873,7 +883,9 @@ class GraphAgent(Agent):
                     log_memory("act.after", step=state["step_index"], action=action.action)
             except ActionOutcomeUnknown as exc:
                 message = redact(str(exc), credentials)
+                screenshot_url = await capture_step_screenshot(state["step_index"], state["screenshot_url"])
                 step = self._step(state, action, element, "inconclusive", error=message)
+                step = step.model_copy(update={"screenshot_url": screenshot_url, "url": browser.url})
                 history = state["history"] + [step.model_dump()]
                 await rec.step(step)
                 await rec.event("action_outcome_unknown", {
@@ -892,7 +904,9 @@ class GraphAgent(Agent):
             except (ActionError, PlaceholderError) as exc:
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0
+            screenshot_url = await capture_step_screenshot(state["step_index"], state["screenshot_url"])
             step = self._step(state, action, element, "ok", locator_used=result.locator_used, healed=healed)
+            step = step.model_copy(update={"screenshot_url": screenshot_url, "url": browser.url})
             await rec.step(step)
             return {
                 "history": state["history"] + [step.model_dump()],
