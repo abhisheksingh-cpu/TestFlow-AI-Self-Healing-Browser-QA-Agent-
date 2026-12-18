@@ -1,3 +1,5 @@
+import httpx
+
 from app.llm.gemini import _is_daily_quota, _is_transient
 
 
@@ -46,3 +48,17 @@ def test_daily_quota_message_is_still_not_retryable_without_status_attribute():
     )
     assert _is_daily_quota(error)
     assert not _is_transient(error)
+
+
+def test_remote_protocol_error_without_http_status_is_retryable():
+    error = httpx.RemoteProtocolError("Server disconnected without sending a response")
+    assert _is_transient(error)
+
+
+def test_network_and_timeout_errors_without_http_status_are_retryable():
+    assert _is_transient(httpx.ConnectError("connection reset"))
+    assert _is_transient(httpx.ReadTimeout("read timed out"))
+
+
+def test_non_transport_errors_without_transient_status_are_not_retryable():
+    assert not _is_transient(ValueError("invalid request payload"))
