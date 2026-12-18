@@ -507,6 +507,8 @@ class Agent:
                     "ok",
                     locator_used=result.locator_used,
                     locator_cache_hit=result.cache_hit,
+                    action_verified=result.verified,
+                    verification_summary=result.verification,
                     healed=healed,
                     execution_ms=int((time.monotonic() - execution_started) * 1000),
                 )

@@ -20,6 +20,8 @@ class ActionResult:
     locator_used: str | None
     fallback_used: bool  # True = first locator failed, a later one worked
     cache_hit: bool = False  # cached semantic locator was revalidated against this observation (Tier 1 healing)
+    verified: bool | None = None  # deterministic postcondition check; None means not applicable
+    verification: str | None = None  # safe summary; never contains entered values
 
 
 class BrowserPort(Protocol):
