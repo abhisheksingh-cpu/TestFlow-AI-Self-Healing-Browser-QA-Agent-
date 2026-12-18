@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -81,6 +81,10 @@ class PlaywrightSession:
         self._action_step = 0
         self._halted_unknown = False
         self._issues: deque[str] = deque(maxlen=10)  # console errors and failed requests
+        # Per-session cache only: entries are reused only when the current fresh
+        # observation still exposes the exact locator for the same semantic target.
+        self._intent_locator_cache: OrderedDict[tuple[str, ...], str] = OrderedDict()
+        self._intent_locator_cache_limit = 128
         page.on("console", self._on_console)
         page.on("pageerror", lambda exc: self._issues.append(f"Page error: {str(exc)[:150]}"))
         page.on("response", self._on_response)
@@ -198,6 +202,43 @@ class PlaywrightSession:
         """Return the CSS class of the Books to Scrape rating element, if present."""
         return await self._page.locator(".product_main .star-rating").get_attribute("class")
 
+    @staticmethod
+    def _intent_locator_key(element: PageElement) -> tuple[str, ...]:
+        """Build a non-sensitive semantic cache key; never include typed values."""
+        normalize = lambda value: " ".join((value or "").split()).casefold()
+        return (
+            normalize(element.semantic_role or element.role),
+            normalize(element.accessible_name or element.text),
+            normalize(element.placeholder),
+            normalize(element.tag_name),
+            normalize(element.context)[:120],
+        )
+
+    def _ordered_intent_locators(self, element: PageElement) -> tuple[list[str], str | None]:
+        """Prefer a cached selector only if the latest observation still lists it."""
+        candidates = list(dict.fromkeys(element.locators))
+        key = self._intent_locator_key(element)
+        cached = self._intent_locator_cache.get(key)
+        if cached is None:
+            return candidates, None
+        if cached not in candidates:
+            self._intent_locator_cache.pop(key, None)
+            return candidates, None
+        self._intent_locator_cache.move_to_end(key)
+        return [cached, *(item for item in candidates if item != cached)], cached
+
+    def _remember_intent_locator(self, element: PageElement, selector: str) -> None:
+        key = self._intent_locator_key(element)
+        self._intent_locator_cache[key] = selector
+        self._intent_locator_cache.move_to_end(key)
+        while len(self._intent_locator_cache) > self._intent_locator_cache_limit:
+            self._intent_locator_cache.popitem(last=False)
+
+    def _forget_intent_locator(self, element: PageElement, selector: str) -> None:
+        key = self._intent_locator_key(element)
+        if self._intent_locator_cache.get(key) == selector:
+            self._intent_locator_cache.pop(key, None)
+
     async def _perform_journaled(
         self, action: AgentAction, element: PageElement | None, value: str | None
     ) -> ActionResult:
@@ -213,6 +254,7 @@ class PlaywrightSession:
         selector = None
         target = None
         selected_index = 0
+        cache_hit = False
         probe_errors: list[str] = []
         if action.action in {"click", "type"}:
             if element is None:
@@ -236,7 +278,8 @@ class PlaywrightSession:
                     raise ActionError(
                         "This is a custom listbox/combobox. Open it with click, inspect its options, then select the matching option."
                     )
-            for candidate in element.locators:
+            candidates, cached_selector = self._ordered_intent_locators(element)
+            for candidate_index, candidate in enumerate(candidates):
                 await self._assert_action_authority()
                 locator = self._page.locator(candidate)
                 try:
@@ -253,14 +296,19 @@ class PlaywrightSession:
                         continue
                     selector, target = candidate, locator
                     selected_index = len(probe_errors)
+                    cache_hit = candidate == cached_selector
                     break
                 except PlaywrightError as exc:
+                    if candidate == cached_selector:
+                        self._forget_intent_locator(element, candidate)
                     probe_errors.append(f"{candidate}: {_first_line(exc)}")
             if target is None:
                 raise ActionError("No locator passed the pre-dispatch probe: " + " | ".join(probe_errors))
         elif action.action != "press_key":
             raise ActionError(f"Action {action.action!r} is not journaled as a side effect.")
 
+        if selector and element is not None:
+            self._remember_intent_locator(element, selector)
         locator_hash = hashlib.sha256(selector.encode()).hexdigest() if selector else None
         value_fingerprint = hashlib.sha256((value or "").encode()).hexdigest() if value is not None else None
         parsed = urlsplit(self._page.url)
@@ -360,7 +408,11 @@ class PlaywrightSession:
             )
         record_action_journal("succeeded")
         await self._settle()
-        return ActionResult(locator_used=selector, fallback_used=selected_index > 0)
+        return ActionResult(
+            locator_used=selector,
+            fallback_used=selected_index > 0 and not cache_hit,
+            cache_hit=cache_hit,
+        )
 
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         await self._assert_action_authority()
@@ -460,7 +512,8 @@ class PlaywrightSession:
         dispatch so fallback selection cannot accidentally repeat a side effect.
         """
         errors: list[str] = []
-        for index, selector in enumerate(element.locators):
+        candidates, cached_selector = self._ordered_intent_locators(element)
+        for index, selector in enumerate(candidates):
             await self._assert_action_authority()
             target = self._page.locator(selector)
             try:
@@ -477,8 +530,16 @@ class PlaywrightSession:
                 if preflight_click:
                     await target.click(trial=True, timeout=self._settings.action_timeout_ms)
                 await operation(target)
-                return ActionResult(locator_used=selector, fallback_used=index > 0)
+                self._remember_intent_locator(element, selector)
+                cache_hit = selector == cached_selector
+                return ActionResult(
+                    locator_used=selector,
+                    fallback_used=index > 0 and not cache_hit,
+                    cache_hit=cache_hit,
+                )
             except PlaywrightError as exc:
+                if selector == cached_selector:
+                    self._forget_intent_locator(element, selector)
                 message = _first_line(exc)
                 covering = await self._covering_element(target)
                 if covering or "intercepts pointer events" in str(exc):
