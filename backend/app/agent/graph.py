@@ -610,7 +610,7 @@ class GraphAgent(Agent):
             log_memory(
                 "decide.before_llm",
                 step=index,
-                png_kb=len(box["png"]) // 1024,
+                png_kb=len(box["png"] or b"") // 1024,
                 vision=settings.use_vision,
             )
             metrics = current_metrics()
