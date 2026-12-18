@@ -11,14 +11,20 @@ from app.suite_runner import SuiteRunManager
 log = logging.getLogger(__name__)
 
 
-def _next_occurrence(row: TestScheduleRow, scheduled: datetime) -> datetime:
+def _next_occurrence(row: TestScheduleRow, scheduled: datetime, after: datetime | None = None) -> datetime:
     scheduled_utc = scheduled.replace(tzinfo=UTC) if scheduled.tzinfo is None else scheduled.astimezone(UTC)
     hour, minute = (int(part) for part in row.time_utc.split(":"))
     if row.frequency == "weekly":
         candidate = scheduled_utc + timedelta(days=7)
     else:
         candidate = scheduled_utc + timedelta(days=1)
-    return candidate.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    candidate = candidate.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    cutoff = after or datetime.now(UTC)
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=UTC)
+    while candidate <= cutoff:
+        candidate += timedelta(days=7 if row.frequency == "weekly" else 1)
+    return candidate
 
 
 async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> int:
@@ -46,7 +52,7 @@ async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> in
                     TestScheduleRow.next_run_at == scheduled,
                 )
                 .values(
-                    next_run_at=_next_occurrence(row, scheduled),
+                    next_run_at=_next_occurrence(row, scheduled, now),
                     last_run_at=now,
                 )
             )
