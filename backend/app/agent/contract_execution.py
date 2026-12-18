@@ -35,6 +35,17 @@ async def capture_contract_evidence(browser, contract_data: dict, run_id: str, a
                 "state": item.state,
             }
             for item in observation.elements
+        ] + [
+            {
+                "role": "heading",
+                "semantic_role": "heading",
+                "accessible_name": item.get("label") or item.get("text", ""),
+                "text": item.get("text", ""),
+                "text_content": item.get("text", ""),
+                "context": item.get("context", ""),
+            }
+            for item in observation.structures
+            if item.get("kind") == "heading" and (item.get("text") or item.get("label"))
         ],
     }
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
