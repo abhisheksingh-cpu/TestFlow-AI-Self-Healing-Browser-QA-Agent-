@@ -70,7 +70,8 @@ async def test_error_is_shown_to_llm_after_failure(tmp_path):
 async def test_gives_up_after_heal_budget(tmp_path):
     agent, browser, rec = build(tmp_path, [CLICK_1] * 5, FakeBrowser(fail_times=99), max_heal_attempts=2)
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "could not recover" in outcome.summary
+    assert outcome.status == "inconclusive" and "could not recover" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
     assert len(rec.steps) == 3  # original attempt + 2 heals
 
 
@@ -116,7 +117,8 @@ async def test_successful_target_is_not_repeated_after_element_refs_change(tmp_p
 async def test_step_limit(tmp_path):
     agent, browser, _ = build(tmp_path, [CLICK_1, CLICK_2, CLICK_1])
     outcome = await run(agent, browser, max_steps=2)
-    assert outcome.status == "failed" and "Step limit" in outcome.summary
+    assert outcome.status == "inconclusive" and "Step limit" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
 
 
 async def test_secrets_never_reach_storage_or_prompts(tmp_path):
@@ -159,7 +161,8 @@ async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
     )
     outcome = await run(agent, browser, max_steps=2)
     assert len(browser.performed) == 2
-    assert outcome.status == "failed" and "Step limit" in outcome.summary
+    assert outcome.status == "inconclusive" and "Step limit" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
 
 
 async def test_batching_is_off_by_default(tmp_path):

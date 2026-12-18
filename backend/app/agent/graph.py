@@ -24,7 +24,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.verdict import assess_completion, resolve_verdict
+from app.agent.verdict import assess_completion, resolve_verdict, unresolved_requirement
 from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_inventory_goal, is_read_only_goal, product_report_evidence, safe_page_star_rating, safe_page_text, safe_page_title, verified_evidence, verify_catalogue_inventory_report, verify_product_report, verify_read_only_report, is_table_inventory_goal, verify_table_inventory_report, table_inventory_evidence
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
@@ -359,13 +359,22 @@ class GraphAgent(Agent):
 
         async def observe(state: AgentState) -> dict:
             if state["step_index"] >= max_steps:
+                assessment, decision = unresolved_requirement(
+                    "goal:completion",
+                    state["goal"],
+                    reason_code="budget_exhausted",
+                    explanation="The run reached its configured action limit before the requested outcome was independently verified.",
+                )
                 return {
                     "outcome": self._outcome(
-                        "failed",
-                        f"Step limit of {max_steps} reached without completing the goal",
+                        decision.status,
+                        f"Step limit of {max_steps} reached without completing the goal. The website outcome remains unverified.",
                         history=state["history"],
                         heals=state["heals"],
                         started=started,
+                        reason_code=decision.reason_code,
+                        requirement_results=[assessment],
+                        verdict_version=1,
                     )
                 }
             await self._check_page_url(browser.url, allowed, checked)
@@ -466,13 +475,22 @@ class GraphAgent(Agent):
                 supplied = await credential_wait
                 await self._on_status("running")
                 if not supplied:
+                    assessment, decision = unresolved_requirement(
+                        "goal:completion",
+                        state["goal"],
+                        reason_code="access_not_provided",
+                        explanation="The requested authenticated page could not be observed because required access was not provided.",
+                    )
                     return {
                         "outcome": self._outcome(
-                            "failed",
-                            "The run stopped because access was not provided before the credential request timed out.",
+                            decision.status,
+                            "The run stopped because access was not provided before the credential request timed out. The website outcome remains unverified.",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         )
                     }
                 credentials.update(supplied)
@@ -544,11 +562,20 @@ class GraphAgent(Agent):
                 elif requested_category_url and _COMPARISON_GOAL.search(state["goal"]):
                     selection = _comparison_selection(observation, state["goal"])
                     if selection is None:
+                        assessment, decision = unresolved_requirement(
+                            "goal:completion",
+                            state["goal"],
+                            reason_code="incomplete_observation",
+                            explanation="The listing evidence was not complete enough to compare every product and its displayed price safely.",
+                        )
                         return {
                             "outcome": self._outcome(
-                                "failed",
-                                "Could not safely compare the complete first-page listing: product links and displayed prices did not match one-to-one. No product was opened.",
+                                decision.status,
+                                "Could not safely compare the complete first-page listing: product links and displayed prices did not match one-to-one. No product was opened; the requested outcome remains unverified.",
                                 history=state["history"], heals=state["heals"], started=started,
+                                reason_code=decision.reason_code,
+                                requirement_results=[assessment],
+                                verdict_version=1,
                             ),
                             "listing_comparison": None,
                         }
@@ -575,14 +602,23 @@ class GraphAgent(Agent):
                 else:
                     # Fail closed rather than letting the model pick a similarly named
                     # product or an unrelated category when the requested one is missing.
+                    assessment, decision = unresolved_requirement(
+                        "goal:completion",
+                        state["goal"],
+                        reason_code="missing_evidence",
+                        explanation="The current page observation did not establish whether the requested category exists outside the captured actionable elements.",
+                    )
                     return {
                         "outcome": self._outcome(
-                            "failed",
+                            decision.status,
                             f"Could not find a link for the requested {category_match.group(1)} category. "
-                            "No unrelated page or product was opened.",
+                            "No unrelated page or product was opened; the requested outcome remains unverified.",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         ),
                         "category_product_selected": False,
                     }
@@ -683,11 +719,12 @@ class GraphAgent(Agent):
                 if failures >= 3:
                     return {
                         "outcome": self._outcome(
-                            "failed",
+                            "error",
                             f"The agent could not produce a valid action after 3 fresh observations: {str(exc)[:240]}",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code="harness_error",
                         ),
                         "planning_failures": failures,
                     }
@@ -733,14 +770,22 @@ class GraphAgent(Agent):
             ):
                 repeats = state.get("repeat_replans", 0) + 1
                 if repeats > 2:
+                    assessment, decision = unresolved_requirement(
+                        "goal:completion",
+                        state["goal"],
+                        reason_code="budget_exhausted",
+                        explanation="Repeated navigation to the already-open page exhausted the bounded replanning budget without verifying the goal.",
+                    )
                     return {
                         "outcome": self._outcome(
-                            "failed",
-                            "Stopped after repeated attempts to navigate to the page already open. "
-                            "The goal could not be advanced safely.",
+                            decision.status,
+                            "Stopped after repeated attempts to navigate to the page already open. The goal could not be advanced safely and remains unverified.",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         ),
                         "repeat_replans": repeats,
                     }
@@ -853,13 +898,22 @@ class GraphAgent(Agent):
             await rec.event("approval_result", {"index": state["step_index"], "approved": approved})
             if approved:
                 return {}
+            assessment, decision = unresolved_requirement(
+                "goal:completion",
+                state["goal"],
+                reason_code="approval_rejected",
+                explanation="A human reviewer declined or did not approve a consequential action; no website failure was established.",
+            )
             return {
                 "outcome": self._outcome(
-                    "failed",
-                    "Stopped: a reviewer rejected the action, or nobody answered in time",
+                    decision.status,
+                    "Stopped: a reviewer rejected the action, or nobody answered in time. The requested outcome remains unverified.",
                     history=state["history"],
                     heals=state["heals"],
                     started=started,
+                    reason_code=decision.reason_code,
+                    requirement_results=[assessment],
+                    verdict_version=1,
                 )
             }
 
@@ -944,12 +998,21 @@ class GraphAgent(Agent):
                 "plan_pos": 0,
             }
             if failures > settings.max_heal_attempts:
+                assessment, decision = unresolved_requirement(
+                    "goal:completion",
+                    state["goal"],
+                    reason_code="budget_exhausted",
+                    explanation="The browser agent exhausted its bounded recovery attempts without independently establishing the requested outcome.",
+                )
                 update["outcome"] = self._outcome(
-                    "failed",
-                    f"Agent could not recover after {failures} failed attempts: {error}",
+                    decision.status,
+                    f"Agent could not recover after {failures} failed attempts: {error}. The website outcome remains unverified.",
                     history=history,
                     heals=state["heals"],
                     started=started,
+                    reason_code=decision.reason_code,
+                    requirement_results=[assessment],
+                    verdict_version=1,
                 )
             return update
 

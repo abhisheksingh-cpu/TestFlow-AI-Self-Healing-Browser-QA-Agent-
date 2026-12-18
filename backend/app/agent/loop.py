@@ -13,7 +13,7 @@ from typing import Protocol
 from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
-from app.agent.verdict import assess_completion, resolve_verdict
+from app.agent.verdict import assess_completion, resolve_verdict, unresolved_requirement
 from app.agent.navigation_verifier import verify_navigation_goal
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
@@ -280,8 +280,9 @@ class Agent:
                 )
                 if planning_failures >= 3:
                     return outcome(
-                        "failed",
+                        "error",
                         f"The agent could not produce a valid action after 3 fresh observations: {str(exc)[:240]}",
+                        reason_code="harness_error",
                     )
                 continue
             planning_failures = 0
@@ -437,7 +438,19 @@ class Agent:
                         await self._on_status("running")
                     await self._rec.event("approval_result", {"index": step_no, "approved": approved})
                     if not approved:
-                        return outcome("failed", "Stopped: a reviewer rejected the action, or approval timed out")
+                        assessment, decision = unresolved_requirement(
+                            "goal:completion",
+                            goal,
+                            reason_code="approval_rejected",
+                            explanation="A human reviewer declined or did not approve a consequential action; no website failure was established.",
+                        )
+                        return outcome(
+                            decision.status,
+                            "Stopped: a reviewer rejected the action, or approval timed out. The requested outcome remains unverified.",
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
+                        )
 
                 # Loop detection: do not repeat a successful target from the same source page.
                 if self._is_repeating(history, action, element, observation.url):
@@ -515,8 +528,18 @@ class Agent:
                     history.append(step)
                     await self._rec.step(step)
                     if failures_in_row > self._settings.max_heal_attempts:
+                        assessment, decision = unresolved_requirement(
+                            "goal:completion",
+                            goal,
+                            reason_code="budget_exhausted",
+                            explanation="The browser agent exhausted its bounded recovery attempts without independently establishing the requested outcome.",
+                        )
                         return outcome(
-                            "failed", f"Agent could not recover after {failures_in_row} failed attempts: {last_error}"
+                            decision.status,
+                            f"Agent could not recover after {failures_in_row} failed attempts: {last_error}. The website outcome remains unverified.",
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         )
                     break  # 4. HEAL: drop the rest of the batch; the next round re-observes and the AI sees the error
 
@@ -551,7 +574,19 @@ class Agent:
                 history.append(step)
                 await self._rec.step(step)
 
-        return outcome("failed", f"Step limit of {max_steps} reached without completing the goal")
+        assessment, decision = unresolved_requirement(
+            "goal:completion",
+            goal,
+            reason_code="budget_exhausted",
+            explanation="The run reached its configured action limit before the requested outcome was independently verified.",
+        )
+        return outcome(
+            decision.status,
+            f"Step limit of {max_steps} reached without completing the goal. The website outcome remains unverified.",
+            reason_code=decision.reason_code,
+            requirement_results=[assessment],
+            verdict_version=1,
+        )
 
     @staticmethod
     def _is_repeating(
