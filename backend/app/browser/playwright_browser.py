@@ -660,6 +660,48 @@ class PlaywrightSession:
         else:
             await locator.fill(value, timeout=timeout)
 
+    async def _highlight_locator(self, locator) -> None:
+        """Show a persistent red outline around the element TestFlow is interacting with.
+
+        The real DOM element is highlighted (including iframe elements). This is
+        best-effort visual feedback and can never block a browser action.
+        """
+        clear_script = """() => {
+            const previous = window.__testflowHighlightedElement;
+            const saved = window.__testflowHighlightOriginalStyle;
+            if (previous && saved) {
+                for (const [name, value, priority] of saved) {
+                    if (value) previous.style.setProperty(name, value, priority);
+                    else previous.style.removeProperty(name);
+                }
+            }
+            window.__testflowHighlightedElement = null;
+            window.__testflowHighlightOriginalStyle = null;
+        }"""
+        try:
+            for frame in self._page.frames:
+                try:
+                    await frame.evaluate(clear_script)
+                except Exception:
+                    continue
+            try:
+                await locator.scroll_into_view_if_needed(timeout=self._settings.action_timeout_ms)
+            except Exception:
+                pass
+            await locator.evaluate("""el => {
+                const names = ['outline', 'outline-offset', 'box-shadow'];
+                window.__testflowHighlightedElement = el;
+                window.__testflowHighlightOriginalStyle = names.map(
+                    name => [name, el.style.getPropertyValue(name), el.style.getPropertyPriority(name)]
+                );
+                el.style.setProperty('outline', '3px solid #ef4444', 'important');
+                el.style.setProperty('outline-offset', '3px', 'important');
+                el.style.setProperty('box-shadow', '0 0 0 3px rgba(239, 68, 68, 0.22)', 'important');
+            }""")
+        except Exception:
+            # A cosmetic failure must not alter action execution or verification.
+            return
+
     async def _covering_element(self, locator) -> str | None:
         """Name the element sitting on top of the target (a popup or overlay), or None."""
         try:

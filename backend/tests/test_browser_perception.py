@@ -611,3 +611,65 @@ async def test_screenshot_timeout_is_nonfatal_and_returns_no_visual_evidence():
 
     session = PlaywrightSession(FakePage(), Settings(_env_file=None))
     assert await session.screenshot() is None
+
+
+
+@pytest.mark.asyncio
+async def test_live_target_highlight_uses_red_outline_and_is_best_effort():
+    class Frame:
+        def __init__(self):
+            self.scripts = []
+
+        async def evaluate(self, script):
+            self.scripts.append(script)
+
+    class Page:
+        def __init__(self):
+            self.frames = [Frame()]
+
+        def on(self, *_args):
+            pass
+
+    class Locator:
+        def __init__(self):
+            self.scrolled = False
+            self.script = None
+
+        async def scroll_into_view_if_needed(self, **_kwargs):
+            self.scrolled = True
+
+        async def evaluate(self, script):
+            self.script = script
+
+    page = Page()
+    locator = Locator()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+
+    await session._highlight_locator(locator)
+
+    assert locator.scrolled is True
+    assert "3px solid #ef4444" in locator.script
+    assert "outline-offset" in locator.script
+    assert "box-shadow" in locator.script
+    assert len(page.frames[0].scripts) == 1
+    assert "__testflowHighlightedElement" in page.frames[0].scripts[0]
+
+
+@pytest.mark.asyncio
+async def test_live_target_highlight_never_blocks_action_when_visual_probe_fails():
+    class Page:
+        frames = []
+
+        def on(self, *_args):
+            pass
+
+    class Locator:
+        async def scroll_into_view_if_needed(self, **_kwargs):
+            raise RuntimeError("visual-only scroll unavailable")
+
+        async def evaluate(self, _script):
+            raise RuntimeError("visual-only highlight unavailable")
+
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    # Highlight failures are cosmetic and must not escape into action execution.
+    await session._highlight_locator(Locator())
