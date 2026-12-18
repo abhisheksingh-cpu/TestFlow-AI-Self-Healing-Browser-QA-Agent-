@@ -120,7 +120,7 @@ def test_navigation_verifier_does_not_accept_visible_sidebar_text_as_heading():
     )
     assert result.applicable is True
     assert result.passed is False
-    assert "missing_observation" in (result.error or "")
+    assert "target_not_found" in (result.error or "")
 
 
 def test_unquoted_target_does_not_accept_wrong_final_heading():
