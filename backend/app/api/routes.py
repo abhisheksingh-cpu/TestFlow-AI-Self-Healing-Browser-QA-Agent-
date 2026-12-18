@@ -246,7 +246,7 @@ async def create_contract_draft(
             scope=ContractScope(target_origin=target_origin, start_url=str(body.url)),
             llm=request.app.state.llm,
             compiler_model=settings.active_model,
-            timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
+            timeout_seconds=settings.llm_timeout_seconds,
         )
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
@@ -352,7 +352,7 @@ async def revise_contract_draft(
             ),
             llm=request.app.state.llm,
             compiler_model=settings.active_model,
-            timeout_seconds=min(settings.llm_call_timeout_seconds, 45),
+            timeout_seconds=settings.llm_timeout_seconds,
         )
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
