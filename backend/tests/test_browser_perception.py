@@ -488,3 +488,37 @@ async def test_contenteditable_verification_rejects_rendered_text_mismatch():
     element = PageElement(ref=1, role="input", tag_name="div", semantic_role="textbox", component_type="text-input", is_contenteditable=True)
     with pytest.raises(ActionError, match="did not match"):
         await session._verify_typed_control(Locator(), element, "New document")
+
+
+def test_frame_metadata_is_preserved_on_observed_elements():
+    element = parse_elements([{
+        "role": "input", "text": "Search", "semanticRole": "searchbox",
+        "tagName": "input", "frameSelector": "iframe >> nth=0",
+        "frameUrl": "https://widgets.example.test/search",
+    }])[0]
+    assert element.frame_selector == "iframe >> nth=0"
+    assert element.frame_url == "https://widgets.example.test/search"
+
+
+def test_observation_frame_budget_is_bounded_and_direct_child_only():
+    import inspect
+    source = inspect.getsource(PlaywrightSession.observe)
+    assert "observed_frames >= 4" in source
+    assert "frame.parent_frame != main_frame" in source
+    assert "max_elements - len(raw)" in source
+
+
+def test_frame_locators_are_scoped_to_the_observed_frame():
+    from app.models.agent import PageElement
+    class FakeFrameLocator:
+        def __init__(self, selector): self.selector = selector
+        def locator(self, selector): return (self.selector, selector)
+    class FakePage:
+        def on(self, *_args): pass
+        def frame_locator(self, selector): return FakeFrameLocator(selector)
+        def locator(self, selector): return ("main", selector)
+    session = PlaywrightSession(FakePage(), Settings(_env_file=None))
+    framed = PageElement(ref=1, role="input", frame_selector="iframe >> nth=1")
+    main = PageElement(ref=2, role="input")
+    assert session._locator_for_element(framed, "#query") == ("iframe >> nth=1", "#query")
+    assert session._locator_for_element(main, "#query") == ("main", "#query")

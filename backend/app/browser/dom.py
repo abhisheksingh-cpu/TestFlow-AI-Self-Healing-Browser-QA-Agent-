@@ -262,6 +262,8 @@ def parse_elements(raw: list[dict[str, Any]]) -> list[PageElement]:
             options=item.get("options", []),
             bounding_box=item.get("boundingBox"),
             is_contenteditable=item.get("isContentEditable", False),
+            frame_selector=item.get("frameSelector", ""),
+            frame_url=item.get("frameUrl", ""),
         )
         for i, item in enumerate(raw, start=1)
     ]
