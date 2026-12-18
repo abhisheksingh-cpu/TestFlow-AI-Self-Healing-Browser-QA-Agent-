@@ -375,7 +375,7 @@ class Agent:
                         if decision.status == "inconclusive":
                             reason = error or "No independent harness verifier is registered for this goal."
                             summary = (
-                                f"{action.summary or 'The agent completed its proposed steps.'}\\n\\n"
+                                f"{action.summary or 'The agent completed its proposed steps.'}\n\n"
                                 f"Verification: INCONCLUSIVE — {reason}"
                             )
                         return outcome(
