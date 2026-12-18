@@ -78,7 +78,7 @@ def test_extracts_explicit_navigation_page_and_section_targets():
     found = extract_requirements(goal)
     assert [(item.verifier_id, item.parameters["match"], item.expected) for item in found] == [
         ("page.title", "contains", "First Steps"),
-        ("element.text", "contains", "More Control Flow Tools"),
+        ("element.text", "exact", "More Control Flow Tools"),
     ]
 
 
