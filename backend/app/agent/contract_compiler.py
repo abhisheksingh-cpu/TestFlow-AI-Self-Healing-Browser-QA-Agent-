@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 
 from app.agent.contracts import (
@@ -18,7 +19,7 @@ from app.agent.contracts import (
     VerifierCheck,
     calculate_contract_sha256,
 )
-from app.agent.requirement_extractor import extract_requirements
+from app.agent.requirement_extractor import ExtractedRequirement, extract_requirements
 from app.agent.verifiers import REGISTRY_VERSION, is_registered_verifier
 
 
@@ -93,6 +94,37 @@ async def compile_goal_draft(
         raise ContractCompilationError(f"goal exceeds {MAX_GOAL_CHARS} characters")
 
     extracted = extract_requirements(goal)
+    ignored_spans: list[tuple[int, int]] = []
+
+    # A page-load clause is independently represented by the exact requested
+    # entry URL. Title/heading assertions in the same goal then verify that the
+    # destination rendered the expected content.
+    if scope.start_url:
+        for match in re.finditer(
+            r"\\b(?:verify\\s+that\\s+)?(?:the\\s+)?[^,.;\\n]{1,120}?\\bpage\\s+loads?\\s+successfully\\b",
+            goal,
+            re.IGNORECASE,
+        ):
+            if not any(match.start() < item.end and match.end() > item.start for item in extracted):
+                extracted.append(ExtractedRequirement(
+                    verifier_id="page.url",
+                    verifier_version="1",
+                    parameters={"match": "exact"},
+                    expected=scope.start_url,
+                    start=match.start(),
+                    end=match.end(),
+                ))
+
+    # Reporting instructions describe the desired response, not an application
+    # behavior. Keep them in the verbatim goal without treating them as a
+    # product assertion that requires a browser verifier.
+    for match in re.finditer(
+        r"\\breport\\s+whether\\s+(?:both|all)\\s+(?:the\\s+)?checks?\\s+pass\\b[.!?]?",
+        goal,
+        re.IGNORECASE,
+    ):
+        ignored_spans.append((match.start(), match.end()))
+
     extracted.sort(key=lambda item: item.start)
     requirements: list[ContractRequirement] = []
     mapped: list[tuple[int, int]] = []
@@ -136,6 +168,8 @@ async def compile_goal_draft(
             display_text=_render_check(check, unsupported_reason),
         ))
 
+    mapped.extend(ignored_spans)
+    mapped.sort()
     unmapped = _unmapped_gaps(goal, mapped)
     for start, end in unmapped:
         reason = (
