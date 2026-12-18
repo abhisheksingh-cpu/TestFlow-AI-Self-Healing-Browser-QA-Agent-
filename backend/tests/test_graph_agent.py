@@ -750,4 +750,5 @@ async def test_read_only_page_title_and_heading_goal_uses_navigation_verifier(tm
     assert outcome.status == "passed", outcome.summary
     assert outcome.reason_code is None
     assert "INCONCLUSIVE" not in outcome.summary
-    assert recorder.steps[-1].evidence == "Writing tests"
+    assert "Writing tests | Playwright" in recorder.steps[-1].evidence
+    assert "Writing tests" in recorder.steps[-1].evidence
