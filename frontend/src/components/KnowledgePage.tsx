@@ -6,7 +6,7 @@ import { fetchQualityInsights, listRuns } from "@/lib/api";
 import type { QualityInsights, RunSummary } from "@/lib/types";
 
 const dateLabel = (value: string) => new Date(value).toLocaleString();
-const statusLabel = (status: string) => status.replaceAll("_", " ");
+const statusLabel = (status: string) => status.replace(/_/g, " ");
 
 export default function KnowledgePage() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
