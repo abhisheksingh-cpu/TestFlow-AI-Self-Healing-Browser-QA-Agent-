@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.agent.parser import ActionParseError, _retry_context, get_next_action, get_next_plan
@@ -264,3 +266,76 @@ async def test_semantic_recovery_does_not_bind_type_action_to_a_button():
     parsed = await get_next_action("p", observation, llm)
     assert parsed.action == "press_key"
     assert "element_ref 99 does not exist" in llm.prompts[1]
+
+
+
+async def test_persistent_task_plan_is_inherited_when_model_omits_it():
+    expected = [{
+        "objective_id": "find-docs",
+        "intent": "Find the API documentation",
+        "target": "API documentation",
+        "success_criteria": "The API documentation page is open",
+    }]
+    raw = json.dumps({
+        "task_plan": [],
+        **json.loads(reply(action="click", element_ref=1, reasoning="Open the documentation")),
+    })
+    plan = await get_next_plan(
+        "p", OBS, FakeLLM([raw]), expected_task_plan=expected
+    )
+    assert [item.model_dump() for item in plan.task_plan] == expected
+
+
+async def test_changed_task_plan_is_rejected_and_retried():
+    expected = [{
+        "objective_id": "find-docs",
+        "intent": "Find the API documentation",
+        "target": "API documentation",
+        "success_criteria": "The API documentation page is open",
+    }]
+    changed = [{
+        "objective_id": "visit-blog",
+        "intent": "Visit the blog",
+        "target": "Blog",
+        "success_criteria": "The blog page is open",
+    }]
+    bad = json.dumps({
+        "task_plan": changed,
+        **json.loads(reply(action="click", element_ref=1, reasoning="Open the blog")),
+    })
+    good = json.dumps({
+        "task_plan": expected,
+        **json.loads(reply(action="click", element_ref=1, reasoning="Open the documentation")),
+    })
+    llm = FakeLLM([bad, good])
+    plan = await get_next_plan(
+        "p", OBS, llm, expected_task_plan=expected
+    )
+    assert [item.model_dump() for item in plan.task_plan] == expected
+    assert "semantic task_plan changed during the run" in llm.prompts[1]
+
+
+async def test_task_plan_validation_is_applied_to_cached_replies():
+    expected = [{
+        "objective_id": "find-docs",
+        "intent": "Find the API documentation",
+        "target": "API documentation",
+        "success_criteria": "The API documentation page is open",
+    }]
+    changed = [{
+        "objective_id": "visit-blog",
+        "intent": "Visit the blog",
+        "target": "Blog",
+        "success_criteria": "The blog page is open",
+    }]
+    cache = MemoryCache()
+    llm = FakeLLM([json.dumps({
+        "task_plan": changed,
+        **json.loads(reply(action="click", element_ref=1, reasoning="Open the blog")),
+    }), CLICK_1])
+    await get_next_plan("same prompt", OBS, llm, cache=cache)
+    # A cached response must not bypass the current run's plan lock.
+    plan = await get_next_plan(
+        "same prompt", OBS, llm, cache=cache, expected_task_plan=expected
+    )
+    assert [item.model_dump() for item in plan.task_plan] == expected
