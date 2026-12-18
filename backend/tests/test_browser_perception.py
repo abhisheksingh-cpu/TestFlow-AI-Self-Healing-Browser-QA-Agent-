@@ -592,3 +592,22 @@ async def test_initial_navigation_accepts_committed_page_when_domcontentloaded_i
     assert page.url == "https://docs.example.test/guide"
     assert ("domcontentloaded", 5000) in page.waits
     assert ("networkidle", 2000) in page.waits
+
+
+@pytest.mark.asyncio
+async def test_screenshot_timeout_is_nonfatal_and_returns_no_visual_evidence():
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
+    class FakePage:
+        def on(self, *_args):
+            pass
+
+        def locator(self, _selector):
+            return object()
+
+        async def screenshot(self, **kwargs):
+            assert kwargs["timeout"] == 5000
+            raise PlaywrightTimeoutError("waiting for fonts to load")
+
+    session = PlaywrightSession(FakePage(), Settings(_env_file=None))
+    assert await session.screenshot() is None

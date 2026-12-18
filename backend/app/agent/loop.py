@@ -232,7 +232,7 @@ class Agent:
             # and observed, and no action from the next plan has started yet.
             await persist_checkpoint("ready", url=observation.url, title=observation.title)
             png = await browser.screenshot()
-            shot_url = await self._rec.screenshot(index, png)
+            shot_url = await self._rec.screenshot(index, png) if png else ""
             await self._rec.event(
                 "observation",
                 {
@@ -263,7 +263,7 @@ class Agent:
                     prompt,
                     observation,
                     self._llm,
-                    image_png=png if _should_send_vision(goal, observation, self._settings.use_vision) else None,
+                    image_png=png if png and _should_send_vision(goal, observation, self._settings.use_vision) else None,
                     cache=self._cache,
                     cache_ttl=self._settings.llm_cache_ttl_seconds,
                     cache_namespace=f"{self._settings.llm_provider}",

@@ -401,8 +401,9 @@ class GraphAgent(Agent):
                 if len(actionable_elements) != len(observation.elements):
                     observation = observation.model_copy(update={"elements": actionable_elements})
                 box["png"] = await browser.screenshot()
-                log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
-            shot_url = await rec.screenshot(index, box["png"])
+                if box["png"]:
+                    log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
+            shot_url = await rec.screenshot(index, box["png"]) if box["png"] else ""
             await rec.event(
                 "observation",
                 {
@@ -621,7 +622,7 @@ class GraphAgent(Agent):
                         prompt,
                         observation,
                         self._llm,
-                        image_png=box["png"] if settings.use_vision else None,
+                        image_png=box["png"] if settings.use_vision and box["png"] else None,
                         cache=self._cache,
                         cache_ttl=settings.llm_cache_ttl_seconds,
                         cache_namespace=f"{settings.llm_provider}",

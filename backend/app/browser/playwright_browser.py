@@ -269,10 +269,20 @@ class PlaywrightSession:
             structures=structures[:80],
         )
 
-    async def screenshot(self) -> bytes:
-        # Mask form controls so typed usernames, passwords, and one-time codes never enter evidence images.
+    async def screenshot(self) -> bytes | None:
+        """Capture optional visual evidence without blocking browser-agent progress.
+
+        Playwright waits for document fonts before screenshots by default. A remote
+        font can remain pending, so bound capture and continue with DOM evidence
+        when a visual snapshot is unavailable.
+        """
         masks = [self._page.locator("input"), self._page.locator("textarea"), self._page.locator("[contenteditable=true]")]
-        return await self._page.screenshot(type="png", mask=masks, mask_color="#222222")
+        try:
+            return await self._page.screenshot(
+                type="png", mask=masks, mask_color="#222222", timeout=5000
+            )
+        except PlaywrightError:
+            return None
 
     async def page_text(self, limit: int = 3000) -> str:
         """Visible text of the page. Used by the evaluation suite to check the final state."""
