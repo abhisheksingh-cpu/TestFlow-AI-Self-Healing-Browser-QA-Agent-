@@ -4,7 +4,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.db.tables import TestScheduleRow, current_workspace_id
 from app.suite_runner import SuiteRunManager
@@ -22,7 +22,7 @@ def _next_occurrence(row: TestScheduleRow, scheduled: datetime) -> datetime:
 
 
 async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> int:
-    """Claim due schedules transactionally, then launch one suite execution per claim."""
+    """Atomically claim due schedules, then launch one suite execution per claim."""
     now = datetime.now(UTC)
     claimed: list[tuple[str, str, str, datetime]] = []
     async with sessions() as db:
@@ -34,10 +34,24 @@ async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> in
             .with_for_update(skip_locked=True)
         )).scalars().all()
         for row in rows:
+            if not row.workspace_id:
+                log.error("Skipping schedule %s without a workspace owner", row.id)
+                continue
             scheduled = row.next_run_at
-            row.next_run_at = _next_occurrence(row, scheduled)
-            row.last_run_at = now
-            claimed.append((row.id, row.suite_id, row.workspace_id or "legacy", scheduled))
+            result = await db.execute(
+                update(TestScheduleRow)
+                .where(
+                    TestScheduleRow.id == row.id,
+                    TestScheduleRow.enabled.is_(True),
+                    TestScheduleRow.next_run_at == scheduled,
+                )
+                .values(
+                    next_run_at=_next_occurrence(row, scheduled),
+                    last_run_at=now,
+                )
+            )
+            if result.rowcount == 1:
+                claimed.append((row.id, row.suite_id, row.workspace_id, scheduled))
         if claimed:
             await db.commit()
 
@@ -50,13 +64,13 @@ async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> in
                 log.warning("Schedule %s references missing suite %s; disabling it", schedule_id, suite_id)
                 async with sessions() as db:
                     row = await db.get(TestScheduleRow, schedule_id)
-                    if row:
+                    if row and row.workspace_id == workspace_id:
                         row.enabled = False
                         await db.commit()
                 continue
             async with sessions() as db:
                 row = await db.get(TestScheduleRow, schedule_id)
-                if row:
+                if row and row.workspace_id == workspace_id:
                     row.last_execution_id = execution.id
                     await db.commit()
             launched += 1
@@ -66,7 +80,6 @@ async def dispatch_due_schedules(sessions, suite_manager: SuiteRunManager) -> in
         finally:
             current_workspace_id.reset(token)
     return launched
-
 
 async def schedule_dispatch_loop(sessions, suite_manager: SuiteRunManager) -> None:
     while True:
