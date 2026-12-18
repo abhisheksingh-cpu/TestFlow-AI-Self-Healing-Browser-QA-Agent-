@@ -17,6 +17,7 @@ _NAVIGATION_PATTERNS = (
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
+    (re.compile(r"\\b(?:the\\s+)?(?:introductory\\s+)?(?:documentation\\s+)?content\\s+(?:is|appears|becomes)\\s+(?:successfully\\s+)?(?:displayed|visible|shown)\\b", re.IGNORECASE), "page.content", "present"),
     # Unquoted title assertions are supported only when a clause boundary makes
     # the expected value unambiguous.
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "exact"),
@@ -66,7 +67,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
                 continue
             groups = match.groupdict()
             raw = groups.get("dq") or groups.get("sq") or groups.get("tq") or groups.get("plain") or ""
-            expected = _normalize(raw)
+            expected = True if verifier_id == "page.content" else _normalize(raw)
             if verifier_id == "page.url":
                 expected = expected.rstrip(".,;!?")
             if not expected or (groups.get("plain") is not None and len(expected) > 100):
