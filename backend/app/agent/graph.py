@@ -475,13 +475,22 @@ class GraphAgent(Agent):
                 supplied = await credential_wait
                 await self._on_status("running")
                 if not supplied:
+                    assessment, decision = unresolved_requirement(
+                        "goal:completion",
+                        state["goal"],
+                        reason_code="access_not_provided",
+                        explanation="The requested authenticated page could not be observed because required access was not provided.",
+                    )
                     return {
                         "outcome": self._outcome(
-                            "failed",
-                            "The run stopped because access was not provided before the credential request timed out.",
+                            decision.status,
+                            "The run stopped because access was not provided before the credential request timed out. The website outcome remains unverified.",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         )
                     }
                 credentials.update(supplied)
@@ -553,11 +562,20 @@ class GraphAgent(Agent):
                 elif requested_category_url and _COMPARISON_GOAL.search(state["goal"]):
                     selection = _comparison_selection(observation, state["goal"])
                     if selection is None:
+                        assessment, decision = unresolved_requirement(
+                            "goal:completion",
+                            state["goal"],
+                            reason_code="incomplete_observation",
+                            explanation="The listing evidence was not complete enough to compare every product and its displayed price safely.",
+                        )
                         return {
                             "outcome": self._outcome(
-                                "failed",
-                                "Could not safely compare the complete first-page listing: product links and displayed prices did not match one-to-one. No product was opened.",
+                                decision.status,
+                                "Could not safely compare the complete first-page listing: product links and displayed prices did not match one-to-one. No product was opened; the requested outcome remains unverified.",
                                 history=state["history"], heals=state["heals"], started=started,
+                                reason_code=decision.reason_code,
+                                requirement_results=[assessment],
+                                verdict_version=1,
                             ),
                             "listing_comparison": None,
                         }
@@ -584,14 +602,23 @@ class GraphAgent(Agent):
                 else:
                     # Fail closed rather than letting the model pick a similarly named
                     # product or an unrelated category when the requested one is missing.
+                    assessment, decision = unresolved_requirement(
+                        "goal:completion",
+                        state["goal"],
+                        reason_code="missing_evidence",
+                        explanation="The current page observation did not establish whether the requested category exists outside the captured actionable elements.",
+                    )
                     return {
                         "outcome": self._outcome(
-                            "failed",
+                            decision.status,
                             f"Could not find a link for the requested {category_match.group(1)} category. "
-                            "No unrelated page or product was opened.",
+                            "No unrelated page or product was opened; the requested outcome remains unverified.",
                             history=state["history"],
                             heals=state["heals"],
                             started=started,
+                            reason_code=decision.reason_code,
+                            requirement_results=[assessment],
+                            verdict_version=1,
                         ),
                         "category_product_selected": False,
                     }
