@@ -33,6 +33,7 @@ from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
 from app.db.tables import ScheduleRow, current_workspace_id, current_actor_id
 from sqlalchemy import select, update
+from app.models.api import CreateRunRequest
 
 
 log = logging.getLogger(__name__)
