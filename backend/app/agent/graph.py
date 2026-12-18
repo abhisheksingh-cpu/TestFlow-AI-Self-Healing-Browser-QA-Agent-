@@ -31,6 +31,7 @@ from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
 from app.agent.task_plan import build_objective_ledger, finalize_objective_ledger, finalize_navigation_objectives
 from app.agent.navigation_verifier import verify_navigation_goal
+from app.agent.navigation_target import resolve_section_link
 from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
@@ -586,6 +587,27 @@ class GraphAgent(Agent):
                         "planning_failures": 0,
                         "llm_ms": 0,
                     }
+            # Resolve explicit in-page section destinations from the latest DOM before
+            # asking Gemini to infer a link. This is deliberately exact and same-document:
+            # it cannot guess a destination or bypass the normal browser/security checks.
+            section_link = resolve_section_link(observation, state["goal"])
+            if section_link is not None:
+                forced_action = AgentAction(
+                    action="click",
+                    element_ref=section_link.ref,
+                    target_label=section_link.text or None,
+                    reasoning="Open the exact requested section using its observed same-page anchor link.",
+                )
+                return {
+                    "plan": [forced_action.model_dump()],
+                    "plan_pos": 0,
+                    "requested_category_url": requested_category_url,
+                    "category_product_selected": category_product_selected,
+                    "listing_comparison": listing_comparison,
+                    "planning_failures": 0,
+                    "llm_ms": 0,
+                }
+
             history = [StepRecord.model_validate(h) for h in state["history"]]
             index = state["step_index"] + 1
             verified_facts: dict[str, str] = {}
