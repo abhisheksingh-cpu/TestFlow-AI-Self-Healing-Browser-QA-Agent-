@@ -777,6 +777,11 @@ async def save_exploration_proposal(
     if proposal_index >= len(item["proposals"]):
         raise HTTPException(status_code=404, detail="Exploration proposal not found")
     proposal = item["proposals"][proposal_index]
+    existing_test_id = proposal.get("saved_test_id")
+    if existing_test_id:
+        existing = await repo.get_saved_test(existing_test_id)
+        if existing is not None:
+            return existing
     goal = (
         f"{proposal['objective']} Steps: " + "; ".join(proposal["steps"])
         + " Verify: " + "; ".join(proposal["acceptance_criteria"])
@@ -785,6 +790,8 @@ async def save_exploration_proposal(
         proposal["title"], item["url"], goal, "Exploration",
         ["exploration", "discovered"], proposal["objective"],
     )
+    proposal["saved_test_id"] = saved.id
+    await repo.save_exploration_proposals(exploration_id, item["proposals"])
     await record_activity(request.app.state.sessions, "exploration_proposal_saved", details={"exploration_id": exploration_id, "test_id": saved.id})
     return saved
 
