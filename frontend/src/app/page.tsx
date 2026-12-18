@@ -154,7 +154,7 @@ export default function Home() {
               <button type="button" disabled title="Desktop testing is not available yet">▱ Mac</button>
             </div>
             <div className="tf-home-composer">
-              <RunForm onCreated={(runId) => { setSelectedRun(runId); void refresh(); }} />
+              <RunForm suggestedGoal={goal} onCreated={(runId) => { setSelectedRun(runId); void refresh(); }} />
             </div>
             <div className="tf-brief-label">Start with a workflow</div>
             <div className="tf-brief-grid">
