@@ -4,21 +4,21 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-_QUOTED = r"""(?:"(?P<dq>[^"\\n]+)"|'(?P<sq>[^'\\n]+)'|“(?P<tq>[^”\\n]+)”)"""
+_QUOTED = r"""(?:"(?P<dq>[^"\n]+)"|'(?P<sq>[^'\n]+)'|“(?P<tq>[^”\n]+)”)"""
 _TITLE_PATTERNS = (
-    (re.compile(rf"\\b(?:page\\s+|document\\s+)?title\\s+(?:is|equals|should\\s+be|must\\s+be)\\s+{_QUOTED}", re.IGNORECASE), "exact"),
-    (re.compile(rf"\\b(?:page\\s+|document\\s+)?title\\s+(?:contains|includes)\\s+{_QUOTED}", re.IGNORECASE), "contains"),
+    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+{_QUOTED}", re.IGNORECASE), "exact"),
+    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
 _NAVIGATION_PATTERNS = (
-    (re.compile(rf"\\b(?:page|article)\\s+titled\\s+{_QUOTED}", re.IGNORECASE), "page.title"),
-    (re.compile(rf"\\b(?:guide\\s+)?(?:section|heading)\\s+(?:titled\\s+)?{_QUOTED}", re.IGNORECASE), "page.text"),
+    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title"),
+    (re.compile(rf"\b(?:guide\s+)?(?:section|heading)\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "page.text"),
 )
-_BOUNDARY = r"(?=\\s+\\b(?:and|but|or|then|stop|capture|report)\\b|[.!?,;\\n]|$)"
+_BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_PATTERNS = (
-    (re.compile(r"\\b(?:page\\s+)?title\\s+(?:is|equals|contains|includes)\\s+(?P<plain>[^.!?,;\\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\\b(?:page\\s+)?heading\\s+(?:is|contains|includes)\\s+(?P<plain>[^.!?,;\\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
-    (re.compile(r"\\b(?:page|article)\\s+titled\\s+(?P<plain>[^.!?,;\\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\\b(?:guide\\s+)?(?:section|heading)\\s+(?:titled\\s+)?(?P<plain>[^.!?,;\\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:page\s+)?title\s+(?:is|equals|contains|includes)\s+(?P<plain>[^.!?,;\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
+    (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+(?P<plain>[^.!?,;\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:page|article)\s+titled\s+(?P<plain>[^.!?,;\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
+    (re.compile(r"\b(?:guide\s+)?(?:section|heading)\s+(?:titled\s+)?(?P<plain>[^.!?,;\n]+?)" + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
 )
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ class ExtractedRequirement:
     end: int
 
 def _normalize(value: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", value).split()).strip(" \\t:'\\"“”")
+    return " ".join(unicodedata.normalize("NFC", value).split()).strip(" \t:'\"“”")
 
 def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     """Extract positive, explicit page-title and section-heading checks."""
@@ -43,8 +43,8 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     for pattern, verifier_id, mode in patterns:
         for match in pattern.finditer(goal):
             start, end = match.span()
-            prefix = re.split(r"[.!?;,\\n]|\\b(?:and|but|or)\\b", goal[:start], flags=re.IGNORECASE)[-1]
-            if re.search(r"\\b(?:not|never|without|avoid|don't|do\\s+not)\\b", prefix, re.IGNORECASE):
+            prefix = re.split(r"[.!?;,\n]|\b(?:and|but|or)\b", goal[:start], flags=re.IGNORECASE)[-1]
+            if re.search(r"\b(?:not|never|without|avoid|don't|do\s+not)\b", prefix, re.IGNORECASE):
                 continue
             if any(start < b and end > a for a, b in occupied):
                 continue
