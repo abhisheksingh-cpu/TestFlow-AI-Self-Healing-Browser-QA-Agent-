@@ -361,6 +361,10 @@ class RunRepository:
                 created_by_membership_id=membership.id, verification_required=True,
                 verification_attempt_id=attempt_id, dispatch_mode="queued_v1",
             ))
+            # Materialize the parent row before inserting children that reference
+            # runs.id. Explicit flush avoids relying on ORM mapper ordering for
+            # unrelated mapped classes, which PostgreSQL enforces via FKs.
+            await session.flush()
             session.add(VerificationContractRow(
                 id=uuid.uuid4().hex, run_id=run_id, workspace_id=workspace_id,
                 contract_id=contract.contract_id, version=contract.version,
