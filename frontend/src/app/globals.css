@@ -200,8 +200,8 @@ button:disabled { cursor: default; opacity: .5; }
 
 /* Home screen: centered prompt composer and six brief cards. */
 .tf-momentic:has(.tf-home-mode) { grid-template-columns: 276px minmax(0, 1fr); }
-.tf-home-mode { min-height: 100dvh; border-right: 0; }
-.tf-home-content { width: min(830px, calc(100% - 64px)); margin: 30vh auto 40px; }
+.tf-home-mode { min-height: 0; height: 100dvh; border-right: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; }
+.tf-home-content { width: min(830px, calc(100% - 64px)); margin: clamp(32px, 12vh, 140px) auto 40px; }
 .tf-platform-switch { display: flex; align-items: center; width: fit-content; margin: 0 0 10px 2px; padding: 3px; border-radius: 7px; background: #f1f1ef; gap: 2px; }
 .tf-platform-switch button { padding: 6px 12px; border-radius: 5px; color: #666; font-size: 13px; }
 .tf-platform-switch button.selected { background: #fff; color: #222; box-shadow: 0 1px 3px #00000020; font-weight: 600; }
