@@ -509,10 +509,12 @@ def test_observation_frame_budget_is_bounded_and_direct_child_only():
 
 
 def test_frame_locators_are_scoped_to_the_observed_frame():
+    from app.models.agent import PageElement
     class FakeFrameLocator:
         def __init__(self, selector): self.selector = selector
         def locator(self, selector): return (self.selector, selector)
     class FakePage:
+        def on(self, *_args): pass
         def frame_locator(self, selector): return FakeFrameLocator(selector)
         def locator(self, selector): return ("main", selector)
     session = PlaywrightSession(FakePage(), Settings(_env_file=None))
