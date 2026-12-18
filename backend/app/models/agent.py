@@ -27,6 +27,7 @@ class PageElement(BaseModel):
     context: str = ""
     options: list[str] = Field(default_factory=list)
     bounding_box: dict[str, float] | None = None
+    is_contenteditable: bool = False
 
 
 class Observation(BaseModel):
