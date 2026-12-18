@@ -26,6 +26,7 @@ class PageElement(BaseModel):
     state: dict[str, bool | str | None] = Field(default_factory=dict)
     context: str = ""
     options: list[str] = Field(default_factory=list)
+    bounding_box: dict[str, float] | None = None
 
 
 class Observation(BaseModel):
@@ -119,6 +120,9 @@ class StepRecord(BaseModel):
     issues: list[str] = Field(default_factory=list)  # console errors / failed requests seen
     llm_ms: int = 0  # time spent waiting for the LLM before this step
     evidence: str | None = None  # done step only: page text that proves the goal, verified by code
+    command: str = ""
+    target_details: dict[str, Any] = Field(default_factory=dict)
+    execution_ms: int = 0
 
 
 class BugInfo(BaseModel):

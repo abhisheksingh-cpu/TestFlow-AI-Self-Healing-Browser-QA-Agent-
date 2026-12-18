@@ -146,7 +146,8 @@ EXTRACT_JS = r"""
         role, text: label.slice(0, 80), inputType: type, placeholder: clean(ph, 100),
         href, locators, semanticRole, tagName: tag, componentType,
         accessibleName: accessibleName.slice(0, 100), description,
-        state, context, options
+        state, context, options,
+        boundingBox: (() => { const r = el.getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height)}; })()
       }
     });
   }
@@ -247,6 +248,7 @@ def parse_elements(raw: list[dict[str, Any]]) -> list[PageElement]:
             state=item.get("state", {}),
             context=item.get("context", ""),
             options=item.get("options", []),
+            bounding_box=item.get("boundingBox"),
         )
         for i, item in enumerate(raw, start=1)
     ]

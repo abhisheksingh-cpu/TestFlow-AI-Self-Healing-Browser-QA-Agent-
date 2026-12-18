@@ -28,6 +28,7 @@ export default function StepCard({ step }: { step: StepRecord }) {
           {pillFor(step)}
         </div>
         {step.reasoning && <p className="text-sm text-gray-700">{step.reasoning}</p>}
+        {step.command && <div className="mt-2 overflow-hidden rounded-lg border border-slate-700 bg-slate-950 text-slate-100"><div className="border-b border-slate-700 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Execution command · TestFlow trace</div><pre className="overflow-x-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-xs leading-5">{step.command}</pre></div>}
         {step.error && <p className={`text-sm ${step.status === "inconclusive" ? "text-amber-900" : "text-red-800"}`}>{step.error}</p>}
         {step.screenshot_url && (
           <figure className="mt-3 max-w-2xl overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
@@ -55,6 +56,8 @@ export default function StepCard({ step }: { step: StepRecord }) {
                 <dd className="break-all font-mono">{step.locator_used}</dd>
               </>
             )}
+            {step.target_details && Object.keys(step.target_details).length > 0 && <><dt className="font-semibold">Resolved target</dt><dd className="min-w-0">{[step.target_details.tag, step.target_details.role].filter(Boolean).join(" · ")}{step.target_details.accessible_name && <div>Name: {step.target_details.accessible_name}</div>}{step.target_details.id_or_locator && <div className="break-all font-mono">{step.target_details.id_or_locator}</div>}{step.target_details.bounding_box && <div>Viewport: x {step.target_details.bounding_box.x}, y {step.target_details.bounding_box.y}, {step.target_details.bounding_box.width} × {step.target_details.bounding_box.height}px</div>}{step.target_details.context && <div className="mt-1 text-gray-500">Context: {step.target_details.context}</div>}{step.target_details.options && step.target_details.options.length > 0 && <div>Options: {step.target_details.options.join(", ")}</div>}{step.target_details.state && Object.entries(step.target_details.state).some(([, value]) => value !== null && value !== false && value !== "") && <div>State: {Object.entries(step.target_details.state).filter(([, value]) => value !== null && value !== false && value !== "").map(([key, value]) => `${key}=${String(value)}`).join(", ")}</div>}</dd></>}
+            {step.execution_ms !== undefined && step.execution_ms > 0 && <><dt className="font-semibold">Browser execution</dt><dd>{(step.execution_ms / 1000).toFixed(2)} s</dd></>}
             {step.llm_ms !== undefined && step.llm_ms > 0 && (
               <>
                 <dt className="font-semibold">AI wait</dt>

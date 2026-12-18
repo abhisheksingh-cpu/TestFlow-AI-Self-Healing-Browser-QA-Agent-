@@ -8,6 +8,7 @@ A "step" is one action, whether it worked or not.
 import logging
 import re
 import time
+import json
 from typing import Protocol
 from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
@@ -55,6 +56,25 @@ def _label(element: PageElement | None) -> str:
     return element.text if element else ""
 
 
+def _step_command(action: AgentAction, element: PageElement | None) -> str:
+    kinds = {"click":"CLICK", "type":"TYPE", "hover":"HOVER", "scroll":"SCROLL", "press_key":"PRESS_KEY", "navigate":"NAVIGATE", "done":"AI_ASSERTION", "report_bug":"AI_ASSERTION"}
+    parts = ["--step-type", kinds.get(action.action, action.action.upper())]
+    if element is not None:
+        if element.text: parts += ["--target-label", json.dumps(element.text, ensure_ascii=False)]
+        parts += ["--element-ref", str(element.ref)]
+        if element.semantic_role: parts += ["--target-role", json.dumps(element.semantic_role)]
+    if action.action == "type" and action.value: parts += ["--value", json.dumps(action.value, ensure_ascii=False)]
+    elif action.action in {"scroll", "press_key", "navigate"} and action.value: parts += [("--url" if action.action == "navigate" else "--value"), json.dumps(action.value, ensure_ascii=False)]
+    elif action.action == "done": parts += ["--assertion", json.dumps(action.evidence or action.summary or "Requested outcome is visible.", ensure_ascii=False)]
+    elif action.action == "report_bug": parts += ["--assertion", json.dumps(action.actual or action.bug_title or "Potential issue reported.", ensure_ascii=False)]
+    return " ".join(parts)
+
+
+def _target_details(element: PageElement | None) -> dict:
+    if element is None: return {}
+    return {"tag": element.tag_name or None, "role": element.semantic_role or element.role or None, "accessible_name": element.accessible_name or element.text or None, "id_or_locator": element.locators[0] if element.locators else None, "bounding_box": element.bounding_box, "options": element.options[:20], "state": element.state, "context": element.context[:240]}
+
+
 class Agent:
     def __init__(self, *, llm: LLMClient, cache: Cache | None, settings: Settings, recorder: Recorder,
                  gate: ApprovalGate | None = None, run_id: str = "", on_status=None) -> None:
@@ -100,6 +120,8 @@ class Agent:
             element_role=element.role if element else "",
             issues=observation.recent_issues,
             llm_ms=llm_ms,
+            command=_step_command(action, element),
+            target_details=_target_details(element),
             **extra,
         )
 
@@ -404,6 +426,7 @@ class Agent:
                     "source_url": observation.url,
                     "target_label": target_label[:160],
                 })
+                execution_started = time.monotonic()
                 try:
                     value = substitute_placeholders(action.value, credentials) if action.value else None
                     set_action_step = getattr(browser, "set_action_step", None)
@@ -415,6 +438,7 @@ class Agent:
                     step = self._make_step(
                         step_no, action, element, observation, shot_url, step_llm_ms,
                         "inconclusive", error=message,
+                        execution_ms=int((time.monotonic() - execution_started) * 1000),
                     )
                     history.append(step)
                     await self._rec.step(step)
@@ -431,7 +455,8 @@ class Agent:
                     last_error = redact(str(exc), credentials)
                     failures_in_row += 1
                     step = self._make_step(
-                        step_no, action, element, observation, shot_url, step_llm_ms, "failed", error=last_error
+                        step_no, action, element, observation, shot_url, step_llm_ms, "failed", error=last_error,
+                        execution_ms=int((time.monotonic() - execution_started) * 1000),
                     )
                     history.append(step)
                     await self._rec.step(step)
@@ -456,6 +481,7 @@ class Agent:
                     "ok",
                     locator_used=result.locator_used,
                     healed=healed,
+                    execution_ms=int((time.monotonic() - execution_started) * 1000),
                 )
                 history.append(step)
                 await self._rec.step(step)
