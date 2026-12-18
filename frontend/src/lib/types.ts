@@ -31,7 +31,7 @@ export interface ScenarioInfo { id: string; title: string; description: string; 
 export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: ScenarioInfo[]; }
 export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "access_required", "access_resolved", "run_finished"] as const;
 export interface SavedTest { id: string; name: string; url: string; goal: string; folder?: string; tags?: string[]; description?: string | null; created_at: string; }
-export interface ExplorationProposal { title: string; objective: string; steps: string[]; acceptance_criteria: string[]; risks: string[]; }
+export interface ExplorationProposal { title: string; objective: string; steps: string[]; acceptance_criteria: string[]; risks: string[]; saved_test_id?: string; }
 export interface ExplorationSummary { id: string; run_id: string; url: string; status: RunStatus; proposal_count: number; created_at: string; }
 export interface ExplorationDetail { id: string; run_id: string; url: string; status: RunStatus; summary: string | null; goal: string; steps: StepRecord[]; proposals: ExplorationProposal[]; created_at: string; }
 export interface TestSuite { id: string; name: string; test_ids: string[]; created_at: string; }
