@@ -183,8 +183,12 @@ export default function Home() {
                 ))}
                 {runState.live && <div className="tf-feed-line tf-working"><span>▷</span><div><b>{runState.live.action ? describeStep({action:runState.live.action.action,element_label:runState.live.action.element_label,value_display:runState.live.action.value}) : "Observing the page and planning the next action"}</b><p>{runState.live.action?.reasoning || "Reading the current page..."}</p></div></div>}
                 {runState.approval && <ApprovalBanner runId={selectedRun} approval={runState.approval} />}
-                {runState.outcome && <div className="tf-final"><StatusBadge status={runState.outcome.status} /><b>{runState.outcome.summary}</b><small>{runState.outcome.steps} steps · {runState.outcome.heals} recoveries · {runState.outcome.duration_seconds.toFixed(1)} seconds</small></div>
-                {(runState.outcome.status === "inconclusive" || runState.outcome.bug) && <div role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-4"><b className="text-amber-950">Human validation required</b><p className="mt-1 text-sm text-amber-900">TestFlow cannot independently establish this result. Review the recorded steps and screenshots before treating it as a confirmed pass or a website defect.</p></div>}}
+                {runState.outcome && (runState.outcome.status === "inconclusive" || runState.outcome.bug) && (
+                  <div role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-4">
+                    <b className="text-amber-950">Human validation required</b>
+                    <p className="mt-1 text-sm text-amber-900">TestFlow cannot independently establish this result. Review the recorded steps and screenshots before treating it as a confirmed pass or a website defect.</p>
+                  </div>
+                )}
                 {runState.connection === "reconnecting" && <p className="tf-muted">Reconnecting to browser session...</p>}
                 {runState.connection === "closed" && active && <p className="tf-error-text">The live event stream closed. Check the session or start another run.</p>}
               </div>
