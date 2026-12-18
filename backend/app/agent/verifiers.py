@@ -92,6 +92,25 @@ def _page_text(params: dict[str, Any], snapshot: dict[str, Any], expected: Any) 
     return _compare(matched, True)
 
 
+def _page_content(params: dict[str, Any], snapshot: dict[str, Any], expected: Any) -> VerifierResult:
+    """Verify that the final page contains a substantive visible content body."""
+    if expected is not True:
+        return _undetermined("invalid_expected_value", "The page-content verifier expects true.")
+    actual = snapshot.get("visible_text")
+    if not isinstance(actual, str):
+        return _undetermined("missing_observation", "The browser snapshot has no visible text.")
+    normalized = [line.strip() for line in actual.splitlines() if line.strip()]
+    min_chars = params.get("min_chars", 80)
+    min_lines = params.get("min_lines", 2)
+    if (
+        not isinstance(min_chars, int) or isinstance(min_chars, bool) or min_chars < 1
+        or not isinstance(min_lines, int) or isinstance(min_lines, bool) or min_lines < 1
+    ):
+        return _undetermined("invalid_verifier_parameters", "Content thresholds must be positive integers.")
+    matched = len(" ".join(normalized)) >= min_chars and len(normalized) >= min_lines
+    return _compare(matched, True)
+
+
 def _resolve_element(params: dict[str, Any], snapshot: dict[str, Any]) -> tuple[dict[str, Any] | None, VerifierResult | None]:
     role = params.get("role")
     name = params.get("accessible_name")
@@ -161,11 +180,12 @@ _DEFINITIONS = (
     VerifierDefinition("page.url", "1", _page_url),
     VerifierDefinition("page.title", "1", _page_title),
     VerifierDefinition("page.text", "1", _page_text),
+    VerifierDefinition("page.content", "1", _page_content),
     VerifierDefinition("element.text", "2", _element_text),
     VerifierDefinition("element.state", "1", _element_state),
 )
 _REGISTRY = {(item.verifier_id, item.version): item for item in _DEFINITIONS}
-REGISTRY_VERSION = "1"
+REGISTRY_VERSION = "2"
 
 
 def is_registered_verifier(verifier_id: str, version: str) -> bool:
