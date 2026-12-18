@@ -322,3 +322,30 @@ class LearnedWorkflow(BaseModel):
     origin: str
     events: list[WorkflowEvent]
     created_at: datetime
+
+
+class CreateScheduleRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    target_type: Literal["test", "suite"]
+    target_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    interval_minutes: int = Field(ge=15, le=43200)
+
+
+class UpdateScheduleRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    interval_minutes: int | None = Field(default=None, ge=15, le=43200)
+    enabled: bool | None = None
+
+
+class TestSchedule(BaseModel):
+    id: str
+    name: str
+    target_type: Literal["test", "suite"]
+    target_id: str
+    target_name: str
+    interval_minutes: int
+    enabled: bool
+    next_run_at: datetime
+    last_run_at: datetime | None = None
+    last_execution_id: str | None = None
+    created_at: datetime
