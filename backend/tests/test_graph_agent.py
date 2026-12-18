@@ -707,3 +707,47 @@ async def test_graph_step_persists_browser_action_verification(tmp_path):
 
     assert recorder.steps[0].action_verified is True
     assert recorder.steps[0].verification_summary == "Control state matches the requested value."
+
+
+async def test_read_only_page_title_and_heading_goal_uses_navigation_verifier(tmp_path):
+    """A read-only page assertion must reach navigation verification, not the form-inventory branch."""
+    goal = (
+        'Verify that the Playwright documentation page loads successfully, '
+        'that the page title is exactly "Writing tests | Playwright", '
+        'and that the main page heading is exactly "Writing tests". '
+        'Report whether all checks pass.'
+    )
+    page_text = "Writing tests"
+    observation = make_obs("Writing tests").model_copy(update={
+        "url": "http://demo.test/docs/writing-tests",
+        "title": "Writing tests | Playwright",
+        "visible_text": page_text,
+        "structures": [{"kind": "heading", "text": "Writing tests", "label": ""}],
+    })
+
+    class DocumentationBrowser(FakeBrowser):
+        @property
+        def url(self):
+            return "http://demo.test/docs/writing-tests"
+
+        async def page_title(self):
+            return "Writing tests | Playwright"
+
+    browser = DocumentationBrowser([observation], page_texts=["Home", page_text])
+    agent, browser, recorder, _ = build(
+        tmp_path,
+        [reply(action="done", summary="All checks pass.", evidence="Writing tests")],
+        browser,
+    )
+    outcome = await agent.run(
+        browser=browser,
+        start_url="http://demo.test/docs/writing-tests",
+        goal=goal,
+        credentials={},
+        max_steps=3,
+    )
+
+    assert outcome.status == "passed", outcome.summary
+    assert outcome.reason_code is None
+    assert "INCONCLUSIVE" not in outcome.summary
+    assert recorder.steps[-1].evidence == "Writing tests"
