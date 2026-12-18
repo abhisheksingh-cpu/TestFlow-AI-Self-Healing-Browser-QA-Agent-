@@ -76,6 +76,12 @@ KEEPALIVE_EVERY = 30
 ACTIVE = ("queued", "running", "needs_approval", "needs_credentials")
 
 
+@router.get("/execution/readiness")
+async def execution_readiness(request: Request) -> dict:
+    """Report whether this process can safely accept durable queued executions."""
+    return dict(request.app.state.execution_readiness)
+
+
 @router.get("/config", response_model=AppConfig)
 async def app_config(request: Request) -> AppConfig:
     """Tells the dashboard whether this is the public demo or a normal install."""
@@ -541,6 +547,16 @@ async def create_queued_run(
     """Persist a confirmed run specification without starting browser execution."""
     if request.app.state.settings.demo_mode:
         raise HTTPException(status_code=403, detail="Queued-v1 runs are unavailable in replay demo mode")
+    readiness = request.app.state.execution_readiness
+    if not readiness.get("ready"):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "execution_worker_not_ready",
+                "message": "No ready queued-execution worker is available; the run was not accepted.",
+                "reason": readiness.get("reason", "worker_not_ready"),
+            },
+        )
     settings = request.app.state.settings
     max_steps = body.max_steps or settings.max_steps_default
     try:
