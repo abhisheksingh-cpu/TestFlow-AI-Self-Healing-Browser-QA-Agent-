@@ -1,7 +1,7 @@
-"""Conservative deterministic extraction for explicit page-title assertions.
+"""Conservative deterministic extraction for explicit page-title and section targets.
 
-Only unambiguous, positive quoted title checks are claimed. Everything else remains
-for the model compiler or is explicitly left unsupported.
+Only unambiguous, positive quoted destination checks are claimed. Everything else
+remains for the model compiler or is explicitly left unsupported.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _TITLE_PATTERNS = (
 )
 _NAVIGATION_PATTERNS = (
     (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title"),
-    (re.compile(rf"\b(?:section|heading)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.text"),
+    (re.compile(rf"\b(?:guide\s+)?(?:section|heading)\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "page.text"),
 )
 
 
@@ -36,7 +36,7 @@ def _normalize(value: str) -> str:
 
 
 def extract_requirements(goal: str) -> list[ExtractedRequirement]:
-    """Extract only explicit positive title assertions with a single quoted value."""
+    """Extract only explicit positive quoted page-title and section targets."""
     found: list[ExtractedRequirement] = []
     occupied: list[tuple[int, int]] = []
     patterns = [(pattern, "page.title", mode) for pattern, mode in _TITLE_PATTERNS]
