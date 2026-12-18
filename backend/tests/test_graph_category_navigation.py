@@ -328,7 +328,8 @@ def test_unresolved_category_fails_closed_without_model_selected_product(monkeyp
     assert browser.observe_limits[0] >= 200
     assert browser.visited == []
     assert calls == []
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
+    assert outcome.reason_code == "missing_evidence"
     assert "could not find a link" in outcome.summary.lower()
 
 
