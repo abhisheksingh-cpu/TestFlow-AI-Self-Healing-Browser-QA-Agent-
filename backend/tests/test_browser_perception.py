@@ -500,12 +500,19 @@ def test_frame_metadata_is_preserved_on_observed_elements():
     assert element.frame_url == "https://widgets.example.test/search"
 
 
-def test_observation_frame_budget_is_bounded_and_direct_child_only():
+def test_observation_frame_budget_is_bounded_for_nested_frames():
     import inspect
     source = inspect.getsource(PlaywrightSession.observe)
-    assert "observed_frames >= 4" in source
-    assert "frame.parent_frame != main_frame" in source
-    assert "max_elements - len(raw)" in source
+    # The nested-frame implementation intentionally replaces the old
+    # direct-child-only cap of four with a depth-two, six-frame budget.
+    assert "max_frames = 6" in source
+    assert "max_frame_depth = 2" in source
+    assert "len(ancestry) > max_frame_depth" in source
+    # Frame extraction must share the caller's element budget and cap every
+    # append against the remaining capacity.
+    assert "remaining = max_elements - len(raw)" in source
+    assert "if remaining <= 0:" in source
+    assert "raw.extend(frame_elements[:remaining])" in source
 
 
 def test_frame_locators_are_scoped_to_the_observed_frame():
