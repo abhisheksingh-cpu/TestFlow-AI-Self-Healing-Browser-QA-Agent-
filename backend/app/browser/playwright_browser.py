@@ -148,8 +148,11 @@ class PlaywrightSession:
         last_error = None
         for attempt in range(2):
             try:
+                # "commit" returns as soon as the response is committed. Some
+                # documentation sites keep DOMContentLoaded pending behind slow
+                # scripts, even though the document is already usable.
                 await self._page.goto(
-                    url, timeout=self._settings.page_timeout_ms, wait_until="domcontentloaded"
+                    url, timeout=self._settings.page_timeout_ms, wait_until="commit"
                 )
                 last_error = None
                 break
@@ -162,6 +165,16 @@ class PlaywrightSession:
                 raise ActionError(f"Could not open {url}: {_first_line(exc)}") from exc
         if last_error is not None:
             raise ActionError(f"Could not open {url}: {_first_line(last_error)}") from last_error
+        # DOMContentLoaded is useful but not a prerequisite for observing a
+        # committed page. Bound this wait so analytics/widgets cannot block the
+        # agent from inspecting the document indefinitely.
+        try:
+            await self._page.wait_for_load_state(
+                "domcontentloaded",
+                timeout=min(self._settings.page_timeout_ms, 5000),
+            )
+        except PlaywrightError:
+            pass
         await self._settle()
 
     async def _evaluate_after_navigation(self, script: str, *args):
