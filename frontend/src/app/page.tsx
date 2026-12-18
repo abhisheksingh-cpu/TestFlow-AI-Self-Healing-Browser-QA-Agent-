@@ -114,12 +114,17 @@ export default function Home() {
         <button className="tf-brand" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>testflow <span>⌄</span></button>
         <button className="tf-side-link" onClick={() => document.getElementById("tf-goal")?.focus()}>⌕ <span>Search</span><small>Ctrl+K</small></button>
         <div className="tf-team"><span>‹</span><b>Mo</b></div>
-        <nav className="tf-side-nav">
-          <button onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
-          <button onClick={() => setSelectedRun(null)}>▣ <span>Sessions</span></button>
+        <nav className="tf-side-nav" aria-label="Workspace navigation">
+          <button className="is-active" onClick={() => { setSelectedRun(null); setGoal(""); setUrl(""); }}>＋ <span>New session</span></button>
+          <button onClick={() => setSelectedRun(null)}>▤ <span>Sessions</span></button>
+          <a href="/contracts/" className="tf-main-nav-link">▧ <span>Test cases</span></a>
+          <a href="/findings/" className="tf-main-nav-link">⌁ <span>Bugs &amp; findings</span></a>
+          <a href="/evidence/" className="tf-main-nav-link">▣ <span>Evidence</span></a>
           <a href="/pull-requests/" className="tf-main-nav-link">⑂ <span>Pull requests</span></a>
-          <a href="/findings/" className="tf-main-nav-link">◌ <span>Findings</span></a>
           <a href="/schedules/" className="tf-main-nav-link">◷ <span>Schedules</span></a>
+          <a href="/knowledge/" className="tf-main-nav-link">◇ <span>Knowledge</span></a>
+          <a href="/analytics/" className="tf-main-nav-link">▥ <span>Analytics</span></a>
+          <a href="/credentials/" className="tf-main-nav-link">⌑ <span>Credentials</span></a>
         </nav>
         <div className="tf-session-list">
           <div className="tf-session-heading">Your sessions <span>☷</span></div>
@@ -141,6 +146,7 @@ export default function Home() {
       <section className={selectedRun ? "tf-center tf-run-mode" : "tf-center tf-home-mode"}>
         {!selectedRun ? (
           <div className="tf-home-content">
+            <header className="tf-home-heading"><span className="tf-home-eyebrow">AI QA WORKSPACE</span><h1>What would you like to test?</h1><p>Describe a user journey, explore an app, or ask TestFlow to find and verify bugs.</p></header>
             <div className="tf-platform-switch" aria-label="Choose test platform">
               <button className="selected" type="button">◎ Web</button>
               <button type="button" disabled title="Mobile testing is not available yet">● iOS</button>
@@ -150,7 +156,7 @@ export default function Home() {
             <div className="tf-home-composer">
               <RunForm onCreated={(runId) => { setSelectedRun(runId); void refresh(); }} />
             </div>
-            <div className="tf-brief-label">Or start with a brief</div>
+            <div className="tf-brief-label">Start with a workflow</div>
             <div className="tf-brief-grid">
               <button type="button" onClick={() => { setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues."); }}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
               <button type="button" onClick={() => { setGoal("Review this website for a pull-request-style change validation. Explore the main changed behavior and report regressions."); }}><span className="tf-brief-icon green">⑂</span><b>Test a PR</b><small>Check the changes in the app.</small></button>
