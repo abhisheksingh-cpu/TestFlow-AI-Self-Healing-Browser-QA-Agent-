@@ -8,7 +8,7 @@ import asyncio
 import logging
 import os
 import time
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager\nfrom datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -29,7 +29,7 @@ from app.llm.base import LLMClient
 from app.llm.factory import build_llm
 from app.observability import build_tracer
 from app.runner import RunManager
-from app.suite_runner import SuiteRunManager
+from app.suite_runner import SuiteRunManager\nfrom app.db.tables import ScheduleRow, current_workspace_id, current_actor_id\nfrom sqlalchemy import select, update\nfrom app.models.api import CreateRunRequest
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +72,60 @@ async def _sweep_interrupted_runs(repo: RunRepository, manager: RunManager) -> N
             raise
         except Exception:
             log.exception("Interrupted-run recovery sweep failed; the next interval will retry")
+
+
+
+async def _run_due_schedules(sessions, repo: RunRepository, manager: RunManager, suite_manager: SuiteRunManager) -> None:
+    """Claim due schedules transactionally before dispatch to avoid duplicate fires."""
+    while True:
+        try:
+            now = datetime.now(UTC)
+            async with sessions() as db:
+                due = (await db.execute(select(ScheduleRow).where(
+                    ScheduleRow.enabled.is_(True), ScheduleRow.next_run_at <= now
+                ).order_by(ScheduleRow.next_run_at).limit(5))).scalars().all()
+                claimed = []
+                for row in due:
+                    next_at = now + timedelta(minutes=row.interval_minutes)
+                    result = await db.execute(update(ScheduleRow).where(
+                        ScheduleRow.id == row.id, ScheduleRow.enabled.is_(True),
+                        ScheduleRow.next_run_at <= now
+                    ).values(next_run_at=next_at, last_run_at=now))
+                    if result.rowcount == 1:
+                        claimed.append((row.id, row.workspace_id, row.created_by_user_id, row.target_type, row.target_id))
+                await db.commit()
+            for schedule_id, workspace_id, actor_id, target_type, target_id in claimed:
+                workspace_token = current_workspace_id.set(workspace_id)
+                actor_token = current_actor_id.set(actor_id)
+                execution_id = None
+                try:
+                    if target_type == "test":
+                        test = next((item for item in await repo.list_saved_tests() if item.id == target_id), None)
+                        if test is None:
+                            log.warning("Schedule %s skipped: saved test %s no longer exists", schedule_id, target_id)
+                            continue
+                        execution_id = await manager.start_run(CreateRunRequest(url=test.url, goal=test.goal))
+                    elif target_type == "suite":
+                        execution = await suite_manager.start(target_id)
+                        execution_id = execution.id if execution else None
+                    else:
+                        log.error("Schedule %s has unsupported target type %s", schedule_id, target_type)
+                    if execution_id:
+                        async with sessions() as db:
+                            row = await db.get(ScheduleRow, schedule_id)
+                            if row and row.workspace_id == workspace_id:
+                                row.last_execution_id = execution_id
+                                await db.commit()
+                except Exception:
+                    log.exception("Scheduled execution failed for schedule %s", schedule_id)
+                finally:
+                    current_actor_id.reset(actor_token)
+                    current_workspace_id.reset(workspace_token)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Schedule worker cycle failed; retrying")
+        await asyncio.sleep(15)
 
 
 def create_app(
@@ -135,7 +189,7 @@ def create_app(
             recovered_runs = await manager.recover_interrupted_runs()
             if recovered_runs:
                 log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
-            recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
+            recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))\n            schedule_worker = asyncio.create_task(_run_due_schedules(sessions, repo, manager, suite_manager))
             queued_dispatcher_health = {"last_success": time.monotonic()}
             queued_dispatcher = (
                 asyncio.create_task(_dispatch_queued_v1(repo, manager, settings, queued_dispatcher_health))
