@@ -669,3 +669,20 @@ async def test_login_wall_pauses_and_resumes_with_transient_credentials(tmp_path
     assert browser.performed[0] == ("type", 1, "never-store-this")
     assert outcome.status in {"passed", "inconclusive"}
     assert all("never-store-this" not in str(data) for _, data in recorder.events)
+
+
+async def test_successful_step_screenshot_captures_the_post_action_page(tmp_path):
+    class ChangingScreenshotBrowser(FakeBrowser):
+        async def screenshot(self):
+            return f"page-state-{len(self.performed)}".encode()
+
+    browser = ChangingScreenshotBrowser([make_obs("Continue")])
+    agent, browser, recorder, _ = build(tmp_path, [CLICK_1, DONE], browser)
+
+    await run(agent, browser)
+
+    step_one_images = [png for index, png in recorder.screenshots if index == 1]
+    assert step_one_images[0] == b"page-state-0"  # observation before the click
+    assert step_one_images[-1] == b"page-state-1"  # final persisted evidence after the click
+    assert recorder.steps[0].screenshot_url == "/shot/1"
+    assert recorder.steps[0].url == browser.url
