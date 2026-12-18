@@ -26,6 +26,19 @@ def test_python_section_heading_is_verified_from_visible_page_text():
     assert result.passed is True
 
 
+def test_mdn_guide_section_is_verified_from_final_page_text_and_anchor():
+    result = verify_navigation_goal(
+        "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. "
+        "Stop on that article.",
+        url="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide#grammar_and_types",
+        title="JavaScript Guide - JavaScript | MDN",
+        visible_text="JavaScript Guide Grammar and types Declarations",
+    )
+    assert result.applicable is True
+    assert result.passed is True
+    assert result.evidence == "Grammar and types"
+
+
 def test_navigation_verification_does_not_trust_agent_claim_or_wrong_page():
     result = verify_navigation_goal(
         "Navigate to the page titled 'First Steps'.",

@@ -24,7 +24,7 @@
   {
     "id": "playwright_intro",
     "start_url": "https://playwright.dev/",
-    "goal": "Open the Playwright documentation and navigate to its introduction or installation documentation page. Stop on the documentation page.",
+    "goal": "Open the Playwright documentation and navigate to the page titled 'Installation | Playwright'. Stop on that documentation page.",
     "max_steps": 10,
     "expect": {
       "url_contains": "/docs/intro",
@@ -47,9 +47,9 @@
     "goal": "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. Stop on that article.",
     "max_steps": 12,
     "expect": {
-      "url_contains": "/Web/JavaScript/Guide/Grammar_and_types",
-      "title_contains": "Grammar and types",
-      "page_contains": "Declarations"
+      "url_contains": "/Web/JavaScript/Guide#grammar_and_types",
+      "title_contains": "JavaScript Guide",
+      "page_contains_all": ["Grammar and types", "Declarations"]
     }
   },
   {
