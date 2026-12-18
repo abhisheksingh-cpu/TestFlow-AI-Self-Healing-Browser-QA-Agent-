@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 _QUOTED = r"""(?:"(?P<dq>[^"\n]+)"|'(?P<sq>[^'\n]+)'|“(?P<tq>[^”\n]+)”)"""
 _TITLE_PATTERNS = (
-    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+{_QUOTED}", re.IGNORECASE), "exact"),
+    (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+(?:exactly\s+)?{_QUOTED}", re.IGNORECASE), "exact"),
     (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
 _NAVIGATION_PATTERNS = (
