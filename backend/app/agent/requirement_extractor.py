@@ -31,7 +31,7 @@ class ExtractedRequirement:
     end: int
 
 def _normalize(value: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", value).split()).strip(" \\t:'")
+    return " ".join(unicodedata.normalize("NFC", value).split()).strip()
 
 def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     """Extract positive, explicit page-title and section-heading checks."""
