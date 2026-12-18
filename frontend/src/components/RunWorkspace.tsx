@@ -165,7 +165,7 @@ export default function RunWorkspace({ state }: { state: RunState }) {
             </article>
           )}
           {failedSteps.length ? <div className="tf-run-issue-list">{failedSteps.map((step) => (
-            <article key={step.index}><div><b>Step {step.index}: {step.element_label || step.action}</b><span>{labelStatus(step.status)}</span></div><p>{step.error || step.evidence || step.reasoning || "No failure detail was recorded."}</p>{step.screenshot_url && <a href={step.screenshot_url} target="_blank" rel="noreferrer">Evidence captured for this step</a>}</article>
+            <article key={step.index}><div><b>Step {step.index}: {step.element_label || step.action}</b><span>{labelStatus(step.status)}</span></div><p>{step.error || step.evidence || step.reasoning || "No failure detail was recorded."}</p>{step.screenshot_url && <span>Evidence captured for this step</span>}</article>
           ))}</div> : !state.outcome?.bug && <div className="tf-run-empty-state"><b>No issue signal recorded</b><p>This means no failed or inconclusive step has been recorded; it is not a guarantee that the application is defect-free.</p></div>}
           <div className="tf-run-step-summary">
             <h4>Independent reproduction history <span>{reproductions.length}</span></h4>
