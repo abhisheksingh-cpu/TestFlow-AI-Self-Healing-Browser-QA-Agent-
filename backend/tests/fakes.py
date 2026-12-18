@@ -71,6 +71,7 @@ class MemoryRecorder:
     def __init__(self) -> None:
         self.events: list[tuple[str, dict]] = []
         self.steps: list[StepRecord] = []
+        self.screenshots: list[tuple[int, bytes]] = []
 
     async def event(self, type_: str, data: dict) -> None:
         self.events.append((type_, data))
@@ -79,6 +80,7 @@ class MemoryRecorder:
         self.steps.append(step)
 
     async def screenshot(self, index: int, png: bytes) -> str:
+        self.screenshots.append((index, png))
         return f"/shot/{index}"
 
 
