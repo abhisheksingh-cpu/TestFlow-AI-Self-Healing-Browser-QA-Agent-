@@ -561,3 +561,34 @@ def test_nested_frame_locator_chains_parent_and_child_selectors():
     session = PlaywrightSession(FakePage(), Settings(_env_file=None))
     element = PageElement(ref=1, role="input", frame_path=["iframe >> nth=0", "iframe >> nth=2"])
     assert session._locator_for_element(element, "#search") == (["iframe >> nth=0", "iframe >> nth=2"], "#search")
+
+
+@pytest.mark.asyncio
+async def test_initial_navigation_accepts_committed_page_when_domcontentloaded_is_slow():
+    from playwright.async_api import Error as PlaywrightError
+
+    class FakePage:
+        def __init__(self):
+            self.goto_options = None
+            self.waits = []
+
+        def on(self, *_args):
+            pass
+
+        async def goto(self, url, **kwargs):
+            self.goto_options = kwargs
+            self.url = url
+
+        async def wait_for_load_state(self, state, **kwargs):
+            self.waits.append((state, kwargs.get("timeout")))
+            if state == "domcontentloaded":
+                raise PlaywrightError("Timeout 5000ms exceeded")
+
+    page = FakePage()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+    await session.open("https://docs.example.test/guide")
+
+    assert page.goto_options["wait_until"] == "commit"
+    assert page.url == "https://docs.example.test/guide"
+    assert ("domcontentloaded", 5000) in page.waits
+    assert ("networkidle", 2000) in page.waits
