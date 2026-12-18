@@ -41,6 +41,7 @@ export default function ExplorationPage() {
         const current = await fetchExploration(selectedId);
         if (cancelled) return;
         setDetail(current);
+        setSavedIndexes(current.proposals.map((proposal, index) => proposal.saved_test_id ? index : -1).filter((index) => index >= 0));
         setLoading(false);
         if (!terminal.has(current.status)) {
           timer = setTimeout(poll, 2500);
@@ -82,7 +83,9 @@ export default function ExplorationPage() {
     setSavingIndex(index); setError("");
     try {
       await saveExplorationProposal(detail.id, index);
-      setSavedIndexes((current) => [...current, index]);
+      const refreshed = await fetchExploration(detail.id);
+      setDetail(refreshed);
+      setSavedIndexes(refreshed.proposals.map((proposal, proposalIndex) => proposal.saved_test_id ? proposalIndex : -1).filter((proposalIndex) => proposalIndex >= 0));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save this proposed test case."); }
     finally { setSavingIndex(null); }
   }
