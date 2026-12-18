@@ -133,6 +133,8 @@ def create_app(
                 asyncio.create_task(_dispatch_queued_v1(repo, manager, settings))
                 if settings.queued_v1_dispatch_enabled else None
             )
+            app.state.browser_runtime_ready = True
+            app.state.queued_dispatcher_task = queued_dispatcher
             app.state.settings = settings
             app.state.sessions = sessions
             app.state.repo = repo
@@ -143,6 +145,8 @@ def create_app(
             app.state.llm = llm_client
             log.info("Agent engine: %s | tracing: %s", settings.agent_engine, type(tracer).__name__)
             yield
+            app.state.browser_runtime_ready = False
+            app.state.queued_dispatcher_task = None
             recovery_sweeper.cancel()
             await asyncio.gather(recovery_sweeper, return_exceptions=True)
             if queued_dispatcher is not None:
@@ -156,6 +160,8 @@ def create_app(
         await engine.dispose()
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app.state.browser_runtime_ready = False
+    app.state.queued_dispatcher_task = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
