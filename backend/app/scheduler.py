@@ -12,11 +12,12 @@ log = logging.getLogger(__name__)
 
 
 def _next_occurrence(row: TestScheduleRow, scheduled: datetime) -> datetime:
+    scheduled_utc = scheduled.replace(tzinfo=UTC) if scheduled.tzinfo is None else scheduled.astimezone(UTC)
     hour, minute = (int(part) for part in row.time_utc.split(":"))
     if row.frequency == "weekly":
-        candidate = scheduled + timedelta(days=7)
+        candidate = scheduled_utc + timedelta(days=7)
     else:
-        candidate = scheduled + timedelta(days=1)
+        candidate = scheduled_utc + timedelta(days=1)
     return candidate.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
 
