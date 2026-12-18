@@ -997,3 +997,102 @@ button,input,textarea,select { font-family:inherit; }
   .tf-knowledge-recorded-result { margin-inline: 15px; }
   .tf-knowledge-open-run { margin-left: 15px; }
 }
+
+
+/* Momentic-style execution workspace: compact, evidence-led, and responsive. */
+.tf-run-workspace { width:100%; min-width:0; border:1px solid #e7e7e1; border-radius:10px; background:#fff; overflow:hidden; }
+.tf-run-overview { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:22px 24px 18px; }
+.tf-run-overview-copy { min-width:0; }
+.tf-run-eyebrow { color:#777872; font-size:9px; font-weight:750; letter-spacing:.12em; }
+.tf-run-overview h2 { margin:6px 0 4px; color:#252620; font-size:17px; font-weight:650; letter-spacing:-.025em; line-height:1.35; overflow-wrap:anywhere; }
+.tf-run-overview p { margin:0; color:#777872; font-size:11px; overflow-wrap:anywhere; }
+.tf-run-overview p span { padding:0 4px; }
+.tf-run-overview-metrics { display:grid; grid-template-columns:repeat(4,minmax(62px,1fr)); gap:7px; flex:0 0 auto; }
+.tf-run-metric { display:grid; gap:5px; min-width:0; padding:8px 10px; border:1px solid #ecece7; border-radius:7px; }
+.tf-run-metric span { color:#777872; font-size:9px; text-transform:uppercase; letter-spacing:.045em; }
+.tf-run-metric b { color:#30312b; font-size:12px; font-weight:650; text-transform:capitalize; overflow-wrap:anywhere; }
+.tf-run-tabs { display:flex; align-items:center; gap:3px; min-height:46px; padding:0 20px; border-top:1px solid #eeeeea; border-bottom:1px solid #e9e9e4; background:#fcfcfa; overflow-x:auto; }
+.tf-run-tabs button { display:inline-flex; align-items:center; gap:7px; align-self:stretch; flex:0 0 auto; padding:0 12px; border:0; border-bottom:2px solid transparent; background:transparent; color:#777872; font-size:11px; font-weight:550; white-space:nowrap; cursor:pointer; }
+.tf-run-tabs button:hover { color:#292a25; }
+.tf-run-tabs button.active { border-bottom-color:#30322a; color:#24251f; font-weight:680; }
+.tf-run-tabs button span { display:grid; min-width:17px; height:17px; place-items:center; padding:0 4px; border-radius:10px; background:#f6e9e5; color:#9a4438; font-size:9px; }
+.tf-run-tab-panel { min-width:0; padding:22px 24px 26px; }
+.tf-run-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:17px; }
+.tf-run-panel-heading h3 { margin:0; color:#292a25; font-size:14px; font-weight:670; }
+.tf-run-panel-heading p { margin:5px 0 0; color:#777872; font-size:11px; line-height:1.55; }
+.tf-run-panel-heading>span { flex:0 0 auto; color:#777872; font-size:10px; }
+.tf-run-live,.tf-run-connection { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid #e2e2dc; border-radius:20px; text-transform:capitalize; }
+.tf-run-live { border-color:#d4e4c9; background:#f5f9f1; color:#52763d!important; }
+.tf-run-live:before { width:6px; height:6px; border-radius:50%; background:#72a94a; content:""; }
+.tf-run-secondary-button { min-height:32px; padding:6px 10px; border:1px solid #dcdcd5; border-radius:6px; background:#fff; color:#363730; font-size:10px; font-weight:620; cursor:pointer; }
+.tf-run-secondary-button:hover:not(:disabled) { border-color:#b9c7a9; background:#fafcf7; }
+.tf-run-secondary-button:disabled { cursor:not-allowed; opacity:.5; }
+.tf-run-assertions,.tf-run-issue-list { display:grid; gap:9px; }
+.tf-run-assertions article { display:grid; grid-template-columns:105px minmax(0,1fr); gap:13px; align-items:start; padding:13px 14px; border:1px solid #e9e9e3; border-radius:8px; }
+.tf-run-assertions article b { color:#33342e; font-size:12px; font-weight:620; }
+.tf-run-assertions article p { margin:5px 0 0; color:#777872; font-size:11px; line-height:1.55; }
+.tf-run-verdict { display:inline-flex; width:max-content; padding:4px 8px; border-radius:4px; font-size:9px; font-weight:750; text-transform:uppercase; }
+.tf-run-verdict-supported { background:#eff6e9; color:#4e7138; }
+.tf-run-verdict-contradicted { background:#fbefec; color:#a34539; }
+.tf-run-verdict-undetermined { background:#f6f2e8; color:#806a34; }
+.tf-run-empty-state { padding:25px 18px; border:1px dashed #dcdcd5; border-radius:8px; background:#fcfcfa; text-align:center; }
+.tf-run-empty-state b { color:#3b3c36; font-size:12px; }
+.tf-run-empty-state p { max-width:560px; margin:6px auto 0; color:#777872; font-size:11px; line-height:1.6; }
+.tf-run-step-summary { margin-top:22px; border:1px solid #e9e9e3; border-radius:8px; overflow:hidden; }
+.tf-run-step-summary h4 { display:flex; align-items:center; justify-content:space-between; margin:0; padding:12px 14px; border-bottom:1px solid #ecece7; color:#373831; font-size:11px; font-weight:680; }
+.tf-run-step-summary h4 span { color:#777872; font-size:10px; }
+.tf-run-step-summary>div { display:grid; grid-template-columns:52px minmax(0,1fr) 90px; gap:10px; align-items:center; padding:10px 14px; border-bottom:1px solid #f0f0ec; }
+.tf-run-step-summary>div:last-child { border-bottom:0; }
+.tf-run-step-summary>div>span,.tf-run-step-summary em { color:#85867f; font-size:10px; font-style:normal; }
+.tf-run-step-summary>div>b { min-width:0; color:#44453f; font-size:11px; font-weight:560; overflow-wrap:anywhere; }
+.tf-run-step-summary em { text-align:right; text-transform:capitalize; }
+.tf-run-bug-card { margin-bottom:13px; padding:16px; border:1px solid #ead2cc; border-radius:8px; background:#fffaf8; }
+.tf-run-bug-label { color:#9b5146; font-size:9px; font-weight:750; letter-spacing:.08em; }
+.tf-run-bug-card h4 { margin:6px 0 13px; color:#4b302b; font-size:14px; font-weight:650; }
+.tf-run-bug-card dl { display:grid; grid-template-columns:80px minmax(0,1fr); gap:7px 12px; margin:0; font-size:11px; }
+.tf-run-bug-card dt { color:#8a6a63; }
+.tf-run-bug-card dd { margin:0; color:#55413c; overflow-wrap:anywhere; }
+.tf-run-issue-list article { padding:13px 14px; border:1px solid #e9e9e3; border-radius:8px; }
+.tf-run-issue-list article>div { display:flex; justify-content:space-between; gap:12px; }
+.tf-run-issue-list article b { color:#383932; font-size:11px; }
+.tf-run-issue-list article span { color:#9b5146; font-size:9px; text-transform:capitalize; }
+.tf-run-issue-list article p { margin:7px 0; color:#777872; font-size:11px; line-height:1.5; }
+.tf-run-issue-list article a { color:#557b3e; font-size:10px; font-weight:600; }
+.tf-run-error { margin:8px 0; color:#a34539; font-size:11px; }
+.tf-run-muted { color:#898a83; font-size:10px; line-height:1.5; }
+.tf-run-screen-capture { margin:0; overflow:hidden; border:1px solid #e7e7e1; border-radius:8px; background:#f8f8f5; }
+.tf-run-screen-capture img { display:block; max-height:620px; min-height:220px; }
+.tf-run-screen-capture figcaption { padding:9px 12px; border-top:1px solid #e7e7e1; color:#777872; font-size:10px; }
+.tf-run-recording { display:block; width:100%; max-height:520px; margin-top:14px; border:1px solid #e7e7e1; border-radius:8px; background:#171815; }
+.tf-run-timeline { display:grid; gap:0; margin:0; padding:0; list-style:none; }
+.tf-run-timeline>li { position:relative; display:grid; grid-template-columns:26px minmax(0,1fr); gap:13px; padding:0 0 19px; }
+.tf-run-timeline>li:not(:last-child):before { position:absolute; top:27px; bottom:0; left:12px; width:1px; background:#e4e4de; content:""; }
+.tf-run-timeline-marker { position:relative; z-index:1; display:grid; width:25px; height:25px; place-items:center; border:1px solid #e0e0da; border-radius:50%; background:#f8f8f5; color:#5e5f58; font-size:10px; font-weight:650; }
+.tf-run-timeline>li.failed .tf-run-timeline-marker { border-color:#e8c8c1; background:#fbefec; color:#a34539; }
+.tf-run-timeline>li.uncertain .tf-run-timeline-marker { border-color:#e7d9b6; background:#faf5e9; color:#806a34; }
+.tf-run-timeline>li.current .tf-run-timeline-marker { border-color:#cbdcbd; background:#f2f8ed; color:#557b3e; }
+.tf-run-timeline-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.tf-run-timeline-title b,.tf-run-timeline>li>div>b { color:#383932; font-size:11px; font-weight:650; }
+.tf-run-timeline-title em { color:#85867f; font-size:9px; font-style:normal; text-transform:capitalize; }
+.tf-run-timeline p { margin:5px 0; color:#777872; font-size:11px; line-height:1.55; }
+.tf-run-timeline small { display:block; color:#9a9b94; font-size:9px; overflow-wrap:anywhere; }
+.tf-run-timeline details { margin-top:7px; color:#5b6f4b; font-size:10px; }
+.tf-run-timeline details summary { cursor:pointer; }
+.tf-run-final-outcome { margin-top:6px; padding:14px; border:1px solid #e4e4de; border-radius:7px; background:#fafaf8; }
+.tf-run-final-outcome b { color:#3d4934; font-size:11px; text-transform:capitalize; }
+.tf-run-final-outcome p { margin:5px 0 0; color:#777872; font-size:11px; line-height:1.5; }
+.tf-run-workspace .tf-run-tab-panel>section { border:0; padding:0; border-radius:0; }
+@media(max-width:900px) {
+  .tf-run-overview { flex-direction:column; }
+  .tf-run-overview-metrics { width:100%; }
+}
+@media(max-width:600px) {
+  .tf-run-overview { padding:17px 15px 14px; }
+  .tf-run-overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tf-run-tabs { padding:0 8px; }
+  .tf-run-tabs button { padding:0 9px; }
+  .tf-run-tab-panel { padding:17px 14px 20px; }
+  .tf-run-panel-heading { flex-direction:column; }
+  .tf-run-assertions article { grid-template-columns:1fr; gap:7px; }
+  .tf-run-step-summary>div { grid-template-columns:38px minmax(0,1fr) 72px; padding-inline:10px; }
+}
