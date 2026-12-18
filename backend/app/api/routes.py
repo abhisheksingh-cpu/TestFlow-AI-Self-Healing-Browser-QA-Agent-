@@ -25,7 +25,7 @@ from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
 from app.db.tables import (
     ActivityRow, RunCommentRow, current_workspace_id, current_actor_id,
-    ContractReviewDraftRow, ContractConfirmationRow,
+    ContractReviewDraftRow, ContractConfirmationRow, ScheduleRow,
 )
 from app.audit import record_activity
 from sqlalchemy import select
@@ -58,7 +58,7 @@ from app.models.api import (
     ContractDraftRequest,
     ContractDraftRevisionRequest,
     ContractDraftResponse,
-    QueuedRunRequest,
+    QueuedRunRequest, CreateScheduleRequest, UpdateScheduleRequest, TestSchedule,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
