@@ -8,10 +8,15 @@ type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "
 
 const navigation: { label: AppSection; href: string; icon: string }[] = [
   { label: "Home", href: "/", icon: "+" },
-  { label: "Runs", href: "/runs/", icon: "⌂" },
+  { label: "Runs", href: "/runs/", icon: "▤" },
+  { label: "Contracts", href: "/contracts/", icon: "▧" },
+  { label: "Findings", href: "/findings/", icon: "⌁" },
+  { label: "Evidence", href: "/evidence/", icon: "▣" },
   { label: "Pull requests", href: "/pull-requests/", icon: "⑂" },
-  { label: "Findings", href: "/findings/", icon: "◌" },
   { label: "Schedules", href: "/schedules/", icon: "◷" },
+  { label: "Knowledge", href: "/knowledge/", icon: "◇" },
+  { label: "Analytics", href: "/analytics/", icon: "▥" },
+  { label: "Credentials", href: "/credentials/", icon: "⌑" },
 ];
 
 export default function AppShell({ children, active = "Home" }: { children: ReactNode; active?: AppSection }) {
@@ -39,7 +44,7 @@ export default function AppShell({ children, active = "Home" }: { children: Reac
         <div className="tf-left-bottom">
           <div><b>Usage</b><a href="/settings/">Billing</a></div>
           <div className="tf-usage-line"><i /></div>
-          <a className="tf-secondary-settings" href="/settings/">⚙ Settings</a>
+          <a className={active === "Settings" ? "tf-secondary-settings active" : "tf-secondary-settings"} href="/settings/">⚙ Settings</a>
           <a className="tf-secondary-settings" href="/settings/">ⓘ Help &amp; updates</a>
         </div>
       </aside>
