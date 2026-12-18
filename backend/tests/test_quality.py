@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from app.quality import build_quality_insights
+from app.quality import build_quality_insights, classify_reproduction
 
 
 def run(status, url="https://example.com/app", goal="Check dashboard"):
@@ -43,3 +43,17 @@ def test_inconclusive_is_visible_and_excluded_from_pass_rate_denominator_when_ca
     assert signal["pass_rate"] == 50.0
     assert signal["flaky"] is False
     assert result["recent_failures"][0]["status"] == "inconclusive"
+
+
+def test_reproduction_requires_matching_failure_reason_to_be_confirmed():
+    assert classify_reproduction("failed", "assertion_mismatch", "failed", "assertion_mismatch") == "reproduced"
+    assert classify_reproduction("failed", "assertion_mismatch", "error", "browser_crash") == "inconclusive"
+    assert classify_reproduction("failed", "assertion_mismatch", "failed", None) == "inconclusive"
+
+
+def test_successful_reproduction_means_original_failure_did_not_repeat():
+    assert classify_reproduction("failed", "assertion_mismatch", "passed", None) == "not_reproduced"
+
+
+def test_active_reproduction_remains_pending():
+    assert classify_reproduction("failed", "assertion_mismatch", "running", None) == "pending"
