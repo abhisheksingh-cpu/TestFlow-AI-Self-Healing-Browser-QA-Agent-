@@ -3,6 +3,7 @@ import logging
 import re
 import time
 
+import httpx
 from google import genai
 from google.genai import types
 
@@ -12,6 +13,11 @@ from app.observability import record_usage
 log = logging.getLogger(__name__)
 
 TRANSIENT_CODES = {429, 500, 502, 503, 504}
+TRANSIENT_TRANSPORT_ERRORS = (
+    httpx.TimeoutException,
+    httpx.NetworkError,
+    httpx.RemoteProtocolError,
+)
 DAILY_QUOTA_MARKERS = (
     "perday",
     "per_day",
@@ -49,6 +55,11 @@ def _is_daily_quota(exc: Exception) -> bool:
 def _is_transient(exc: Exception) -> bool:
     if _is_daily_quota(exc):
         return False
+    # Gemini's HTTP transport can fail before an HTTP response exists. These
+    # errors have no status code (for example httpx.RemoteProtocolError), but
+    # are safe to retry with the same bounded backoff as 5xx responses.
+    if isinstance(exc, TRANSIENT_TRANSPORT_ERRORS):
+        return True
     return _status_code(exc) in TRANSIENT_CODES
 
 
@@ -92,17 +103,19 @@ class GeminiClient:
         except Exception as exc:
             daily_quota = _is_daily_quota(exc)
             status_code = _status_code(exc)
+            transient = _is_transient(exc)
             log.warning(
-                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s status_code=%s daily_quota=%s",
+                "Gemini request failed: model=%s elapsed=%.1fs error_type=%s status_code=%s daily_quota=%s transient=%s",
                 self._model,
                 time.monotonic() - started,
                 type(exc).__name__,
                 status_code,
                 daily_quota,
+                transient,
             )
             raise LLMError(
                 f"Gemini request failed: {exc}",
-                transient=_is_transient(exc),
+                transient=transient,
                 quota_exhausted=daily_quota,
             ) from exc
 
