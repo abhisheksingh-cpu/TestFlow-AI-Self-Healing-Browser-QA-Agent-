@@ -190,7 +190,7 @@ class CreateScheduleRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     suite_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     frequency: Literal["daily", "weekly"]
-    time_utc: str = Field(pattern=r"^(?:[01]\\d|2[0-3]):[0-5]\\d$")
+    time_utc: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     weekday: int | None = Field(default=None, ge=0, le=6)
 
     @model_validator(mode="after")
