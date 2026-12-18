@@ -354,3 +354,60 @@ def test_adaptive_vision_respects_global_vision_disable():
 
     observation = Observation(url="https://app.example.dev/", title="Canvas", elements=[])
     assert _should_send_vision("Inspect the chart visually", observation, enabled=False) is False
+
+
+
+def test_stale_ref_rebinds_to_unique_semantic_name_with_minor_wording_change():
+    from app.agent.parser import _resolve_element_by_label
+    from app.models.agent import AgentAction, Observation, PageElement
+
+    observation = Observation(
+        url="https://docs.example.dev/",
+        title="Docs",
+        elements=[
+            PageElement(ref=7, role="input", text="Search", accessible_name="Search", semantic_role="searchbox"),
+            PageElement(ref=8, role="button", text="Get started", accessible_name="Get started"),
+        ],
+    )
+    action = AgentAction(
+        action="type", element_ref=99, target_label="Search field",
+        value="authentication", reasoning="Search the documentation",
+    )
+    resolved = _resolve_element_by_label(action, observation)
+    assert resolved is not None
+    assert resolved.element_ref == 7
+
+
+def test_stale_ref_does_not_rebind_when_semantic_targets_are_ambiguous():
+    from app.agent.parser import _resolve_element_by_label
+    from app.models.agent import AgentAction, Observation, PageElement
+
+    observation = Observation(
+        url="https://docs.example.dev/",
+        title="Docs",
+        elements=[
+            PageElement(ref=2, role="button", text="Continue", accessible_name="Continue"),
+            PageElement(ref=9, role="button", text="Continue", accessible_name="Continue"),
+        ],
+    )
+    action = AgentAction(
+        action="click", element_ref=99, target_label="Continue",
+        reasoning="Continue to the next page",
+    )
+    assert _resolve_element_by_label(action, observation) is None
+
+
+def test_stale_ref_never_rebinds_by_position_or_unrelated_context():
+    from app.agent.parser import _resolve_element_by_label
+    from app.models.agent import AgentAction, Observation, PageElement
+
+    observation = Observation(
+        url="https://docs.example.dev/",
+        title="Docs",
+        elements=[PageElement(ref=1, role="button", text="Settings")],
+    )
+    action = AgentAction(
+        action="click", element_ref=99, target_label="Deploy",
+        reasoning="The target is near the top right",
+    )
+    assert _resolve_element_by_label(action, observation) is None

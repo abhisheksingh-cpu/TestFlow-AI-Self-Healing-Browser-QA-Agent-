@@ -369,7 +369,9 @@ class PlaywrightSession:
         try:
             if action.action == "click" and element:
                 result = await self._with_fallback(
-                    element, lambda loc: loc.click(timeout=self._settings.action_timeout_ms)
+                    element,
+                    lambda loc: loc.click(timeout=self._settings.action_timeout_ms),
+                    preflight_click=True,
                 )
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
@@ -448,28 +450,42 @@ class PlaywrightSession:
         except PlaywrightError:
             return None
 
-    async def _with_fallback(self, element: PageElement, operation) -> ActionResult:
-        """Tier 1 self-healing: try each locator of the element until one works."""
+    async def _with_fallback(
+        self, element: PageElement, operation, *, preflight_click: bool = False
+    ) -> ActionResult:
+        """Tier 1 self-healing with uniqueness and actionability checks.
+
+        Never click the first of several matches: a stale CSS path can silently point
+        at a different control after a UI change. Probe click actionability before
+        dispatch so fallback selection cannot accidentally repeat a side effect.
+        """
         errors: list[str] = []
         for index, selector in enumerate(element.locators):
             await self._assert_action_authority()
             target = self._page.locator(selector)
             try:
-                if await target.count() == 0:
-                    errors.append(f"{selector}: not found")
+                count = await target.count()
+                if count != 1:
+                    errors.append(f"{selector}: expected exactly one match, found {count}")
                     continue
-                await operation(target.first)
+                if not await target.is_visible():
+                    errors.append(f"{selector}: target is hidden")
+                    continue
+                if not await target.is_enabled():
+                    errors.append(f"{selector}: target is disabled")
+                    continue
+                if preflight_click:
+                    await target.click(trial=True, timeout=self._settings.action_timeout_ms)
+                await operation(target)
                 return ActionResult(locator_used=selector, fallback_used=index > 0)
             except PlaywrightError as exc:
                 message = _first_line(exc)
-                covering = await self._covering_element(target.first)
+                covering = await self._covering_element(target)
                 if covering or "intercepts pointer events" in str(exc):
-                    # Another element (a popup/overlay) sits on top of the target. Other locators
-                    # would hit the same cover, so stop and let the LLM decide what to do.
                     by = f" by {covering}" if covering else ""
                     raise ActionError(f"Element is covered{by}: {message}") from exc
                 errors.append(f"{selector}: {message}")
-        raise ActionError("All locators failed: " + " | ".join(errors))
+        raise ActionError("No unique actionable locator succeeded: " + " | ".join(errors))
 
 
 class PlaywrightRuntime:
