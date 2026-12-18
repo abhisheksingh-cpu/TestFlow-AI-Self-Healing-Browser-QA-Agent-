@@ -118,3 +118,31 @@ def finalize_objective_ledger(
             )
         finalized.append(updated)
     return finalized
+
+
+
+def finalize_navigation_objectives(
+    objectives: list[dict[str, Any]],
+    *,
+    evidence_ref: str,
+) -> list[dict[str, Any]]:
+    """Support only the final destination objective; final-page evidence cannot prove prior actions."""
+    finalized: list[dict[str, Any]] = []
+    final_index = len(objectives) - 1
+    for index, item in enumerate(objectives):
+        updated = dict(item)
+        if index == final_index:
+            updated.update(
+                status="supported",
+                verification="independent_navigation_verifier",
+                evidence_refs=[evidence_ref],
+            )
+        else:
+            updated.update(
+                status="undetermined",
+                verification="not_independently_verified",
+                evidence_refs=[],
+                reason="Final-page evidence does not independently prove this intermediate action.",
+            )
+        finalized.append(updated)
+    return finalized

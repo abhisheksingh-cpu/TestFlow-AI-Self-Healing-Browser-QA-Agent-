@@ -15,6 +15,10 @@ _TITLE_PATTERNS = (
     (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+{_QUOTED}", re.IGNORECASE), "exact"),
     (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
+_NAVIGATION_PATTERNS = (
+    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title"),
+    (re.compile(rf"\b(?:section|heading)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.text"),
+)
 
 
 @dataclass(frozen=True)
@@ -35,7 +39,9 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     """Extract only explicit positive title assertions with a single quoted value."""
     found: list[ExtractedRequirement] = []
     occupied: list[tuple[int, int]] = []
-    for pattern, mode in _TITLE_PATTERNS:
+    patterns = [(pattern, "page.title", mode) for pattern, mode in _TITLE_PATTERNS]
+    patterns.extend((pattern, verifier_id, "contains") for pattern, verifier_id in _NAVIGATION_PATTERNS)
+    for pattern, verifier_id, mode in patterns:
         for match in pattern.finditer(goal):
             start, end = match.span()
             # Reject ambiguous alternatives and negated/qualified assertions.
@@ -51,7 +57,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
             if not expected:
                 continue
             found.append(ExtractedRequirement(
-                verifier_id="page.title",
+                verifier_id=verifier_id,
                 verifier_version="1",
                 parameters={"match": mode},
                 expected=expected,

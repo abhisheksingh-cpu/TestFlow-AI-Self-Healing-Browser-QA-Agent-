@@ -109,3 +109,18 @@ async def test_fully_deterministic_goal_does_not_call_gemini():
     assert len(draft.requirements) == 1
     assert draft.requirements[0].support == "supported"
     assert verify_contract_hash(draft)
+
+
+
+def test_extracts_explicit_navigation_page_and_section_targets():
+    goal = "Open the docs and navigate to the page titled 'First Steps', then open the section titled \"More Control Flow Tools\"."
+    found = extract_requirements(goal)
+    assert [(item.verifier_id, item.parameters["match"], item.expected) for item in found] == [
+        ("page.title", "contains", "First Steps"),
+        ("page.text", "contains", "More Control Flow Tools"),
+    ]
+
+
+def test_navigation_target_extraction_rejects_negated_or_ambiguous_targets():
+    assert extract_requirements("Do not open the page titled 'Checkout complete'.") == []
+    assert extract_requirements("Open the page titled 'A' or 'B'.") == []

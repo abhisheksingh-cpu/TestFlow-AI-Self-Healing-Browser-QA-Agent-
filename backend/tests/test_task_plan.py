@@ -44,3 +44,18 @@ def test_objectives_are_supported_only_with_independent_evidence():
     )
     assert all(item["status"] == "supported" for item in supported)
     assert all(item["evidence_refs"] == ["run:abc:step:3:screenshot:evidence.png"] for item in supported)
+
+
+def test_navigation_evidence_supports_only_the_final_destination_objective():
+    from app.agent.task_plan import finalize_navigation_objectives
+
+    ledger = build_objective_ledger(
+        "Open the documentation home page, then navigate to the page titled 'First Steps'. "
+        "Stop on that page."
+    )
+    finalized = finalize_navigation_objectives(
+        ledger, evidence_ref="run:abc:step:3:page_snapshot"
+    )
+    assert [item["status"] for item in finalized] == ["undetermined", "undetermined", "supported"]
+    assert finalized[0]["evidence_refs"] == []
+    assert finalized[-1]["evidence_refs"] == ["run:abc:step:3:page_snapshot"]
