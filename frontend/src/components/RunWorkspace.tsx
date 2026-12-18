@@ -22,7 +22,7 @@ const tabs: Array<{ id: Tab; label: string }> = [
 ];
 
 function labelStatus(status: string) {
-  return status.replaceAll("_", " ");
+  return status.replace(/_/g, " ");
 }
 
 function Metric({ label, value }: { label: string; value: string | number }) {
