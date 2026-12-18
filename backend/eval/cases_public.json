@@ -38,7 +38,8 @@
     "max_steps": 10,
     "expect": {
       "url_contains": "/learn",
-      "page_contains": "Your First Component"
+      "title_contains": "Quick Start",
+      "page_contains": "Quick Start"
     }
   },
   {
@@ -47,8 +48,8 @@
     "goal": "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. Stop on that article.",
     "max_steps": 12,
     "expect": {
-      "url_contains": "/Web/JavaScript/Guide#grammar_and_types",
-      "title_contains": "JavaScript Guide",
+      "url_contains": "/Web/JavaScript/Guide/Grammar_and_types",
+      "title_contains": "Grammar and types",
       "page_contains_all": ["Grammar and types", "Declarations"]
     }
   },
