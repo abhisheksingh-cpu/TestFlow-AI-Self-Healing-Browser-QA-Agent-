@@ -302,3 +302,90 @@ async def test_queued_v1_probe_failure_may_use_next_locator_before_intent():
     assert outcomes == [{"outcome": "succeeded"}]
     assert page.targets["#old"].dispatched == 0
     assert page.targets["#new"].dispatched == 1
+
+
+
+@pytest.mark.asyncio
+async def test_intent_locator_cache_reuses_only_a_locator_in_the_fresh_observation():
+    from app.models.agent import PageElement
+
+    class Locator:
+        def __init__(self):
+            self.clicks = 0
+            self.trials = 0
+        async def count(self): return 1
+        async def is_visible(self): return True
+        async def is_enabled(self): return True
+        async def click(self, *, trial=False, **_kwargs):
+            if trial: self.trials += 1
+            else: self.clicks += 1
+
+    class Page:
+        def __init__(self):
+            self.targets = {"#primary": Locator(), "#secondary": Locator()}
+        def on(self, *_args): pass
+        def locator(self, selector): return self.targets[selector]
+
+    page = Page()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+    element = PageElement(
+        ref=1, role="button", text="Continue", accessible_name="Continue",
+        semantic_role="button", tag_name="button", context="Checkout",
+        locators=["#primary", "#secondary"],
+    )
+    operation = lambda locator: locator.click(timeout=1000)
+    first = await session._with_fallback(element, operation, preflight_click=True)
+    assert first.cache_hit is False
+    assert first.locator_used == "#primary"
+
+    second = await session._with_fallback(element, operation, preflight_click=True)
+    assert second.cache_hit is True
+    assert second.locator_used == "#primary"
+    assert page.targets["#primary"].clicks == 2
+    assert page.targets["#secondary"].clicks == 0
+
+
+@pytest.mark.asyncio
+async def test_intent_locator_cache_is_invalidated_when_fresh_observation_changes_locators():
+    from app.models.agent import PageElement
+
+    class Locator:
+        def __init__(self):
+            self.clicks = 0
+        async def count(self): return 1
+        async def is_visible(self): return True
+        async def is_enabled(self): return True
+        async def click(self, *, trial=False, **_kwargs):
+            if not trial: self.clicks += 1
+
+    class Page:
+        def __init__(self):
+            self.targets = {"#old": Locator(), "#new": Locator()}
+        def on(self, *_args): pass
+        def locator(self, selector): return self.targets[selector]
+
+    page = Page()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+    original = PageElement(
+        ref=1, role="button", text="Continue", accessible_name="Continue",
+        semantic_role="button", tag_name="button", context="Checkout",
+        locators=["#old", "#new"],
+    )
+    await session._with_fallback(original, lambda loc: loc.click(), preflight_click=True)
+
+    refreshed = original.model_copy(update={"locators": ["#new"]})
+    result = await session._with_fallback(refreshed, lambda loc: loc.click(), preflight_click=True)
+    assert result.cache_hit is False
+    assert result.locator_used == "#new"
+    assert page.targets["#new"].clicks == 1
+
+
+def test_intent_locator_cache_key_does_not_include_typed_or_secret_values():
+    from app.models.agent import PageElement
+    element = PageElement(
+        ref=1, role="input", text="Password", accessible_name="Password",
+        placeholder="Password", tag_name="input", locators=["#password"],
+    )
+    key = PlaywrightSession._intent_locator_key(element)
+    assert "password-value" not in repr(key)
+    assert "secret" not in repr(key)

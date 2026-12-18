@@ -18,7 +18,8 @@ class ActionOutcomeUnknown(ActionError):
 @dataclass
 class ActionResult:
     locator_used: str | None
-    fallback_used: bool  # True = first locator failed, a later one worked (Tier 1 healing)
+    fallback_used: bool  # True = first locator failed, a later one worked
+    cache_hit: bool = False  # cached semantic locator was revalidated against this observation (Tier 1 healing)
 
 
 class BrowserPort(Protocol):

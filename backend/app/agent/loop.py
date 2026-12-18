@@ -500,6 +500,7 @@ class Agent:
                     step_llm_ms,
                     "ok",
                     locator_used=result.locator_used,
+                    locator_cache_hit=result.cache_hit,
                     healed=healed,
                     execution_ms=int((time.monotonic() - execution_started) * 1000),
                 )
