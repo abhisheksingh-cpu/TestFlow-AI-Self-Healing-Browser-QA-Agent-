@@ -788,16 +788,7 @@ async def delete_schedule(
     await record_activity(request.app.state.sessions, "schedule_deleted", details={"schedule_id": schedule_id})
 
 
-def _reproduction_verdict(source_status: str, source_reason: str | None, reproduction_status: str, reproduction_reason: str | None) -> str:
-    if reproduction_status in ACTIVE:
-        return "pending"
-    if source_status in {"failed", "error"} and reproduction_status in {"failed", "error"}:
-        if source_reason and reproduction_reason and source_reason == reproduction_reason:
-            return "reproduced"
-        return "inconclusive"
-    if source_status in {"failed", "error"} and reproduction_status == "passed":
-        return "not_reproduced"
-    return "inconclusive"
+from app.quality import classify_reproduction as _reproduction_verdict
 
 
 @router.post("/runs/{source_run_id}/reproductions", status_code=202, dependencies=[Depends(rate_limit)])
