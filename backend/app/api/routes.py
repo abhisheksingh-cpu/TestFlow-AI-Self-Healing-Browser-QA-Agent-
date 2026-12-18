@@ -283,9 +283,6 @@ async def create_contract_draft(
         draft = await compile_goal_draft(
             goal=body.goal,
             scope=ContractScope(target_origin=target_origin, start_url=str(body.url)),
-            llm=request.app.state.llm,
-            compiler_model=settings.active_model,
-            timeout_seconds=settings.llm_timeout_seconds,
         )
     except Exception:
         return ContractDraftResponse(status="unavailable", error_code="compiler_unavailable")
