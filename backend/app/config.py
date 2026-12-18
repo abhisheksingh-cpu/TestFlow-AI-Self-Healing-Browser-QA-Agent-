@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     use_vision: bool = True
-    llm_timeout_seconds: int = 120  # total budget for primary retries plus fallback
+    llm_timeout_seconds: int = 150  # covers bounded primary retries, fallback retries, and backoff
     llm_call_timeout_seconds: int = 25  # maximum time for one provider attempt
     llm_cache_ttl_seconds: int = 3600
     llm_quota_cooldown_seconds: int = 86400  # bypass a provider after a hard daily quota response
