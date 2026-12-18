@@ -471,7 +471,7 @@ class PlaywrightSession:
                 if not await target.is_enabled():
                     errors.append(f"{selector}: target is disabled")
                     continue
-                if operation.__name__ == "<lambda>" and getattr(operation, "_testflow_click", False):
+                if getattr(operation, "_testflow_click", False):
                     await target.click(trial=True, timeout=self._settings.action_timeout_ms)
                 await operation(target)
                 return ActionResult(locator_used=selector, fallback_used=index > 0)
