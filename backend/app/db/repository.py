@@ -34,6 +34,7 @@ from app.db.tables import (
     VisualBaselineRow,
     RunCommentRow,
     SavedTestRow,
+    ExplorationRow,
     StepRow,
     SuiteExecutionRow,
     TestSuiteRow,
@@ -1082,27 +1083,90 @@ class RunRepository:
             raise PermissionError("The run execution lease is no longer valid")
         return row
 
-    async def create_saved_test(self, name: str, url: str, goal: str) -> SavedTest:
-        saved = SavedTestRow(id=uuid.uuid4().hex, name=name, url=url, goal=goal)
+    @staticmethod
+    def _saved_test_model(row: SavedTestRow) -> SavedTest:
+        return SavedTest(
+            id=row.id, name=row.name, url=row.url, goal=row.goal,
+            folder=row.folder or "General", tags=row.tags or [], description=row.description,
+            created_at=row.created_at,
+        )
+
+    async def create_saved_test(
+        self, name: str, url: str, goal: str, folder: str = "General",
+        tags: list[str] | None = None, description: str | None = None,
+    ) -> SavedTest:
+        saved = SavedTestRow(
+            id=uuid.uuid4().hex, name=name, url=url, goal=goal, folder=folder,
+            tags=tags or [], description=description,
+        )
         async with self._sessions() as session:
             session.add(saved)
             await session.commit()
             await session.refresh(saved)
-            return SavedTest(id=saved.id, name=saved.name, url=saved.url, goal=saved.goal, created_at=saved.created_at)
+            return self._saved_test_model(saved)
+
+    async def update_saved_test(
+        self, test_id: str, name: str, url: str, goal: str, folder: str,
+        tags: list[str], description: str | None,
+    ) -> SavedTest | None:
+        async with self._sessions() as session:
+            row = (await session.execute(select(SavedTestRow).where(SavedTestRow.id == test_id))).scalar_one_or_none()
+            if row is None:
+                return None
+            row.name, row.url, row.goal = name, url, goal
+            row.folder, row.tags, row.description = folder, tags, description
+            await session.commit()
+            await session.refresh(row)
+            return self._saved_test_model(row)
+
+    async def get_saved_test(self, test_id: str) -> SavedTest | None:
+        async with self._sessions() as session:
+            row = (await session.execute(select(SavedTestRow).where(SavedTestRow.id == test_id))).scalar_one_or_none()
+            return self._saved_test_model(row) if row is not None else None
 
     async def list_saved_tests(self) -> list[SavedTest]:
         async with self._sessions() as session:
-            result = await session.execute(select(SavedTestRow).order_by(SavedTestRow.created_at.desc()))
-            return [SavedTest(id=row.id, name=row.name, url=row.url, goal=row.goal, created_at=row.created_at) for row in result.scalars()]
+            result = await session.execute(select(SavedTestRow).order_by(SavedTestRow.folder.asc(), SavedTestRow.created_at.desc()))
+            return [self._saved_test_model(row) for row in result.scalars()]
 
     async def delete_saved_test(self, test_id: str) -> bool:
         async with self._sessions() as session:
-            row = await session.get(SavedTestRow, test_id)
+            row = (await session.execute(select(SavedTestRow).where(SavedTestRow.id == test_id))).scalar_one_or_none()
             if row is None:
                 return False
             await session.delete(row)
             await session.commit()
             return True
+
+    async def create_exploration(self, run_id: str, url: str) -> dict:
+        row = ExplorationRow(id=uuid.uuid4().hex, run_id=run_id, url=url, proposals=[])
+        async with self._sessions() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+            return {"id": row.id, "run_id": row.run_id, "url": row.url, "proposals": row.proposals or [], "created_at": row.created_at}
+
+    async def get_exploration(self, exploration_id: str) -> dict | None:
+        async with self._sessions() as session:
+            row = (await session.execute(select(ExplorationRow).where(ExplorationRow.id == exploration_id))).scalar_one_or_none()
+            if row is None:
+                return None
+            return {"id": row.id, "run_id": row.run_id, "url": row.url, "proposals": row.proposals or [], "created_at": row.created_at}
+
+    async def list_explorations(self) -> list[dict]:
+        async with self._sessions() as session:
+            rows = (await session.execute(select(ExplorationRow).order_by(ExplorationRow.created_at.desc()).limit(30))).scalars().all()
+            return [{"id": row.id, "run_id": row.run_id, "url": row.url, "proposals": row.proposals or [], "created_at": row.created_at} for row in rows]
+
+    async def save_exploration_proposals(self, exploration_id: str, proposals: list[dict]) -> dict | None:
+        async with self._sessions() as session:
+            row = (await session.execute(select(ExplorationRow).where(ExplorationRow.id == exploration_id))).scalar_one_or_none()
+            if row is None:
+                return None
+            row.proposals = proposals
+            await session.commit()
+            await session.refresh(row)
+            return {"id": row.id, "run_id": row.run_id, "url": row.url, "proposals": row.proposals or [], "created_at": row.created_at}
 
     async def create_suite(self, name: str, test_ids: list[str]) -> TestSuite:
         row = TestSuiteRow(id=uuid.uuid4().hex, name=name, test_ids=test_ids)

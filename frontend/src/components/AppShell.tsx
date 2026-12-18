@@ -4,11 +4,13 @@ import type { ReactNode } from "react";
 import { useRuns } from "@/hooks/useRuns";
 import { timeAgo } from "@/lib/format";
 
-type AppSection = "Home" | "Runs" | "Contracts" | "Evidence" | "Credentials" | "Analytics" | "Knowledge" | "Settings" | "Pull requests" | "Findings" | "Schedules";
+type AppSection = "Home" | "Runs" | "Test cases" | "Explore" | "Contracts" | "Evidence" | "Credentials" | "Analytics" | "Knowledge" | "Settings" | "Pull requests" | "Findings" | "Schedules";
 
 const navigation: { label: AppSection; href: string; icon: string }[] = [
   { label: "Home", href: "/", icon: "+" },
   { label: "Runs", href: "/runs/", icon: "▤" },
+  { label: "Test cases", href: "/test-cases/", icon: "▧" },
+  { label: "Explore", href: "/explore/", icon: "⌕" },
   { label: "Contracts", href: "/contracts/", icon: "▧" },
   { label: "Findings", href: "/findings/", icon: "⌁" },
   { label: "Evidence", href: "/evidence/", icon: "▣" },

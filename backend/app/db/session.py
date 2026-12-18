@@ -225,10 +225,21 @@ async def init_db(engine: AsyncEngine) -> None:
             )
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_verification_contract_uniqueness(conn)
+        # Additive Test Case Studio migration; existing saved tests remain intact.
+        saved_columns = await conn.run_sync(
+            lambda c: {column["name"] for column in sa_inspect(c).get_columns("saved_tests")}
+        )
+        if "folder" not in saved_columns:
+            await conn.exec_driver_sql("ALTER TABLE saved_tests ADD COLUMN folder VARCHAR(80) NOT NULL DEFAULT 'General'")
+        if "tags" not in saved_columns:
+            await conn.exec_driver_sql("ALTER TABLE saved_tests ADD COLUMN tags JSON")
+        if "description" not in saved_columns:
+            await conn.exec_driver_sql("ALTER TABLE saved_tests ADD COLUMN description TEXT")
+        await conn.exec_driver_sql("UPDATE saved_tests SET tags = '[]' WHERE tags IS NULL")
         result = await conn.execute(select(WorkspaceRow.id).where(WorkspaceRow.id == "legacy"))
         if result.first() is None:
             await conn.execute(WorkspaceRow.__table__.insert().values(id="legacy", name="Legacy workspace"))
-        for table in ("runs", "steps", "run_events", "saved_tests", "test_suites", "suite_executions", "learned_workflows"):
+        for table in ("runs", "steps", "run_events", "saved_tests", "test_suites", "suite_executions", "learned_workflows", "application_explorations"):
             columns = await conn.run_sync(lambda c, table=table: {x["name"] for x in __import__("sqlalchemy").inspect(c).get_columns(table)})
             if "workspace_id" not in columns:
                 await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN workspace_id VARCHAR(32)")

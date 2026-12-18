@@ -352,6 +352,9 @@ class SavedTestRow(WorkspaceOwned, Base):
     name: Mapped[str] = mapped_column(String(100))
     url: Mapped[str] = mapped_column(Text)
     goal: Mapped[str] = mapped_column(Text)
+    folder: Mapped[str] = mapped_column(String(80), default="General", nullable=False)
+    tags: Mapped[list] = mapped_column(JSON, default=list, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -405,6 +408,17 @@ class WorkflowRow(WorkspaceOwned, Base):
     name: Mapped[str] = mapped_column(String(100))
     origin: Mapped[str] = mapped_column(Text)
     events: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExplorationRow(WorkspaceOwned, Base):
+    """Durable record of one bounded autonomous application exploration."""
+    __tablename__ = "application_explorations"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), unique=True, index=True)
+    url: Mapped[str] = mapped_column(Text)
+    proposals: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
