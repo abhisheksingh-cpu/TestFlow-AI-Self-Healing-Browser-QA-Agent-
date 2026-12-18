@@ -173,7 +173,8 @@ class PlaywrightSession:
 
     async def observe(self, max_elements: int) -> Observation:
         """Observe the main document and a bounded set of direct child frames."""
-        raw = await self._evaluate_after_navigation(EXTRACT_JS, max_elements)
+        main_budget = max(1, int(max_elements * 0.6))
+        raw = await self._evaluate_after_navigation(EXTRACT_JS, main_budget)
         structures = await self._evaluate_after_navigation(STRUCTURE_JS)
         frame_text: list[str] = []
         main_frame = self._page.main_frame
@@ -183,6 +184,7 @@ class PlaywrightSession:
         for frame in self._page.frames:
             if frame == main_frame or frame.parent_frame != main_frame or observed_frames >= 4:
                 continue
+            observed_frames += 1  # cap attempted frames, including detached/unsupported ones
             remaining = max_elements - len(raw)
             if remaining <= 0:
                 break
@@ -199,7 +201,8 @@ class PlaywrightSession:
                 frame_selector = f"{frame_meta['tag']} >> nth={frame_meta['index']}"
                 parsed_url = urlsplit(frame.url)
                 safe_frame_url = f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"[:300]
-                frame_elements = await frame.evaluate(EXTRACT_JS, remaining)
+                frame_budget = max(1, remaining // max(1, 4 - (observed_frames - 1)))
+                frame_elements = await frame.evaluate(EXTRACT_JS, frame_budget)
                 for item in frame_elements:
                     item["frameSelector"] = frame_selector
                     item["frameUrl"] = safe_frame_url
@@ -213,7 +216,6 @@ class PlaywrightSession:
                     text = await frame.locator("body").inner_text(timeout=1000)
                     if text.strip():
                         frame_text.append(f"[Embedded frame: {safe_frame_url}]\\n{text[:1200]}")
-                observed_frames += 1
             except (PlaywrightError, KeyError, TypeError, ValueError):
                 # A detached or navigating frame can disappear between enumeration
                 # and evaluation; skip it rather than failing the whole observation.
