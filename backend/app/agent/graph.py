@@ -892,7 +892,16 @@ class GraphAgent(Agent):
             except (ActionError, PlaceholderError) as exc:
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0
-            step = self._step(state, action, element, "ok", locator_used=result.locator_used, healed=healed)
+            step = self._step(
+                state,
+                action,
+                element,
+                "ok",
+                locator_used=result.locator_used,
+                healed=healed,
+                action_verified=result.verified,
+                verification_summary=result.verification,
+            )
             await rec.step(step)
             return {
                 "history": state["history"] + [step.model_dump()],
