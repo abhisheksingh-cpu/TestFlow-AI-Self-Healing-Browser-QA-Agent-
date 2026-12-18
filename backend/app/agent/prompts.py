@@ -76,7 +76,8 @@ def _batch_format(max_actions: int) -> str:
     """Reply format when one AI request may carry several actions (saves requests and time)."""
     return (
         "Reply with ONE JSON object and nothing else:\n"
-        '{"actions": [ ACTION, ACTION, ... ]}\n'
+        '{"task_plan": [{"objective_id": "objective-1", "intent": "short user-level step", "target": "semantic target or null", "success_criteria": "observable completion condition"}], "actions": [ ACTION, ACTION, ... ]}\n'
+        "Include the semantic task_plan on the first response. On later responses preserve it exactly; do not remove, reorder, rewrite, or mark objectives complete based only on your prior action. TestFlow enforces plan continuity.\n"
         "Each ACTION looks like this:\n"
         '{"action": "click|type|hover|scroll|press_key|navigate|done|report_bug", "element_ref": <integer or null>, "target_label": <exact visible label for click/type/hover or null>, '
         '"value": <string or null>, "reasoning": "<one short sentence>", '
