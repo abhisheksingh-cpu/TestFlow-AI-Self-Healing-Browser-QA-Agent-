@@ -1,6 +1,7 @@
 # =====================================================================================
 # TestFlow AI: one image that serves the API, the dashboard (static files) and the practice shop.
-# Built for Hugging Face Spaces (Docker SDK): port 7860, runs as user id 1000.
+# Built for Hugging Face Spaces (Docker SDK): defaults to port 7860, runs as user id 1000.
+# Render injects PORT at runtime; the process and health check both follow that value.
 # =====================================================================================
 
 # ---------- 1. Frontend: build the dashboard as plain static files ----------
@@ -28,7 +29,8 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+    PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
+    PORT=7860
 
 WORKDIR /app
 
@@ -73,8 +75,7 @@ RUN useradd --uid 1000 --create-home appuser \
 USER appuser
 
 # Demo configuration. Visitors can only run the built-in scenarios; the AI's answers are replayed.
-# ALLOW_PRIVATE_URLS must be true: the practice shop is served by this same container
-# (http://localhost:7860/demo-shop/), and the safety check treats localhost as private.
+# ALLOW_PRIVATE_URLS must be true: the practice shop is served by this same container.
 # That is safe in demo mode because visitors cannot type a URL.
 # REQUIRE_APPROVAL only has an effect with AGENT_ENGINE=graph; the loop engine ignores it.
 ENV DEMO_MODE=true \
@@ -88,7 +89,6 @@ ENV DEMO_MODE=true \
     DATABASE_URL=sqlite+aiosqlite:////data/testflow.db \
     STATIC_DIR=/app/static \
     DEMO_SITE_DIR=/app/demo-site \
-    DEMO_BASE_URL=http://localhost:7860/demo-shop/ \
     LLM_CASSETTE_PATH=/app/cassette.json \
     LLM_CASSETTE_MODE=replay \
     LLM_REPLAY_DELAY_SECONDS=2 \
@@ -96,9 +96,12 @@ ENV DEMO_MODE=true \
     REQUIRE_APPROVAL=true \
     AGENT_ENGINE=loop
 
+# EXPOSE documents the local/Hugging Face default. Render's injected PORT takes precedence.
 EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health', timeout=4)" || exit 1
+  CMD python -c "import os, urllib.request; port = os.getenv('PORT', '7860'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=4)" || exit 1
 
-CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "7860"]
+# Use Render's PORT when present; retain 7860 for local Docker and Hugging Face Spaces.
+# Derive the demo shop URL from the same port unless an explicit URL was supplied.
+CMD ["sh", "-c", "export DEMO_BASE_URL=\"${DEMO_BASE_URL:-http://localhost:${PORT:-7860}/demo-shop/}\"; exec python -m uvicorn app.main:create_app --factory --host 0.0.0.0 --port \"${PORT:-7860}\""]
