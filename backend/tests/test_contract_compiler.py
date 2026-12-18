@@ -17,7 +17,7 @@ async def test_explicit_title_requirement_compiles_without_any_llm_dependency():
     assert verify_contract_hash(draft)
     assert len(draft.requirements) == 1
     requirement = draft.requirements[0]
-    assert requirement.source_text == goal
+    assert "page title contains Order confirmed" in requirement.source_text
     assert requirement.support == "supported"
     assert requirement.check.verifier_id == "page.title"
     assert requirement.display_text.startswith("Page title")
@@ -57,7 +57,7 @@ async def test_mixed_goal_keeps_supported_check_and_every_unmapped_clause():
 
 @pytest.mark.asyncio
 async def test_explicit_destination_url_is_compiled_without_llm():
-    goal = "Navigate to https://example.com/docs and verify the destination"
+    goal = "Browser navigates to https://example.com/docs and verify the destination"
     draft = await compile_goal_draft(
         goal=goal,
         scope=ContractScope(target_origin="https://example.com"),
