@@ -103,3 +103,27 @@ async def test_introductory_documentation_content_clause_compiles_to_page_conten
     assert supported[0].check.verifier_version == "1"
     assert "80" in supported[0].check.parameters_json
     assert not [item for item in draft.requirements if item.support == "unsupported"]
+
+
+
+@pytest.mark.asyncio
+async def test_getting_started_goal_supports_destination_and_content_but_not_unproven_click():
+    goal = (
+        "Verify that clicking 'Getting started' navigates the user successfully to the "
+        "introductory documentation page. Steps: Open the base URL https://playwright.dev/; "
+        "Click on the 'Getting started' link or button Verify: The browser navigates to the "
+        "path '/docs/intro'; The introductory documentation content is displayed"
+    )
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(
+            target_origin="https://playwright.dev",
+            start_url="https://playwright.dev/",
+        ),
+    )
+    supported = [item for item in draft.requirements if item.support == "supported"]
+    unsupported = [item for item in draft.requirements if item.support == "unsupported"]
+    assert any(item.check.verifier_id == "page.url" for item in supported)
+    assert any(item.check.verifier_id == "page.content" for item in supported)
+    assert any("clicking 'Getting started'" in item.source_text for item in unsupported)
+    assert all(item.check is None for item in unsupported)
