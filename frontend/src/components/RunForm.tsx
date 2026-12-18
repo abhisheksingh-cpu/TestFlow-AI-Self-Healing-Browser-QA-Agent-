@@ -1,8 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { createRun } from "@/lib/api";
+import {
+  createContractDraft,
+  confirmContractDraft,
+  createQueuedRun,
+} from "@/lib/api";
+import type { ContractDraftResponse } from "@/lib/types";
 import ErrorBanner from "./ErrorBanner";
+import ContractReview from "./ContractReview";
 
 const FIELD = "w-full rounded border border-gray-400 bg-white px-3 py-3 text-base";
 const MAX_GOAL_LENGTH = 5000;
@@ -12,6 +18,8 @@ export default function RunForm({ onCreated }: { onCreated: (runId: string) => v
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draftResponse, setDraftResponse] = useState<ContractDraftResponse | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,13 +43,76 @@ export default function RunForm({ onCreated }: { onCreated: (runId: string) => v
 
     setBusy(true);
     try {
-      const result = await createRun({ url: target.toString(), goal: goal.trim(), max_steps: 15 });
-      onCreated(result.run_id);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not start the browser run.");
+      const draft = await createContractDraft({ url: target.toString(), goal: goal.trim() });
+      if (draft.status !== "draft" || !draft.draft_id || !draft.draft) {
+        throw new Error(
+          draft.error_code === "compiler_unavailable"
+            ? "TestFlow could not prepare independent verification checks. Retry in a moment."
+            : `TestFlow could not prepare a reviewable verification contract (${draft.error_code ?? draft.status}).`,
+        );
+      }
+      setDraftResponse(draft);
+      setConfirmed(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not prepare the verification contract.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmAndRun() {
+    if (!draftResponse?.draft_id || !draftResponse.draft?.contract_sha256) {
+      setError("The verification contract is incomplete. Create a new draft.");
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const confirmation = await confirmContractDraft(draftResponse.draft_id);
+      if (confirmation.status !== "confirmed" || !confirmation.draft?.contract_sha256) {
+        throw new Error("TestFlow could not confirm this exact verification contract.");
+      }
+      setConfirmed(true);
+
+      // A stable key makes retries idempotent if the run was queued but the
+      // browser response was lost.
+      const idempotencyKey = `run:${draftResponse.draft_id}:${confirmation.draft.contract_sha256.slice(0, 32)}`;
+      const result = await createQueuedRun(
+        {
+          draft_id: draftResponse.draft_id,
+          contract_sha256: confirmation.draft.contract_sha256,
+          max_steps: 15,
+        },
+        idempotencyKey,
+      );
+      onCreated(result.run_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not confirm and start the browser run.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cancelReview() {
+    setDraftResponse(null);
+    setConfirmed(false);
+    setError(null);
+  }
+
+  if (draftResponse?.draft) {
+    return (
+      <div className="space-y-3">
+        {error && <ErrorBanner message={error} />}
+        <ContractReview
+          contract={draftResponse.draft}
+          busy={busy}
+          confirmed={confirmed}
+          onConfirm={confirmAndRun}
+          onCancel={cancelReview}
+        />
+      </div>
+    );
   }
 
   return (
@@ -56,8 +127,9 @@ export default function RunForm({ onCreated }: { onCreated: (runId: string) => v
       </div>
       {error && <ErrorBanner message={error} />}
       <button type="submit" disabled={busy} className="rounded bg-black px-6 py-3 font-medium text-white disabled:opacity-60">
-        {busy ? "Starting browser..." : "Run"}
+        {busy ? "Preparing verification..." : "Review & continue"}
       </button>
+      <p className="text-xs text-gray-600">TestFlow will show the exact independent checks before the browser starts.</p>
     </form>
   );
 }

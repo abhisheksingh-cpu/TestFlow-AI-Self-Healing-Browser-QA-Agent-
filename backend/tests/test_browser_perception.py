@@ -673,3 +673,104 @@ async def test_live_target_highlight_never_blocks_action_when_visual_probe_fails
     session = PlaywrightSession(Page(), Settings(_env_file=None))
     # Highlight failures are cosmetic and must not escape into action execution.
     await session._highlight_locator(Locator())
+
+
+@pytest.mark.asyncio
+async def test_fallback_action_applies_highlight_before_dispatch(monkeypatch):
+    from app.models.agent import PageElement
+
+    events = []
+
+    class Locator:
+        async def count(self):
+            return 1
+
+        async def is_visible(self):
+            return True
+
+        async def is_enabled(self):
+            return True
+
+        async def click(self, **_kwargs):
+            events.append("dispatch")
+
+    class Page:
+        def on(self, *_args):
+            pass
+
+        def locator(self, _selector):
+            return target
+
+    target = Locator()
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+
+    async def highlight(locator):
+        assert locator is target
+        events.append("highlight")
+
+    monkeypatch.setattr(session, "_highlight_locator", highlight)
+    element = PageElement(ref=1, role="button", text="Writing tests", locators=["#writing-tests"])
+
+    await session._with_fallback(element, lambda locator: locator.click())
+
+    assert events == ["highlight", "dispatch"]
+
+
+@pytest.mark.asyncio
+async def test_journaled_click_applies_highlight_after_intent_and_before_dispatch(monkeypatch):
+    from app.models.agent import PageElement
+
+    events = []
+
+    class Locator:
+        async def count(self):
+            return 1
+
+        async def is_visible(self):
+            return True
+
+        async def is_enabled(self):
+            return True
+
+        async def click(self, *, trial=False, **_kwargs):
+            events.append("probe" if trial else "dispatch")
+
+    class Page:
+        url = "https://example.test/"
+
+        def __init__(self):
+            self.target = Locator()
+
+        def on(self, *_args):
+            pass
+
+        def locator(self, _selector):
+            return self.target
+
+        async def wait_for_load_state(self, *_args, **_kwargs):
+            pass
+
+    page = Page()
+    session = PlaywrightSession(page, Settings(_env_file=None))
+
+    async def highlight(locator):
+        assert locator is page.target
+        events.append("highlight")
+
+    async def begin(**_kwargs):
+        events.append("intent")
+        return "intent-1"
+
+    async def finish(_intent_id, **_kwargs):
+        events.append("finish")
+        return True
+
+    monkeypatch.setattr(session, "_highlight_locator", highlight)
+    session.set_action_journal(begin, finish)
+    session.set_action_step(1)
+    element = PageElement(ref=1, role="button", text="Writing tests", locators=["#writing-tests"])
+    action = AgentAction(action="click", element_ref=1, reasoning="Open Writing tests")
+
+    await session.perform(action, element, None)
+
+    assert events == ["probe", "intent", "highlight", "dispatch", "finish"]

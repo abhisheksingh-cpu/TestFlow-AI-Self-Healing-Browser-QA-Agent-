@@ -470,6 +470,10 @@ class PlaywrightSession:
                 raise
 
         try:
+            # Apply the visual cue only after the durable intent is committed and
+            # immediately before dispatch. It is cosmetic and cannot block the action.
+            if target is not None:
+                await self._highlight_locator(target)
             if action.action == "click":
                 await target.click(timeout=self._settings.action_timeout_ms)
             elif action.action == "type":
@@ -742,6 +746,9 @@ class PlaywrightSession:
                     continue
                 if preflight_click:
                     await target.click(trial=True, timeout=self._settings.action_timeout_ms)
+                # The previous PR defined the highlight helper but never invoked it.
+                # Apply it on the resolved locator immediately before the real action.
+                await self._highlight_locator(target)
                 await operation(target)
                 self._remember_intent_locator(element, selector)
                 cache_hit = selector == cached_selector
