@@ -1,4 +1,7 @@
 from datetime import UTC, datetime, timedelta, timezone
+from types import SimpleNamespace
+
+from app.scheduler import _next_occurrence
 
 from app.api.routes import _schedule_as_utc, _schedule_next_run
 
@@ -21,6 +24,20 @@ def test_weekly_schedule_selects_the_next_requested_weekday():
 def test_weekly_schedule_rolls_seven_days_when_selected_time_passed_today():
     after = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)  # Friday; Friday is 4.
     assert _schedule_next_run("weekly", "09:00", 4, after) == datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
+
+
+def test_dispatcher_skips_backlog_and_sets_the_next_future_daily_occurrence():
+    schedule = SimpleNamespace(time_utc="09:00", frequency="daily")
+    scheduled = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    now = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    assert _next_occurrence(schedule, scheduled, now) == datetime(2026, 12, 19, 9, 0, tzinfo=UTC)
+
+
+def test_dispatcher_skips_backlog_and_sets_the_next_future_weekly_occurrence():
+    schedule = SimpleNamespace(time_utc="09:00", frequency="weekly")
+    scheduled = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+    now = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    assert _next_occurrence(schedule, scheduled, now) == datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 
 
 def test_naive_sqlite_timestamp_is_serialized_as_utc():
