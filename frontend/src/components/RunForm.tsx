@@ -11,7 +11,7 @@ import ErrorBanner from "./ErrorBanner";
 import ContractReview from "./ContractReview";
 
 const FIELD = "w-full rounded border border-gray-400 bg-white px-3 py-3 text-base";
-const MAX_GOAL_LENGTH = 5000;
+const MAX_GOAL_LENGTH = 500;
 
 export default function RunForm({ onCreated }: { onCreated: (runId: string) => void }) {
   const [url, setUrl] = useState("");

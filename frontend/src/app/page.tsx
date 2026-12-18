@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ApiError, cancelRun, createRun, fetchRunRecording, deleteRunRecording, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import { ApiError, cancelRun, fetchRunRecording, deleteRunRecording, getAccountSession, loginAccount, registerAccount, logoutAccount, type AccountSession } from "@/lib/api";
+import RunForm from "@/components/RunForm";
 import { useConfig } from "@/hooks/useConfig";
 import { useRunStream } from "@/hooks/useRunStream";
 import { useRuns } from "@/hooks/useRuns";
@@ -22,8 +23,6 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const [url, setUrl] = useState("");
   const [goal, setGoal] = useState("");
-  const [formError, setFormError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
@@ -89,22 +88,6 @@ export default function Home() {
     } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not sign in."); }
   }
 
-  async function startRun(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setFormError("");
-    let target: URL;
-    try { target = new URL(url.trim()); } catch { setFormError("Enter a complete website URL, including https://"); return; }
-    if (!["http:", "https:"].includes(target.protocol)) { setFormError("Only public HTTP and HTTPS websites are supported."); return; }
-    if (goal.trim().length < 10) { setFormError("Describe the task in at least 10 characters."); return; }
-    if (goal.trim().length > 500) { setFormError("Keep the task under 500 characters."); return; }
-    setBusy(true);
-    try {
-      const result = await createRun({ url: target.toString(), goal: goal.trim(), max_steps: 20 });
-      setSelectedRun(result.run_id);
-      void refresh();
-    } catch (error) { setFormError(error instanceof Error ? error.message : "Could not start the browser."); }
-    finally { setBusy(false); }
-  }
-
   async function signOut() {
     try { await logoutAccount(); } finally { setAccount(null); setSelectedRun(null); }
   }
@@ -140,7 +123,7 @@ export default function Home() {
         <div className="tf-session-list">
           <div className="tf-session-heading">Your sessions <span>☷</span></div>
           {recentRuns.map((run) => (
-            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => { setSelectedRun(run.id); setUrl(run.url); setGoal(""); setFormError(""); }}>
+            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => { setSelectedRun(run.id); setUrl(run.url); setGoal(""); }}>
               <span className="tf-session-title">{run.goal}</span><small>{run.status} · Web <span>{timeAgo(run.created_at)}</span></small>
             </button>
           ))}
@@ -162,18 +145,9 @@ export default function Home() {
               <button type="button" disabled title="Mobile testing is not available yet">◉ Android</button>
               <button type="button" disabled title="Desktop testing is not available yet">▱ Mac</button>
             </div>
-            <form className="tf-home-composer" onSubmit={startRun}>
-              <textarea id="tf-goal" value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="Describe what to test..." rows={3} />
-              <label className="tf-home-url" htmlFor="tf-website-url">Website URL <span>(required)</span><input id="tf-website-url" type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://www.example.com" /></label>
-              <p className="tf-composer-hint">Enter the website you want to test and describe the task in 10–500 characters.</p>
-              {formError && <p role="alert" className="tf-form-error">{formError}</p>}
-              <div className="tf-home-composer-tools">
-                <button type="button" title="Focus website URL" aria-label="Focus website URL" onClick={() => document.getElementById("tf-website-url")?.focus()}>＋</button>
-                <span className="tf-tool-spacer" />
-                <span className="tf-effort">Medium effort</span>
-                <button className="tf-home-send" type="submit" disabled={busy || active || !url.trim() || goal.trim().length < 10} aria-label="Start test" title="Start test — enter a website URL and a task of 10–500 characters">{busy ? "…" : "↑"}</button>
-              </div>
-            </form>
+            <div className="tf-home-composer">
+              <RunForm onCreated={(runId) => { setSelectedRun(runId); void refresh(); }} />
+            </div>
             <div className="tf-brief-label">Or start with a brief</div>
             <div className="tf-brief-grid">
               <button type="button" onClick={() => { setGoal("Test a user flow in this website. Explore the relevant pages, complete the flow, and report any issues."); }}><span className="tf-brief-icon purple">♧</span><b>Test a flow</b><small>Check a flow in the app.</small></button>
