@@ -13,6 +13,7 @@ import type {
   LearnedWorkflow,
   QualityInsights,
   ContractDraftResponse,
+  ReproductionHistoryItem,
 } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
@@ -106,6 +107,8 @@ export const listWorkflows = () => requestJson<LearnedWorkflow[]>("/api/workflow
 export const deleteWorkflow = (workflowId: string) => send(`/api/workflows/${workflowId}`, { method: "DELETE" });
 
 export const fetchQualityInsights = () => requestJson<QualityInsights>("/api/quality/insights");
+export const createRunReproduction = (sourceRunId: string) => requestJson<{ id: string; source_run_id: string; reproduction_run_id: string; status: string }>(`/api/runs/${encodeURIComponent(sourceRunId)}/reproductions`, jsonPost({}));
+export const fetchRunReproductions = (sourceRunId: string) => requestJson<{ source_run_id: string; reproductions: ReproductionHistoryItem[] }>(`/api/runs/${encodeURIComponent(sourceRunId)}/reproductions`);
 
 export interface VisualCompareResult { match: boolean; reason: string; changed_percent: number; threshold_percent?: number; width?: number; height?: number; }
 export const listVisualBaselines = () => requestJson<{ baselines: string[] }>("/api/visual/baselines");
