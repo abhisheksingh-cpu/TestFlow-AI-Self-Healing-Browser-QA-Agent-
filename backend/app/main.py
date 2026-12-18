@@ -33,7 +33,7 @@ from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
 from app.db.tables import ScheduleRow, current_workspace_id, current_actor_id
 from sqlalchemy import select, update
-from app.models.api import CreateRunRequest\nfrom app.db.tables import ScheduleRow, current_workspace_id, current_actor_id\nfrom sqlalchemy import select, update\nfrom app.models.api import CreateRunRequest
+
 
 log = logging.getLogger(__name__)
 
@@ -217,7 +217,8 @@ def create_app(
             app.state.queued_dispatcher_task = None
             app.state.queued_dispatcher_health = None
             recovery_sweeper.cancel()
-            await asyncio.gather(recovery_sweeper, return_exceptions=True)
+            schedule_worker.cancel()
+            await asyncio.gather(recovery_sweeper, schedule_worker, return_exceptions=True)
             if queued_dispatcher is not None:
                 queued_dispatcher.cancel()
                 await asyncio.gather(queued_dispatcher, return_exceptions=True)
