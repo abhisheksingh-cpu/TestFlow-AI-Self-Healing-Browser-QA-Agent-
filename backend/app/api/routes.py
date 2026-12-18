@@ -6,7 +6,7 @@ import secrets
 import io
 import zipfile
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import time
 from PIL import Image, ImageChops
 from collections.abc import AsyncIterator
@@ -25,7 +25,7 @@ from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
 from app.db.tables import (
     ActivityRow, RunCommentRow, current_workspace_id, current_actor_id,
-    ContractReviewDraftRow, ContractConfirmationRow,
+    ContractReviewDraftRow, ContractConfirmationRow, TestScheduleRow,
 )
 from app.audit import record_activity
 from sqlalchemy import select
@@ -59,6 +59,8 @@ from app.models.api import (
     ContractDraftRevisionRequest,
     ContractDraftResponse,
     QueuedRunRequest,
+    CreateScheduleRequest,
+    TestSchedule,
 )
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
@@ -676,6 +678,108 @@ async def get_suite_execution(execution_id: SuiteExecutionId, repo: RunRepositor
     if execution is None:
         raise HTTPException(status_code=404, detail="Suite execution not found")
     return execution
+
+
+
+def _schedule_next_run(frequency: str, time_utc: str, weekday: int | None, after: datetime | None = None) -> datetime:
+    now = after or datetime.now(UTC)
+    hour, minute = (int(part) for part in time_utc.split(":"))
+    candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if frequency == "weekly":
+        candidate += timedelta(days=((weekday or 0) - candidate.weekday()) % 7)
+    if candidate <= now:
+        candidate += timedelta(days=7 if frequency == "weekly" else 1)
+    return candidate
+
+
+def _schedule_view(row: TestScheduleRow, suite_name: str) -> TestSchedule:
+    return TestSchedule(
+        id=row.id, suite_id=row.suite_id, suite_name=suite_name, name=row.name,
+        frequency=row.frequency, time_utc=row.time_utc, weekday=row.weekday,
+        enabled=row.enabled, next_run_at=row.next_run_at, last_run_at=row.last_run_at,
+        last_execution_id=row.last_execution_id, created_at=row.created_at,
+    )
+
+
+@router.post("/schedules", response_model=TestSchedule, status_code=201)
+async def create_schedule(body: CreateScheduleRequest, request: Request) -> TestSchedule:
+    from app.db.tables import TestSuiteRow
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        suite = await db.get(TestSuiteRow, body.suite_id)
+        if suite is None or suite.workspace_id != workspace_id:
+            raise HTTPException(status_code=404, detail="Test suite not found")
+        row = TestScheduleRow(
+            id=uuid.uuid4().hex, workspace_id=workspace_id, suite_id=suite.id,
+            name=body.name.strip(), frequency=body.frequency, time_utc=body.time_utc,
+            weekday=body.weekday, enabled=True,
+            next_run_at=_schedule_next_run(body.frequency, body.time_utc, body.weekday),
+        )
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+        result = _schedule_view(row, suite.name)
+    await record_activity(request.app.state.sessions, "schedule_created", details={"schedule_id": row.id, "name": row.name})
+    return result
+
+
+@router.get("/schedules", response_model=list[TestSchedule])
+async def list_schedules(request: Request) -> list[TestSchedule]:
+    from app.db.tables import TestSuiteRow
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(
+            select(TestScheduleRow).where(TestScheduleRow.workspace_id == workspace_id)
+            .order_by(TestScheduleRow.next_run_at.asc())
+        )).scalars().all()
+        suites = {r.id: r for r in (await db.execute(
+            select(TestSuiteRow).where(TestSuiteRow.workspace_id == workspace_id)
+        )).scalars().all()}
+        return [_schedule_view(row, suites[row.suite_id].name if row.suite_id in suites else "Deleted suite") for row in rows]
+
+
+@router.patch("/schedules/{schedule_id}", response_model=TestSchedule)
+async def update_schedule(
+    schedule_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")],
+    body: dict,
+    request: Request,
+) -> TestSchedule:
+    from app.db.tables import TestSuiteRow
+    allowed = {"enabled"}
+    if set(body) != allowed or not isinstance(body.get("enabled"), bool):
+        raise HTTPException(status_code=422, detail="Only the enabled boolean can be changed")
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(TestScheduleRow).where(
+            TestScheduleRow.id == schedule_id, TestScheduleRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        row.enabled = body["enabled"]
+        if row.enabled and row.next_run_at <= datetime.now(UTC):
+            row.next_run_at = _schedule_next_run(row.frequency, row.time_utc, row.weekday)
+        suite = await db.get(TestSuiteRow, row.suite_id)
+        await db.commit()
+        await db.refresh(row)
+        result = _schedule_view(row, suite.name if suite else "Deleted suite")
+    await record_activity(request.app.state.sessions, "schedule_enabled" if body["enabled"] else "schedule_paused", details={"schedule_id": schedule_id})
+    return result
+
+
+@router.delete("/schedules/{schedule_id}", status_code=204)
+async def delete_schedule(
+    schedule_id: Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")], request: Request
+) -> None:
+    workspace_id = current_workspace_id.get()
+    async with request.app.state.sessions() as db:
+        row = (await db.execute(select(TestScheduleRow).where(
+            TestScheduleRow.id == schedule_id, TestScheduleRow.workspace_id == workspace_id
+        ))).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        await db.delete(row)
+        await db.commit()
+    await record_activity(request.app.state.sessions, "schedule_deleted", details={"schedule_id": schedule_id})
 
 
 @router.get("/quality/insights")
