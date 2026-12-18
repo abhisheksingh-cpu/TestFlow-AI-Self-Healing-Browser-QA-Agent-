@@ -445,3 +445,46 @@ async def test_deterministic_checkbox_verification_checks_actual_checked_state()
     )
     with pytest.raises(ActionError, match="did not match"):
         await session._verify_typed_control(Locator(), element, "checked")
+
+
+def test_contenteditable_metadata_is_preserved_from_dom_extraction():
+    element = parse_elements([{
+        "role": "input", "text": "Document editor", "semanticRole": "textbox",
+        "tagName": "div", "componentType": "text-input", "isContentEditable": True,
+    }])[0]
+    assert element.is_contenteditable is True
+
+
+def test_structural_extractor_traverses_open_shadow_roots():
+    assert "const all = (selector)" in STRUCTURE_JS
+    assert "if (el.shadowRoot) visit(el.shadowRoot)" in STRUCTURE_JS
+    assert "all(\"table,[role='table'],[role='grid']\")" in STRUCTURE_JS
+    assert "all(\"ul,ol,[role='list']\")" in STRUCTURE_JS
+
+
+@pytest.mark.asyncio
+async def test_contenteditable_verification_reads_rendered_text():
+    from app.models.agent import PageElement
+    class Locator:
+        async def evaluate(self, expression, **_kwargs):
+            assert expression == "(el) => el.innerText"
+            return "Updated document"
+    class Page:
+        def on(self, *_args): pass
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    element = PageElement(ref=1, role="input", tag_name="div", semantic_role="textbox", component_type="text-input", is_contenteditable=True)
+    await session._verify_typed_control(Locator(), element, "Updated document")
+
+
+@pytest.mark.asyncio
+async def test_contenteditable_verification_rejects_rendered_text_mismatch():
+    from app.browser.base import ActionError
+    from app.models.agent import PageElement
+    class Locator:
+        async def evaluate(self, expression, **_kwargs): return "Old document"
+    class Page:
+        def on(self, *_args): pass
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    element = PageElement(ref=1, role="input", tag_name="div", semantic_role="textbox", component_type="text-input", is_contenteditable=True)
+    with pytest.raises(ActionError, match="did not match"):
+        await session._verify_typed_control(Locator(), element, "New document")

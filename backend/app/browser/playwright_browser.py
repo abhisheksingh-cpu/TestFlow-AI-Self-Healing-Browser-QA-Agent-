@@ -510,7 +510,10 @@ class PlaywrightSession:
             return
 
         try:
-            actual = await locator.input_value(timeout=timeout)
+            if element.is_contenteditable:
+                actual = await locator.evaluate("(el) => el.innerText", timeout=timeout)
+            else:
+                actual = await locator.input_value(timeout=timeout)
         except PlaywrightError as exc:
             raise ActionError("Could not independently verify the entered control value.") from exc
         if actual != value:
