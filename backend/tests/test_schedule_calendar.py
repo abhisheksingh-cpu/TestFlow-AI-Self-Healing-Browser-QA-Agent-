@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from app.api.routes import _schedule_as_utc, _schedule_next_run
 
@@ -29,5 +29,5 @@ def test_naive_sqlite_timestamp_is_serialized_as_utc():
 
 
 def test_aware_timestamp_is_normalized_to_utc():
-    value = datetime(2026, 12, 18, 14, 30, tzinfo=__import__("datetime").timezone.utc)
-    assert _schedule_as_utc(value) == value
+    value = datetime(2026, 12, 18, 14, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert _schedule_as_utc(value) == datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
