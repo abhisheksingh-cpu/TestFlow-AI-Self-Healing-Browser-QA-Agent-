@@ -76,10 +76,29 @@ KEEPALIVE_EVERY = 30
 ACTIVE = ("queued", "running", "needs_approval", "needs_credentials")
 
 
+def _execution_readiness(request: Request) -> dict:
+    """Derive readiness from live browser and dispatcher lifecycle state."""
+    browser_ready = bool(getattr(request.app.state, "browser_runtime_ready", False))
+    dispatcher_task = getattr(request.app.state, "queued_dispatcher_task", None)
+    dispatcher_enabled = dispatcher_task is not None and not dispatcher_task.done()
+    if not browser_ready:
+        reason = "browser_runtime_not_ready"
+    elif not dispatcher_enabled:
+        reason = "dispatcher_disabled_or_stopped"
+    else:
+        reason = None
+    return {
+        "ready": browser_ready and dispatcher_enabled,
+        "browser_ready": browser_ready,
+        "dispatcher_enabled": dispatcher_enabled,
+        "reason": reason,
+    }
+
+
 @router.get("/execution/readiness")
 async def execution_readiness(request: Request) -> dict:
     """Report whether this process can safely accept durable queued executions."""
-    return dict(request.app.state.execution_readiness)
+    return _execution_readiness(request)
 
 
 @router.get("/config", response_model=AppConfig)
@@ -547,7 +566,7 @@ async def create_queued_run(
     """Persist a confirmed run specification without starting browser execution."""
     if request.app.state.settings.demo_mode:
         raise HTTPException(status_code=403, detail="Queued-v1 runs are unavailable in replay demo mode")
-    readiness = request.app.state.execution_readiness
+    readiness = _execution_readiness(request)
     if not readiness.get("ready"):
         raise HTTPException(
             status_code=503,
