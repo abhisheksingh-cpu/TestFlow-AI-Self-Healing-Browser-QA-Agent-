@@ -73,6 +73,8 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
                 continue
             verifier_version = "2" if verifier_id == "element.text" else "1"
             parameters = {"match": mode}
+            if verifier_id == "page.content":
+                parameters = {"min_chars": 80, "min_lines": 2}
             if verifier_id == "element.text":
                 parameters.update({"role": "heading", "accessible_name": expected})
             found.append(ExtractedRequirement(verifier_id, verifier_version, parameters, expected, start, end))
