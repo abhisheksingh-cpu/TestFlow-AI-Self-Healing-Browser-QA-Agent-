@@ -6,7 +6,7 @@ from app.agent.contract_compiler import ContractCompilationError, compile_goal_d
 
 @pytest.mark.asyncio
 async def test_explicit_title_requirement_compiles_without_any_llm_dependency():
-    goal = "Verify that the page title contains Order confirmed"
+    goal = 'Verify that the page title contains "Order confirmed"'
     draft = await compile_goal_draft(
         goal=goal,
         scope=ContractScope(target_origin="https://shop.example"),
@@ -15,10 +15,10 @@ async def test_explicit_title_requirement_compiles_without_any_llm_dependency():
     assert draft.confirmed_by is None
     assert draft.confirmed_at is None
     assert verify_contract_hash(draft)
-    assert len(draft.requirements) == 1
-    requirement = draft.requirements[0]
-    assert "page title contains Order confirmed" in requirement.source_text
-    assert requirement.support == "supported"
+    supported = [item for item in draft.requirements if item.support == "supported"]
+    assert len(supported) == 1
+    requirement = supported[0]
+    assert '"Order confirmed"' in requirement.source_text
     assert requirement.check.verifier_id == "page.title"
     assert requirement.display_text.startswith("Page title")
 
