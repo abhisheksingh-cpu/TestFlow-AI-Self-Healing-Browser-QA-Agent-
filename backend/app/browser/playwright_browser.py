@@ -200,7 +200,7 @@ class PlaywrightSession:
                     continue
                 frame_selector = f"{frame_meta['tag']} >> nth={frame_meta['index']}"
                 parsed_url = urlsplit(frame.url)
-                safe_frame_url = f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"[:300]
+                safe_frame_url = f"{parsed_url.scheme}://{parsed_url.hostname or ''}"[:200]
                 frame_budget = max(1, remaining // max(1, 4 - (observed_frames - 1)))
                 frame_elements = await frame.evaluate(EXTRACT_JS, frame_budget)
                 for item in frame_elements:
@@ -215,7 +215,7 @@ class PlaywrightSession:
                 if len(frame_text) < 4:
                     text = await frame.locator("body").inner_text(timeout=1000)
                     if text.strip():
-                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\\n{text[:1200]}")
+                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\n{text[:1200]}")
             except (PlaywrightError, KeyError, TypeError, ValueError):
                 # A detached or navigating frame can disappear between enumeration
                 # and evaluation; skip it rather than failing the whole observation.
@@ -224,7 +224,7 @@ class PlaywrightSession:
         self._issues.clear()
         visible_text = await self.page_text(limit=6500)
         if frame_text:
-            visible_text = (visible_text + "\\n\\n" + "\\n\\n".join(frame_text))[:6500]
+            visible_text = (visible_text + "\n\n" + "\n\n".join(frame_text))[:6500]
         return Observation(
             url=self._page.url,
             title=await self._page.title(),
