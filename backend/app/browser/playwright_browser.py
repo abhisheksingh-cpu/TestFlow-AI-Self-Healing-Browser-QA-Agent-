@@ -421,7 +421,13 @@ class PlaywrightSession:
     async def perform(self, action: AgentAction, element: PageElement | None, value: str | None) -> ActionResult:
         await self._assert_action_authority()
         if self._action_journal is not None and action.action in {"click", "type", "press_key"}:
-            return await self._perform_journaled(action, element, value)
+            result = await self._perform_journaled(action, element, value)
+            if action.action == "type" and element and value is not None and result.locator_used:
+                target = self._page.locator(result.locator_used)
+                await self._verify_typed_control(target, element, value)
+                result.verified = True
+                result.verification = "Control state matches the requested value."
+            return result
         try:
             if action.action == "click" and element:
                 result = await self._with_fallback(
