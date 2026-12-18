@@ -155,6 +155,25 @@ class SaveTestRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     url: HttpUrl
     goal: str = Field(min_length=10, max_length=GOAL_MAX_LENGTH)
+    folder: str = Field(default="General", min_length=1, max_length=80)
+    tags: list[str] = Field(default_factory=list, max_length=12)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name", "folder")
+    @classmethod
+    def trim_test_case_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name and folder cannot be blank")
+        return value
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_test_case_tags(cls, value: list[str]) -> list[str]:
+        tags = list(dict.fromkeys(tag.strip().lower()[:32] for tag in value if tag.strip()))
+        if len(tags) > 12:
+            raise ValueError("A test case can have at most 12 tags")
+        return tags
 
 
 class SavedTest(BaseModel):
@@ -162,7 +181,29 @@ class SavedTest(BaseModel):
     name: str
     url: str
     goal: str
+    folder: str = "General"
+    tags: list[str] = Field(default_factory=list)
+    description: str | None = None
     created_at: datetime
+
+
+class ExplorationRequest(BaseModel):
+    url: HttpUrl
+    focus: str | None = Field(default=None, max_length=300)
+    max_steps: int = Field(default=22, ge=8, le=30)
+
+
+class ExplorationProposal(BaseModel):
+    title: str = Field(min_length=3, max_length=100)
+    objective: str = Field(min_length=10, max_length=400)
+    steps: list[str] = Field(min_length=2, max_length=10)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=8)
+    risks: list[str] = Field(default_factory=list, max_length=6)
+
+
+class ExplorationProposalsResponse(BaseModel):
+    proposals: list[ExplorationProposal] = Field(min_length=1, max_length=5)
+
 
 
 class CreateSuiteRequest(BaseModel):
