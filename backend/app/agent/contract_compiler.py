@@ -49,27 +49,32 @@ def _render_check(check: VerifierCheck | None, unsupported_reason: str | None) -
     return "Not checked: verifier display is unavailable."
 
 
+def _is_requirement_character(char: str) -> bool:
+    """Ignore separator punctuation while preserving words, numbers and meaningful symbols."""
+    return char.isalnum() or char in "$€£₹%+-@#"
+
+
 def _unmapped_gaps(goal: str, mapped: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Return every non-whitespace gap around mapped spans without changing offsets."""
+    """Return every meaningful unmapped gap around supported source spans."""
     gaps: list[tuple[int, int]] = []
     cursor = 0
     for start, end in mapped:
         if start < cursor or end <= start or end > len(goal):
             raise ContractCompilationError("deterministic requirement spans overlap or are invalid")
         segment = goal[cursor:start]
-        occupied = [i for i, char in enumerate(segment) if not char.isspace()]
+        occupied = [i for i, char in enumerate(segment) if _is_requirement_character(char)]
         if occupied:
             gaps.append((cursor + occupied[0], cursor + occupied[-1] + 1))
         cursor = end
     segment = goal[cursor:]
-    occupied = [i for i, char in enumerate(segment) if not char.isspace()]
+    occupied = [i for i, char in enumerate(segment) if _is_requirement_character(char)]
     if occupied:
         gaps.append((cursor + occupied[0], cursor + occupied[-1] + 1))
     return gaps
 
 
 def _validate_coverage(goal: str, spans: list[tuple[int, int]]) -> None:
-    """Require every non-whitespace character to be mapped or explicitly unsupported."""
+    """Require every meaningful goal character to be mapped or explicitly unsupported."""
     coverage = [False] * len(goal)
     for start, end in spans:
         if start < 0 or end <= start or end > len(goal):
@@ -78,7 +83,7 @@ def _validate_coverage(goal: str, spans: list[tuple[int, int]]) -> None:
             if coverage[index]:
                 raise ContractCompilationError("source spans overlap")
             coverage[index] = True
-    if any(not char.isspace() and not coverage[i] for i, char in enumerate(goal)):
+    if any(_is_requirement_character(char) and not coverage[i] for i, char in enumerate(goal)):
         raise ContractCompilationError("goal contains unmapped text")
 
 
