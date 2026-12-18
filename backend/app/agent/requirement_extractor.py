@@ -17,17 +17,17 @@ _NAVIGATION_PATTERNS = (
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
-    # Quoted exact headings are common acceptance criteria and can be compiled
-    # without a model call.
+    # Unquoted title assertions are supported only when a clause boundary makes
+    # the expected value unambiguous.
+    (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "exact"),
+    (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
     (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "page.text", "exact"),
-    # An explicit destination URL is independently verifiable from browser state.
     (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
-    # Unquoted headings and navigation targets only. Free-form title assertions
-    # remain unsupported unless the expected value is explicitly delimited.
     (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
     (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
 )
+
 
 @dataclass(frozen=True)
 class ExtractedRequirement:
