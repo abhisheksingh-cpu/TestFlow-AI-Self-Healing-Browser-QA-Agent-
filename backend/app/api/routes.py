@@ -7,6 +7,7 @@ import io
 import zipfile
 import re
 from datetime import UTC, datetime
+import time
 from PIL import Image, ImageChops
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
@@ -80,17 +81,30 @@ def _execution_readiness(request: Request) -> dict:
     """Derive readiness from live browser and dispatcher lifecycle state."""
     browser_ready = bool(getattr(request.app.state, "browser_runtime_ready", False))
     dispatcher_task = getattr(request.app.state, "queued_dispatcher_task", None)
-    dispatcher_enabled = dispatcher_task is not None and not dispatcher_task.done()
+    dispatcher_running = dispatcher_task is not None and not dispatcher_task.done()
+    health = getattr(request.app.state, "queued_dispatcher_health", None)
+    last_success = health.get("last_success") if isinstance(health, dict) else None
+    settings = getattr(request.app.state, "settings", None)
+    poll_interval = getattr(settings, "queued_v1_poll_interval_seconds", 2.0)
+    heartbeat_timeout = max(30.0, float(poll_interval) * 3.0)
+    heartbeat_fresh = (
+        isinstance(last_success, (int, float))
+        and time.monotonic() - last_success <= heartbeat_timeout
+    )
+    dispatcher_enabled = dispatcher_running and heartbeat_fresh
     if not browser_ready:
         reason = "browser_runtime_not_ready"
-    elif not dispatcher_enabled:
+    elif not dispatcher_running:
         reason = "dispatcher_disabled_or_stopped"
+    elif not heartbeat_fresh:
+        reason = "dispatcher_heartbeat_stale"
     else:
         reason = None
     return {
         "ready": browser_ready and dispatcher_enabled,
         "browser_ready": browser_ready,
-        "dispatcher_enabled": dispatcher_enabled,
+        "dispatcher_enabled": dispatcher_running,
+        "dispatcher_healthy": dispatcher_enabled,
         "reason": reason,
     }
 
