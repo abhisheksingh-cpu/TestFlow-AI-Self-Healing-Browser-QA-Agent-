@@ -26,7 +26,6 @@ export default function AppShell({ children, active = "Home" }: { children: Reac
       <aside className="tf-left" aria-label="Main navigation">
         <a className="tf-brand" href="/">testflow <span>⌄</span></a>
         <a className="tf-side-link" href="/runs/"><span>⌕</span><span>Search</span><small>Ctrl+K</small></a>
-        <div className="tf-team"><span>‹</span><b>Mo</b></div>
         <nav className="tf-side-nav" aria-label="Main">
           {navigation.map((item) => (
             <a key={item.label} href={item.href}
