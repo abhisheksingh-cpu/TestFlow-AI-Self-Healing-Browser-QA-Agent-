@@ -1,11 +1,12 @@
 from contextlib import contextmanager
+import time
 
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.llm.fake import FakeLLM
 from app.main import create_app
-from tests.fakes import FakeBrowser, FakeRuntime
+from tests.fakes import DONE, FakeBrowser, FakeRuntime
 
 
 @contextmanager
@@ -18,7 +19,7 @@ def studio_api(tmp_path):
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'studio.db'}",
         api_key="studio-test-key",
     )
-    app = create_app(settings=settings, llm=FakeLLM([]), runtime=FakeRuntime(FakeBrowser()))
+    app = create_app(settings=settings, llm=FakeLLM([DONE]), runtime=FakeRuntime(FakeBrowser()))
     with TestClient(app, headers={"X-API-Key": "studio-test-key"}) as client:
         yield client
 
@@ -88,6 +89,13 @@ def test_exploration_is_persisted_and_returns_source_run(tmp_path):
         history = client.get("/api/explorations")
         assert history.status_code == 200
         assert history.json()[0]["id"] == item["id"]
+
+        for _ in range(100):
+            run = client.get(f"/api/runs/{item['run_id']}").json()
+            if run["status"] in {"passed", "failed", "inconclusive", "error", "cancelled"}:
+                break
+            time.sleep(0.05)
+        assert run["status"] in {"passed", "failed", "inconclusive", "error", "cancelled"}
 
         detail = client.get(f"/api/explorations/{item['id']}")
         assert detail.status_code == 200
