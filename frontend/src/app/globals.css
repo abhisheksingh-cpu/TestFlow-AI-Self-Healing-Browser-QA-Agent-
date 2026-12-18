@@ -571,3 +571,55 @@ button:disabled { cursor: default; opacity: .5; }
  .tf-findings-rate { margin-left:auto; }
  .tf-findings-open { margin-left:40px; }
 }
+
+
+/* Pull request testing workspace */
+.tf-pr-workspace { padding-bottom:52px; }
+.tf-pr-workspace .tf-mo-page-header { align-items:flex-start; gap:18px; }
+.tf-pr-workspace .tf-mo-page-header p { margin:5px 0 0; color:#777; font-size:13px; }
+.tf-pr-workspace .tf-mo-page-header>a { color:#444; font-size:13px; white-space:nowrap; }
+.tf-pr-connect { display:grid; gap:13px; width:min(100%,560px); margin:42px auto; padding:26px; border:1px solid #e3e2de; border-radius:12px; background:#fff; }
+.tf-pr-connect-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:10px; background:#f0f3e9; color:#435c22; font-size:23px; }
+.tf-pr-connect h2 { margin:2px 0 0; font-size:19px; font-weight:650; }
+.tf-pr-connect>p { margin:0 0 5px; color:#777; font-size:13px; line-height:1.5; }
+.tf-pr-connect label,.tf-pr-run-config label { display:grid; gap:6px; color:#333; font-size:13px; font-weight:600; }
+.tf-pr-connect label span { color:#888; font-weight:400; }
+.tf-pr-connect input,.tf-pr-run-config input { width:100%; height:39px; padding:8px 10px; border:1px solid #d7d6d2; border-radius:7px; background:#fff; color:#17191c; font:inherit; font-weight:400; }
+.tf-pr-connect .tf-mo-primary { justify-self:start; min-height:37px; padding:8px 14px; border:0; border-radius:7px; background:#91e900; color:#17191c; font-weight:650; }
+.tf-pr-connect button:disabled { opacity:.55; cursor:wait; }
+.tf-pr-connect>small { color:#888; font-size:11px; line-height:1.45; }
+.tf-pr-repo-bar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:22px 0 14px; padding:15px 17px; border:1px solid #e2e1dd; border-radius:9px; background:#fff; }
+.tf-pr-repo-bar>div { display:grid; gap:4px; min-width:0; }
+.tf-pr-repo-bar b { font-size:14px; }
+.tf-pr-repo-bar span { color:#888; font-size:12px; }
+.tf-pr-repo-bar button,.tf-pr-actions button { padding:7px 10px; border:1px solid #d8d7d2; border-radius:6px; background:#fff; color:#444; font-size:12px; }
+.tf-pr-run-config { display:grid; gap:7px; padding:15px 17px; border:1px solid #e2e1dd; border-radius:9px; background:#fafaf8; }
+.tf-pr-run-config p { margin:0; color:#888; font-size:11px; }
+.tf-pr-toolbar { display:flex; align-items:center; justify-content:space-between; gap:15px; margin:26px 0 10px; }
+.tf-pr-toolbar>div:first-child { display:flex; align-items:baseline; gap:10px; }
+.tf-pr-toolbar h2 { margin:0; font-size:16px; font-weight:650; }
+.tf-pr-toolbar span { color:#888; font-size:12px; }
+.tf-pr-actions { display:flex; gap:6px; }
+.tf-pr-actions button.active { border-color:#b7d68a; background:#f2f8e9; color:#38551a; }
+.tf-pr-list { overflow:hidden; border:1px solid #e2e1dd; border-radius:9px; background:#fff; }
+.tf-pr-item { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:15px 16px; border-bottom:1px solid #eeedea; }
+.tf-pr-item:last-child { border-bottom:0; }
+.tf-pr-item>div { min-width:0; }
+.tf-pr-title { display:flex; align-items:center; gap:8px; }
+.tf-pr-title a { overflow:hidden; color:#202020; font-size:13px; font-weight:600; text-decoration:none; text-overflow:ellipsis; }
+.tf-pr-title a:hover { text-decoration:underline; }
+.tf-pr-title span { padding:2px 6px; border-radius:4px; background:#f0efec; color:#777; font-size:10px; }
+.tf-pr-item p { margin:5px 0 2px; color:#777; font-size:11px; }
+.tf-pr-item small { color:#999; font-size:10px; }
+.tf-pr-item>button { flex:0 0 auto; padding:7px 10px; border:1px solid #d8d7d2; border-radius:6px; background:#fff; color:#333; font-size:12px; font-weight:600; }
+.tf-pr-item>button:disabled { opacity:.45; cursor:not--allowed; }
+.tf-pr-empty { padding:30px 16px; text-align:center; }
+.tf-pr-empty h3 { margin:0 0 5px; font-size:14px; }
+.tf-pr-empty p { margin:0; color:#888; font-size:12px; }
+.tf-pr-notice { margin:15px 0; padding:10px 12px; border:1px solid #dce5d2; border-radius:7px; background:#f7faf3; color:#4b642f; font-size:12px; }
+@media(max-width:650px) {
+ .tf-pr-connect { margin:24px 0; padding:18px; }
+ .tf-pr-repo-bar,.tf-pr-item { align-items:flex-start; flex-direction:column; }
+ .tf-pr-toolbar { align-items:flex-start; flex-direction:column; }
+ .tf-pr-item>button { align-self:flex-start; }
+}
