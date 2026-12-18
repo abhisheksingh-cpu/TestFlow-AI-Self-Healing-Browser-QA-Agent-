@@ -1119,6 +1119,11 @@ class RunRepository:
             await session.refresh(row)
             return self._saved_test_model(row)
 
+    async def get_saved_test(self, test_id: str) -> SavedTest | None:
+        async with self._sessions() as session:
+            row = (await session.execute(select(SavedTestRow).where(SavedTestRow.id == test_id))).scalar_one_or_none()
+            return self._saved_test_model(row) if row is not None else None
+
     async def list_saved_tests(self) -> list[SavedTest]:
         async with self._sessions() as session:
             result = await session.execute(select(SavedTestRow).order_by(SavedTestRow.folder.asc(), SavedTestRow.created_at.desc()))
