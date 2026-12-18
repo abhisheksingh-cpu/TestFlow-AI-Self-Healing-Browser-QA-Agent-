@@ -87,3 +87,19 @@ async def test_goal_at_character_limit_is_preserved_as_unsupported():
     assert draft.verbatim_goal == goal
     assert draft.requirements[0].source_text == goal
     assert draft.requirements[0].support == "unsupported"
+
+
+
+@pytest.mark.asyncio
+async def test_introductory_documentation_content_clause_compiles_to_page_content_check():
+    goal = "Verify that the introductory documentation content is displayed"
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(target_origin="https://playwright.dev", start_url="https://playwright.dev/"),
+    )
+    supported = [item for item in draft.requirements if item.support == "supported"]
+    assert len(supported) == 1
+    assert supported[0].check.verifier_id == "page.content"
+    assert supported[0].check.verifier_version == "1"
+    assert "80" in supported[0].check.parameters_json
+    assert not [item for item in draft.requirements if item.support == "unsupported"]
