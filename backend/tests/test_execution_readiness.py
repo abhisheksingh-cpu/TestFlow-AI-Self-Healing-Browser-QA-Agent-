@@ -1,0 +1,68 @@
+from contextlib import contextmanager
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.llm.fake import FakeLLM
+from app.main import create_app
+from tests.fakes import FakeBrowser, FakeRuntime
+
+
+@contextmanager
+def client_for(tmp_path, *, dispatcher_enabled=False):
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'readiness.db'}",
+        api_key="test-api-key",
+        use_vision=False,
+        queued_v1_dispatch_enabled=dispatcher_enabled,
+    )
+    app = create_app(
+        settings=settings,
+        llm=FakeLLM([]),
+        runtime=FakeRuntime(FakeBrowser()),
+    )
+    with TestClient(app, base_url="https://testserver", headers={"X-API-Key": "test-api-key"}) as client:
+        yield client
+
+
+def test_readiness_is_false_when_queued_dispatcher_is_disabled(tmp_path):
+    with client_for(tmp_path) as client:
+        response = client.get("/api/execution/readiness")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ready": False,
+        "browser_ready": True,
+        "dispatcher_enabled": False,
+        "reason": "dispatcher_disabled",
+    }
+
+
+def test_readiness_is_true_when_browser_and_dispatcher_are_started(tmp_path):
+    with client_for(tmp_path, dispatcher_enabled=True) as client:
+        response = client.get("/api/execution/readiness")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ready": True,
+        "browser_ready": True,
+        "dispatcher_enabled": True,
+        "reason": None,
+    }
+
+
+def test_readiness_endpoint_requires_api_key(tmp_path):
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'readiness-auth.db'}",
+        api_key="test-api-key",
+        use_vision=False,
+    )
+    app = create_app(settings=settings, llm=FakeLLM([]), runtime=FakeRuntime(FakeBrowser()))
+    with TestClient(app, base_url="https://testserver", headers={}) as client:
+        response = client.get("/api/execution/readiness")
+
+    assert response.status_code == 401
