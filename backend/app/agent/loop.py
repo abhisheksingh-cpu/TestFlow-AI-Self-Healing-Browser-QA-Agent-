@@ -14,6 +14,7 @@ from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 from app.agent.approval import ApprovalGate, is_risky
 from app.agent.verdict import assess_completion, resolve_verdict
+from app.agent.navigation_verifier import verify_navigation_goal
 from app.agent.evidence import is_read_only_goal, safe_page_text, safe_page_title, verified_evidence, verify_read_only_report
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
@@ -312,28 +313,47 @@ class Agent:
                     if action.action == "done":
                         final_text = await safe_page_text(browser)
                         final_title = await safe_page_title(browser)
-                        read_only = is_read_only_goal(goal)
-                        evidence = verified_evidence(
-                            action.evidence, final_text, start_text,
-                            page_title=final_title, start_title=start_title,
-                            allow_existing=read_only,
-                        )
-                        has_control_scope = bool(re.search(
-                            r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
+                        navigation_result = verify_navigation_goal(
                             goal,
-                            re.IGNORECASE,
-                        ))
-                        verifier_applicable = read_only and has_control_scope
-                        report_error = (
-                            verify_read_only_report(action.summary, observation, goal)
-                            if verifier_applicable else None
+                            url=browser.url,
+                            title=final_title,
+                            visible_text=final_text,
                         )
+                        if navigation_result.applicable:
+                            # Keep terminal verification identical to the graph engine:
+                            # explicit destinations are checked against the final browser snapshot,
+                            # never against the model's completion narrative.
+                            verifier_applicable = True
+                            report_error = navigation_result.error
+                            evidence = navigation_result.evidence if navigation_result.passed else None
+                            evidence_ref = (
+                                f"run:{self._run_id or 'local'}:step:{step_no}:page_snapshot"
+                                if navigation_result.passed and evidence is not None
+                                else None
+                            )
+                        else:
+                            read_only = is_read_only_goal(goal)
+                            evidence = verified_evidence(
+                                action.evidence, final_text, start_text,
+                                page_title=final_title, start_title=start_title,
+                                allow_existing=read_only,
+                            )
+                            has_control_scope = bool(re.search(
+                                r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
+                                goal,
+                                re.IGNORECASE,
+                            ))
+                            verifier_applicable = read_only and has_control_scope
+                            report_error = (
+                                verify_read_only_report(action.summary, observation, goal)
+                                if verifier_applicable else None
+                            )
+                            evidence_ref = (
+                                f"run:{self._run_id or 'local'}:step:{step_no}:screenshot:{shot_url}"
+                                if evidence is not None and verifier_applicable and report_error is None else None
+                            )
                         error = None if evidence is not None and report_error is None else (
                             report_error or "Completion was not verified against an independent harness check."
-                        )
-                        evidence_ref = (
-                            f"run:{self._run_id or 'local'}:step:{step_no}:screenshot:{shot_url}"
-                            if evidence is not None and report_error is None else None
                         )
                         assessment, decision = assess_completion(
                             "goal:completion",
