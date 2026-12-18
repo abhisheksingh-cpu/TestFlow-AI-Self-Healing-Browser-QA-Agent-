@@ -9,6 +9,7 @@ import ApprovalBanner from "./ApprovalBanner";
 import ErrorBanner from "./ErrorBanner";
 import StatusBadge from "./StatusBadge";
 import StepCard from "./StepCard";
+import BrowserAlerts from "./BrowserAlerts";
 
 const CONNECTION_TEXT = {
   idle: "",
@@ -92,6 +93,17 @@ export default function RunView({ state }: { state: RunState }) {
       </div>
 
       {cancelError && <div className="mt-3"><ErrorBanner message={cancelError} /></div>}
+      <div className="mt-3 flex justify-end">
+        <BrowserAlerts state={state} />
+      </div>
+      {(state.status === "inconclusive" || state.outcome?.bug) && (
+        <div role="alert" className="mt-3 rounded-lg border border-amber-400 bg-amber-50 p-4">
+          <h3 className="font-semibold text-amber-950">Human validation required</h3>
+          <p className="mt-1 text-sm text-amber-900">
+            TestFlow cannot independently establish this result. Review the run steps and screenshots before treating it as a confirmed pass or a website defect.
+          </p>
+        </div>
+      )}
       <div className="mt-3">
         {state.approval && <ApprovalBanner runId={state.runId} approval={state.approval} />}
         {state.accessRequest && (
