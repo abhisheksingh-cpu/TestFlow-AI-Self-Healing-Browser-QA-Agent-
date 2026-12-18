@@ -21,6 +21,7 @@ INCONCLUSIVE_REASONS = {
     "verifier_rejected_report",
     "conflicting_evidence",
     "zero_requirements",
+    "approval_rejected",
 }
 
 
@@ -70,6 +71,25 @@ def resolve_verdict(
     # Fail closed for malformed or future assessment values.
     return VerdictDecision("inconclusive", "unsupported_check")
 
+
+
+
+def unresolved_requirement(
+    requirement_id: str,
+    requirement: str,
+    *,
+    reason_code: str,
+    explanation: str,
+) -> tuple[RequirementAssessment, VerdictDecision]:
+    """Represent an unverified goal without misclassifying agent limits as product failures."""
+    assessment = RequirementAssessment(
+        requirement_id=requirement_id,
+        requirement=requirement,
+        verdict="undetermined",
+        reason_code=reason_code,
+        explanation=explanation[:500],
+    )
+    return assessment, resolve_verdict([assessment])
 
 
 def assess_completion(
