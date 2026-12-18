@@ -224,7 +224,7 @@ class PlaywrightSession:
                 if len(frame_text) < max_frames:
                     text = await frame.locator("body").inner_text(timeout=1000)
                     if text.strip():
-                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\\n{text[:900]}")
+                        frame_text.append(f"[Embedded frame: {safe_frame_url}]\n{text[:900]}")
             except (PlaywrightError, KeyError, TypeError, ValueError):
                 continue
         issues = list(self._issues)
