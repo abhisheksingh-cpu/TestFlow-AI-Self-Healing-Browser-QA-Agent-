@@ -30,6 +30,7 @@ from app.llm.factory import build_llm
 from app.observability import build_tracer
 from app.runner import RunManager
 from app.suite_runner import SuiteRunManager
+from app.scheduler import schedule_dispatch_loop
 
 log = logging.getLogger(__name__)
 
@@ -136,6 +137,7 @@ def create_app(
             if recovered_runs:
                 log.warning("Restarted %d queued run(s) that had not issued a browser action", recovered_runs)
             recovery_sweeper = asyncio.create_task(_sweep_interrupted_runs(repo, manager))
+            schedule_dispatcher = asyncio.create_task(schedule_dispatch_loop(sessions, suite_manager))
             queued_dispatcher_health = {"last_success": time.monotonic()}
             queued_dispatcher = (
                 asyncio.create_task(_dispatch_queued_v1(repo, manager, settings, queued_dispatcher_health))
@@ -157,6 +159,8 @@ def create_app(
             app.state.browser_runtime_ready = False
             app.state.queued_dispatcher_task = None
             app.state.queued_dispatcher_health = None
+            schedule_dispatcher.cancel()
+            await asyncio.gather(schedule_dispatcher, return_exceptions=True)
             recovery_sweeper.cancel()
             await asyncio.gather(recovery_sweeper, return_exceptions=True)
             if queued_dispatcher is not None:

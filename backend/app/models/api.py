@@ -186,6 +186,45 @@ class TestSuite(BaseModel):
     created_at: datetime
 
 
+class CreateScheduleRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    suite_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+    @field_validator("name")
+    @classmethod
+    def trim_schedule_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Schedule name cannot be blank")
+        return value
+    frequency: Literal["daily", "weekly"]
+    time_utc: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    weekday: int | None = Field(default=None, ge=0, le=6)
+
+    @model_validator(mode="after")
+    def validate_recurrence(self) -> "CreateScheduleRequest":
+        if self.frequency == "weekly" and self.weekday is None:
+            raise ValueError("Choose a weekday for weekly schedules")
+        if self.frequency == "daily" and self.weekday is not None:
+            raise ValueError("Daily schedules must not specify a weekday")
+        return self
+
+
+class TestSchedule(BaseModel):
+    id: str
+    suite_id: str
+    suite_name: str
+    name: str
+    frequency: Literal["daily", "weekly"]
+    time_utc: str
+    weekday: int | None = None
+    enabled: bool
+    next_run_at: datetime
+    last_run_at: datetime | None = None
+    last_execution_id: str | None = None
+    created_at: datetime
+
+
 class SuiteExecutionResult(BaseModel):
     test_id: str
     test_name: str

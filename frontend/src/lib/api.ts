@@ -6,6 +6,7 @@ import type {
   SavedTest,
   SuiteExecution,
   TestSuite,
+  TestSchedule,
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantTestPlan,
@@ -87,6 +88,10 @@ export const eventsUrl = (runId: string) => `${API_URL}/api/runs/${runId}/events
 export const listSavedTests = () => requestJson<SavedTest[]>("/api/saved-tests");
 export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal">) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
 export const deleteSavedTest = async (testId: string) => send(`/api/saved-tests/${testId}`, { method: "DELETE" });
+export const listSchedules = () => requestJson<TestSchedule[]>("/api/schedules");
+export const createSchedule = (body: { name: string; suite_id: string; frequency: "daily" | "weekly"; time_utc: string; weekday?: number }) => requestJson<TestSchedule>("/api/schedules", jsonPost(body));
+export const updateSchedule = (id: string, enabled: boolean) => requestJson<TestSchedule>(`/api/schedules/${id}`, { ...jsonPost({ enabled }), method: "PATCH" });
+export const deleteSchedule = (id: string) => send(`/api/schedules/${id}`, { method: "DELETE" });
 export const listSuites = () => requestJson<TestSuite[]>("/api/suites");
 export const createSuite = (body: { name: string; test_ids: string[] }) => requestJson<TestSuite>("/api/suites", jsonPost(body));
 export const deleteSuite = (suiteId: string) => send(`/api/suites/${suiteId}`, { method: "DELETE" });
