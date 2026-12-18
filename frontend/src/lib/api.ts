@@ -90,7 +90,7 @@ export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal">) 
 export const deleteSavedTest = async (testId: string) => send(`/api/saved-tests/${testId}`, { method: "DELETE" });
 export const listSchedules = () => requestJson<TestSchedule[]>("/api/schedules");
 export const createSchedule = (body: { name: string; suite_id: string; frequency: "daily" | "weekly"; time_utc: string; weekday?: number }) => requestJson<TestSchedule>("/api/schedules", jsonPost(body));
-export const updateSchedule = (id: string, enabled: boolean) => requestJson<TestSchedule>(`/api/schedules/${id}`, { method: "PATCH", ...jsonPost({ enabled }) });
+export const updateSchedule = (id: string, enabled: boolean) => requestJson<TestSchedule>(`/api/schedules/${id}`, { ...jsonPost({ enabled }), method: "PATCH" });
 export const deleteSchedule = (id: string) => send(`/api/schedules/${id}`, { method: "DELETE" });
 export const listSuites = () => requestJson<TestSuite[]>("/api/suites");
 export const createSuite = (body: { name: string; test_ids: string[] }) => requestJson<TestSuite>("/api/suites", jsonPost(body));
