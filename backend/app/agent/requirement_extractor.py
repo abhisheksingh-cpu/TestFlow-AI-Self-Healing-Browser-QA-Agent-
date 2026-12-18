@@ -15,12 +15,13 @@ _NAVIGATION_PATTERNS = (
     (re.compile(rf"\b(?:guide\s+)?section\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "page.text"),
 )
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
-# Plain targets deliberately exclude quote characters. Quoted values must pass
-# through the quoted patterns above so negation and alternatives are evaluated
-# as part of the same assertion.
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
+    # Unquoted headings and navigation targets only. Generic "title is X"
+    # remains with the LLM compiler to avoid changing existing contract spans.
     (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
+    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
 )
 
 @dataclass(frozen=True)
@@ -53,19 +54,15 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
             suffix = goal[end:]
             if re.search(r"\b(?:not|never|without|avoid|don't|do\s+not)\b", prefix + " " + assertion, re.IGNORECASE):
                 continue
-            # A target followed by "or <another target>" is ambiguous; do not
-            # silently choose the first alternative as the acceptance value.
             if re.match(r"\s+or\b", suffix, re.IGNORECASE):
                 continue
             if any(start < b and end > a for a, b in occupied):
                 continue
-
             groups = match.groupdict()
             raw = groups.get("dq") or groups.get("sq") or groups.get("tq") or groups.get("plain") or ""
             expected = _normalize(raw)
             if not expected or (groups.get("plain") is not None and len(expected) > 100):
                 continue
-
             found.append(ExtractedRequirement(verifier_id, "1", {"match": mode}, expected, start, end))
             occupied.append((start, end))
 
