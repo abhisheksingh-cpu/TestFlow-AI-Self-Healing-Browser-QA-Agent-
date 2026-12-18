@@ -686,3 +686,19 @@ async def test_successful_step_screenshot_captures_the_post_action_page(tmp_path
     assert step_one_images[-1] == b"page-state-1"
     assert recorder.steps[0].screenshot_url == "/shot/1"
     assert recorder.steps[0].url == browser.url
+
+async def test_graph_step_persists_browser_action_verification(tmp_path):
+    class VerifiedFakeBrowser(FakeBrowser):
+        async def perform(self, action, element, value):
+            result = await super().perform(action, element, value)
+            result.verified = True
+            result.verification = "Control state matches the requested value."
+            return result
+
+    browser = VerifiedFakeBrowser([make_obs("Email", "Password", "Sign up")])
+    agent, browser, recorder, _ = build(tmp_path, [TYPE_1, DONE], browser)
+
+    await run(agent, browser)
+
+    assert recorder.steps[0].action_verified is True
+    assert recorder.steps[0].verification_summary == "Control state matches the requested value."

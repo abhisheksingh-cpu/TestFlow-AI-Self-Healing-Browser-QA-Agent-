@@ -905,7 +905,16 @@ class GraphAgent(Agent):
                 return {"act_error": redact(str(exc), credentials)}
             healed = result.fallback_used or state["failures_in_row"] > 0
             screenshot_url = await capture_step_screenshot(state["step_index"], state["screenshot_url"])
-            step = self._step(state, action, element, "ok", locator_used=result.locator_used, healed=healed)
+            step = self._step(
+                state,
+                action,
+                element,
+                "ok",
+                locator_used=result.locator_used,
+                healed=healed,
+                action_verified=getattr(result, "verified", None),
+                verification_summary=getattr(result, "verification", None),
+            )
             step = step.model_copy(update={"screenshot_url": screenshot_url, "url": browser.url})
             await rec.step(step)
             return {
