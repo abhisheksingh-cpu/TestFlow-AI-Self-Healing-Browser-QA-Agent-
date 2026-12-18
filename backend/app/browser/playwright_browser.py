@@ -368,10 +368,11 @@ class PlaywrightSession:
             return await self._perform_journaled(action, element, value)
         try:
             if action.action == "click" and element:
-                async def click_target(loc):
-                    await loc.click(timeout=self._settings.action_timeout_ms)
-                click_target._testflow_click = True
-                result = await self._with_fallback(element, click_target)
+                result = await self._with_fallback(
+                    element,
+                    lambda loc: loc.click(timeout=self._settings.action_timeout_ms),
+                    preflight_click=True,
+                )
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
             elif action.action == "hover" and element:
@@ -449,7 +450,9 @@ class PlaywrightSession:
         except PlaywrightError:
             return None
 
-    async def _with_fallback(self, element: PageElement, operation) -> ActionResult:
+    async def _with_fallback(
+        self, element: PageElement, operation, *, preflight_click: bool = False
+    ) -> ActionResult:
         """Tier 1 self-healing with uniqueness and actionability checks.
 
         Never click the first of several matches: a stale CSS path can silently point
@@ -471,7 +474,7 @@ class PlaywrightSession:
                 if not await target.is_enabled():
                     errors.append(f"{selector}: target is disabled")
                     continue
-                if getattr(operation, "_testflow_click", False):
+                if preflight_click:
                     await target.click(trial=True, timeout=self._settings.action_timeout_ms)
                 await operation(target)
                 return ActionResult(locator_used=selector, fallback_used=index > 0)
