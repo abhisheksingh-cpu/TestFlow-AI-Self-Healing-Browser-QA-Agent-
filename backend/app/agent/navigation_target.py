@@ -22,7 +22,7 @@ def resolve_section_link(observation, goal: str):
     targets = [
         item.expected
         for item in extract_requirements(goal)
-        if item.verifier_id == "page.text"
+        if item.verifier_id == "element.text"
     ]
     if len(targets) != 1:
         return None
