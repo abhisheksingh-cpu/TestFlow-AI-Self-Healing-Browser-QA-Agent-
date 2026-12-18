@@ -169,3 +169,48 @@ def test_unquoted_target_does_not_accept_wrong_final_heading():
     )
     assert result.applicable is True
     assert result.passed is False
+
+
+
+def test_extracts_quoted_exact_heading_and_explicit_destination_url():
+    goal = (
+        'Navigate to the docs and verify that the browser navigates to '
+        'https://playwright.dev/docs/writing-tests and that the page heading '
+        'is exactly "Writing tests".'
+    )
+    found = extract_requirements(goal)
+    assert [(item.verifier_id, item.parameters["match"], item.expected) for item in found] == [
+        ("page.url", "exact", "https://playwright.dev/docs/writing-tests"),
+        ("page.text", "exact", "Writing tests"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_contract_draft_keeps_url_and_quoted_heading_when_gemini_is_unavailable():
+    class BrokenLLM:
+        async def complete(self, prompt: str, image_png: bytes | None = None) -> str:
+            raise RuntimeError("Gemini unavailable")
+
+    goal = (
+        'Navigate to the Playwright documentation. Locate and click the "Writing tests" link '
+        'in the sidebar. Verify that the browser navigates to '
+        'https://playwright.dev/docs/writing-tests and that the page heading is exactly "Writing tests". '
+        'Capture screenshot evidence after the navigation and after final verification.'
+    )
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(
+            target_origin="https://playwright.dev",
+            start_url="https://playwright.dev/docs/intro",
+        ),
+        llm=BrokenLLM(),
+        compiler_model="gemini-test",
+    )
+    checks = {
+        (item.check.verifier_id, json.loads(item.check.expected_json))
+        for item in draft.requirements if item.check is not None
+    }
+    assert ("page.url", "https://playwright.dev/docs/writing-tests") in checks
+    assert ("page.text", "Writing tests") in checks
+    assert any(item.support == "unsupported" for item in draft.requirements)
+    assert verify_contract_hash(draft)
