@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   createContractDraft,
   confirmContractDraft,
@@ -13,13 +13,15 @@ import ContractReview from "./ContractReview";
 const FIELD = "w-full rounded border border-gray-400 bg-white px-3 py-3 text-base";
 const MAX_GOAL_LENGTH = 5000;
 
-export default function RunForm({ onCreated }: { onCreated: (runId: string) => void }) {
+export default function RunForm({ onCreated, suggestedGoal = "" }: { onCreated: (runId: string) => void; suggestedGoal?: string }) {
   const [url, setUrl] = useState("");
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draftResponse, setDraftResponse] = useState<ContractDraftResponse | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => { if (suggestedGoal) setGoal(suggestedGoal); }, [suggestedGoal]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
