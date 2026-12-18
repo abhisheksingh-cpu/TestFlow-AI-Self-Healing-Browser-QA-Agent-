@@ -78,7 +78,7 @@ def test_contract_draft_endpoint_uses_overall_llm_budget_not_single_call_timeout
     monkeypatch.setattr(routes, "compile_goal_draft", capture_timeout)
     with client_for(
         tmp_path, [compiler_reply()],
-        llm_timeout_seconds=120, llm_call_timeout_seconds=25,
+        llm_timeout_seconds=150, llm_call_timeout_seconds=25,
     ) as client:
         register(client)
         response = client.post("/api/verification/contract-draft", json={
