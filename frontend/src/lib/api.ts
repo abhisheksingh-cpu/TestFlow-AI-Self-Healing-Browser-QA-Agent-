@@ -14,6 +14,8 @@ import type {
   QualityInsights,
   ContractDraftResponse,
   ReproductionHistoryItem,
+  ExplorationSummary,
+  ExplorationDetail,
 } from "./types";
 
 export function resolveApiUrl(raw: string | undefined): string {
@@ -87,8 +89,14 @@ export const fetchRunRecording = async (runId: string): Promise<Blob> => (await 
 export const deleteRunRecording = async (runId: string): Promise<void> => { await send(`/api/runs/${runId}/recording`, { method: "DELETE" }); };
 export const eventsUrl = (runId: string) => `${API_URL}/api/runs/${runId}/events`;
 export const listSavedTests = () => requestJson<SavedTest[]>("/api/saved-tests");
-export const createSavedTest = (body: Pick<SavedTest, "name" | "url" | "goal">) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
+export const createSavedTest = (body: Omit<SavedTest, "id" | "created_at">) => requestJson<SavedTest>("/api/saved-tests", jsonPost(body));
+export const updateSavedTest = (testId: string, body: Omit<SavedTest, "id" | "created_at">) => requestJson<SavedTest>(`/api/saved-tests/${encodeURIComponent(testId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const deleteSavedTest = async (testId: string) => send(`/api/saved-tests/${testId}`, { method: "DELETE" });
+export const createExploration = (body: { url: string; focus?: string; max_steps?: number }) => requestJson<{ id: string; run_id: string; url: string; status: string; created_at: string }>("/api/explorations", jsonPost(body));
+export const listExplorations = () => requestJson<ExplorationSummary[]>("/api/explorations");
+export const fetchExploration = (id: string) => requestJson<ExplorationDetail>(`/api/explorations/${encodeURIComponent(id)}`);
+export const generateExplorationProposals = (id: string) => requestJson<{ proposals: ExplorationDetail["proposals"]; reused: boolean }>(`/api/explorations/${encodeURIComponent(id)}/proposals`, { method: "POST" });
+export const saveExplorationProposal = (id: string, index: number) => requestJson<SavedTest>(`/api/explorations/${encodeURIComponent(id)}/proposals/${index}/save`, { method: "POST" });
 export const listSchedules = () => requestJson<TestSchedule[]>("/api/schedules");
 export const createSchedule = (body: { name: string; suite_id: string; frequency: "daily" | "weekly"; time_utc: string; weekday?: number }) => requestJson<TestSchedule>("/api/schedules", jsonPost(body));
 export const updateSchedule = (id: string, enabled: boolean) => requestJson<TestSchedule>(`/api/schedules/${id}`, { ...jsonPost({ enabled }), method: "PATCH" });
