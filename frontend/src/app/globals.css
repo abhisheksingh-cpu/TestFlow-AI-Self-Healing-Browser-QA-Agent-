@@ -573,6 +573,11 @@ button:disabled { cursor: default; opacity: .5; }
 }
 
 
+.tf-findings-open { border:0; padding:0; background:transparent; cursor:pointer; font:inherit; text-align:left; text-decoration:underline; }
+.tf-findings-open:disabled { cursor:wait; opacity:.55; }
+.tf-findings-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+@media(max-width:700px) { .tf-findings-actions { margin-left:40px; } }
+
 /* Pull request testing workspace */
 .tf-pr-workspace { padding-bottom:52px; }
 .tf-pr-workspace .tf-mo-page-header { align-items:flex-start; gap:18px; }
