@@ -11,8 +11,8 @@ _TITLE_PATTERNS = (
     (re.compile(rf"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+{_QUOTED}", re.IGNORECASE), "contains"),
 )
 _NAVIGATION_PATTERNS = (
-    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title"),
-    (re.compile(rf"\b(?:guide\s+)?section\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "page.text"),
+    (re.compile(rf"\b(?:page|article)\s+titled\s+{_QUOTED}", re.IGNORECASE), "page.title", "contains"),
+    (re.compile(rf"\b(?:guide\s+)?section\s+(?:titled\s+)?{_QUOTED}", re.IGNORECASE), "element.text", "exact"),
 )
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
@@ -21,11 +21,11 @@ _PLAIN_PATTERNS = (
     # the expected value unambiguous.
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "exact"),
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "page.text", "exact"),
+    (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "element.text", "exact"),
     (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
-    (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
     (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
+    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "exact"),
 )
 
 
@@ -48,7 +48,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
     found: list[ExtractedRequirement] = []
     occupied: list[tuple[int, int]] = []
     patterns = [(p, "page.title", mode) for p, mode in _TITLE_PATTERNS]
-    patterns.extend((p, verifier_id, "contains") for p, verifier_id in _NAVIGATION_PATTERNS)
+    patterns.extend(_NAVIGATION_PATTERNS)
     patterns.extend(_PLAIN_PATTERNS)
 
     for pattern, verifier_id, mode in patterns:
@@ -70,7 +70,11 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
                 expected = expected.rstrip(".,;!?")
             if not expected or (groups.get("plain") is not None and len(expected) > 100):
                 continue
-            found.append(ExtractedRequirement(verifier_id, "1", {"match": mode}, expected, start, end))
+            verifier_version = "2" if verifier_id == "element.text" else "1"
+            parameters = {"match": mode}
+            if verifier_id == "element.text":
+                parameters.update({"role": "heading", "accessible_name": expected})
+            found.append(ExtractedRequirement(verifier_id, verifier_version, parameters, expected, start, end))
             occupied.append((start, end))
 
     return sorted(found, key=lambda item: item.start)

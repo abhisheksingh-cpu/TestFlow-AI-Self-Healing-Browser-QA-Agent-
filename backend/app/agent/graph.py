@@ -1089,7 +1089,11 @@ class GraphAgent(Agent):
 
             elif action.action == "done":
                 navigation_result = verify_navigation_goal(
-                    state["goal"], url=page_url, title=page_title, visible_text=page_text
+                    state["goal"],
+                    url=page_url,
+                    title=page_title,
+                    visible_text=page_text,
+                    structures=Observation.model_validate(state["observation"]).structures,
                 )
                 if navigation_result.applicable:
                     verifier_applicable = True
