@@ -431,6 +431,11 @@ class PlaywrightSession:
                 )
             elif action.action == "type" and element and value is not None:
                 result = await self._with_fallback(element, lambda loc: self._type(loc, element, value))
+                if result.locator_used:
+                    target = self._page.locator(result.locator_used)
+                    await self._verify_typed_control(target, element, value)
+                    result.verified = True
+                    result.verification = "Control state matches the requested value."
             elif action.action == "hover" and element:
                 result = await self._with_fallback(
                     element, lambda loc: loc.hover(timeout=self._settings.action_timeout_ms)
@@ -465,6 +470,45 @@ class PlaywrightSession:
             raise ActionError(_first_line(exc)) from exc
         await self._settle()
         return result
+
+    async def _verify_typed_control(self, locator, element: PageElement, value: str) -> None:
+        """Verify typed/selected control state without retaining or logging user input."""
+        timeout = self._settings.action_timeout_ms
+        component = element.component_type
+        semantic_role = element.semantic_role
+        normalized = value.strip().casefold()
+
+        if component in {"checkbox", "switch", "radio"} or semantic_role in {"checkbox", "switch", "radio"}:
+            desired = normalized in {"true", "yes", "checked", "on", "1", "select"}
+            native = element.tag_name == "input" and element.input_type in {"checkbox", "radio"}
+            if native:
+                actual = await locator.is_checked(timeout=timeout)
+            else:
+                actual_value = await locator.get_attribute("aria-checked", timeout=timeout)
+                if actual_value is None:
+                    actual_value = await locator.get_attribute("aria-pressed", timeout=timeout)
+                if actual_value not in {"true", "false"}:
+                    raise ActionError("Could not independently verify the checkable control state.")
+                actual = actual_value == "true"
+            if actual is not desired:
+                raise ActionError("The control state did not match the requested selection.")
+            return
+
+        if element.role == "select" and element.tag_name == "select":
+            selected = await locator.evaluate(
+                "(el) => el.selectedOptions.length ? (el.selectedOptions[0].label || el.selectedOptions[0].textContent || '') : ''",
+                timeout=timeout,
+            )
+            if str(selected).strip().casefold() != normalized:
+                raise ActionError("The selected option did not match the requested option.")
+            return
+
+        try:
+            actual = await locator.input_value(timeout=timeout)
+        except PlaywrightError as exc:
+            raise ActionError("Could not independently verify the entered control value.") from exc
+        if actual != value:
+            raise ActionError("The control value did not match the requested input.")
 
     async def _type(self, locator, element: PageElement, value: str) -> None:
         """Apply type-like intent to native controls without assuming a site's markup."""
