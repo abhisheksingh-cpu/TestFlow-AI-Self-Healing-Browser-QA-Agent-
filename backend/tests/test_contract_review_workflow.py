@@ -30,7 +30,7 @@ def compiler_reply(goal):
     })
 
 
-def make_client(tmp_path, replies, *, api_key="test-api-key", database_path=None):
+def make_client(tmp_path, replies, *, api_key="test-api-key", database_path=None, queued_dispatch_enabled=False):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
@@ -38,6 +38,8 @@ def make_client(tmp_path, replies, *, api_key="test-api-key", database_path=None
         api_key=api_key,
         allow_private_urls=True,
         use_vision=False,
+        queued_v1_dispatch_enabled=queued_dispatch_enabled,
+        queued_v1_poll_interval_seconds=60 if queued_dispatch_enabled else 1,
     )
     app = create_app(
         settings=settings,
@@ -180,7 +182,7 @@ def test_contract_target_url_rejects_embedded_credentials(tmp_path):
 
 
 def test_queued_run_persists_confirmed_spec_without_execution_or_credentials(tmp_path):
-    with make_client(tmp_path, [compiler_reply(GOAL)]) as client:
+    with make_client(tmp_path, [compiler_reply(GOAL)], queued_dispatch_enabled=True) as client:
         register(client, "queued@example.com")
         drafted = client.post("/api/verification/contract-draft", json={
             "url": "https://shop.example/checkout?cart=42",
