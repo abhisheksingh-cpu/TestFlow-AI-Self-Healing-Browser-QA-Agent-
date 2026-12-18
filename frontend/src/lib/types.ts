@@ -32,6 +32,12 @@ export interface AppConfig { demo_mode: boolean; replay: boolean; scenarios: Sce
 export const EVENT_NAMES = ["run_started", "observation", "action", "step_result", "approval_required", "approval_result", "access_required", "access_resolved", "run_finished"] as const;
 export interface SavedTest { id: string; name: string; url: string; goal: string; created_at: string; }
 export interface TestSuite { id: string; name: string; test_ids: string[]; created_at: string; }
+export interface TestSchedule {
+  id: string; suite_id: string; suite_name: string; name: string;
+  frequency: "daily" | "weekly"; time_utc: string; weekday: number | null;
+  enabled: boolean; next_run_at: string; last_run_at: string | null;
+  last_execution_id: string | null; created_at: string;
+}
 export type SuiteExecutionStatus = "queued" | "running" | "passed" | "failed" | "inconclusive" | "error" | "cancelled" | (string & {});
 export interface SuiteExecutionResult { test_id: string; test_name: string; run_id: string | null; status: RunStatus; summary: string | null; }
 export interface SuiteExecution {
