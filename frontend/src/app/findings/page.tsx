@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ApiError, createRun, fetchQualityInsights } from "@/lib/api";
-import type { QualityInsights } from "@/lib/types";
+import { ApiError, createRunReproduction, fetchQualityInsights, fetchRunReproductions } from "@/lib/api";
+import type { QualityInsights, ReproductionHistoryItem } from "@/lib/types";
 
 function dateLabel(value: string): string {
   const date = new Date(value);
@@ -20,12 +20,23 @@ export default function FindingsPage() {
   const [loading, setLoading] = useState(true);
   const [reproducing, setReproducing] = useState<string | null>(null);
   const [reproductionError, setReproductionError] = useState("");
+  const [reproductionHistory, setReproductionHistory] = useState<Record<string, ReproductionHistoryItem[]>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setData(await fetchQualityInsights());
+      const nextData = await fetchQualityInsights();
+      setData(nextData);
+      const sourceIds = Array.from(new Set([
+        ...nextData.recent_failures.map((run) => run.id),
+        ...nextData.tests.map((test) => test.reproduction_source_run_id).filter((id): id is string => Boolean(id)),
+      ]));
+      const histories = await Promise.all(sourceIds.map(async (id) => {
+        try { return [id, (await fetchRunReproductions(id)).reproductions] as const; }
+        catch { return [id, []] as const; }
+      }));
+      setReproductionHistory(Object.fromEntries(histories));
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Could not load quality signals.");
     } finally {
@@ -35,12 +46,12 @@ export default function FindingsPage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const reproduce = async (key: string, url: string, goal: string) => {
+  const reproduce = async (key: string, sourceRunId: string) => {
     setReproducing(key);
     setReproductionError("");
     try {
-      const created = await createRun({ url, goal, max_steps: 15 });
-      window.location.assign(`/runs/?id=${encodeURIComponent(created.run_id)}`);
+      const created = await createRunReproduction(sourceRunId);
+      window.location.assign(`/runs/?id=${encodeURIComponent(created.reproduction_run_id)}`);
     } catch (cause) {
       setReproductionError(cause instanceof ApiError ? cause.message : "Could not start an independent reproduction run.");
       setReproducing(null);
@@ -76,9 +87,9 @@ export default function FindingsPage() {
               {flaky.length ? <div className="tf-findings-list">
                 {flaky.map((test) => <article className="tf-findings-row" key={test.key}>
                   <div className="tf-findings-status" aria-hidden="true">◌</div>
-                  <div className="tf-findings-main"><strong>{test.goal}</strong><a href={test.url} target="_blank" rel="noreferrer">{test.url}</a><small>{test.total_runs} runs · latest {dateLabel(test.latest_at)}</small></div>
+                  <div className="tf-findings-main"><strong>{test.goal}</strong><a href={test.url} target="_blank" rel="noreferrer">{test.url}</a><small>{test.total_runs} runs · latest {dateLabel(test.latest_at)}</small>{test.reproduction_source_run_id && (reproductionHistory[test.reproduction_source_run_id] ?? []).length > 0 && <p>{reproductionHistory[test.reproduction_source_run_id].length} independent reproduction(s) · latest: {reproductionHistory[test.reproduction_source_run_id][0].verdict.replaceAll("_", " ")}</p>}</div>
                   <div className="tf-findings-rate"><strong>{rate(test.pass_rate)}</strong><small>pass rate</small></div>
-                  <button className="tf-findings-open" type="button" disabled={reproducing === `flaky:${test.key}`} onClick={() => void reproduce(`flaky:${test.key}`, test.url, test.goal)}>{reproducing === `flaky:${test.key}` ? "Starting…" : "Reproduce independently"}</button>
+                  <button className="tf-findings-open" type="button" disabled={reproducing === `flaky:${test.key}`} disabled={!test.reproduction_source_run_id} onClick={() => test.reproduction_source_run_id && void reproduce(`flaky:${test.key}`, test.reproduction_source_run_id)}>{reproducing === `flaky:${test.key}` ? "Starting…" : "Reproduce independently"}</button>
                 </article>)}
               </div> : <div className="tf-findings-empty"><strong>No flaky test signals detected</strong><p>Run the same test more than once to start detecting inconsistent outcomes.</p></div>}
             </section>
@@ -88,8 +99,8 @@ export default function FindingsPage() {
               {failures.length ? <div className="tf-findings-list">
                 {failures.map((run) => <article className="tf-findings-row" key={run.id}>
                   <div className="tf-findings-status failed" aria-hidden="true">!</div>
-                  <div className="tf-findings-main"><strong>{run.goal}</strong><a href={run.url} target="_blank" rel="noreferrer">{run.url}</a><small>{run.status} · {dateLabel(run.created_at)}</small>{run.summary && <p>{run.summary}</p>}</div>
-                  <div className="tf-findings-actions"><a className="tf-findings-open" href={`/runs/?id=${encodeURIComponent(run.id)}`}>View session ↗</a><button className="tf-findings-open" type="button" disabled={reproducing === run.id} onClick={() => void reproduce(run.id, run.url, run.goal)}>{reproducing === run.id ? "Starting…" : "Reproduce independently"}</button></div>
+                  <div className="tf-findings-main"><strong>{run.goal}</strong><a href={run.url} target="_blank" rel="noreferrer">{run.url}</a><small>{run.status} · {dateLabel(run.created_at)}</small>{run.summary && <p>{run.summary}</p>}{(reproductionHistory[run.id] ?? []).length > 0 && <p>{reproductionHistory[run.id].length} reproduction(s) · latest: {reproductionHistory[run.id][0].verdict.replaceAll("_", " ")}</p>}</div>
+                  <div className="tf-findings-actions"><a className="tf-findings-open" href={`/runs/?id=${encodeURIComponent(run.id)}`}>View session ↗</a><button className="tf-findings-open" type="button" disabled={reproducing === run.id} onClick={() => void reproduce(run.id, run.id)}>{reproducing === run.id ? "Starting…" : "Reproduce independently"}</button></div>
                 </article>)}
               </div> : <div className="tf-findings-empty"><strong>No recent failed sessions</strong><p>When a run fails, its session and evidence will be available here.</p></div>}
             </section>
