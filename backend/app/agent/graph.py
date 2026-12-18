@@ -912,8 +912,8 @@ class GraphAgent(Agent):
                 "ok",
                 locator_used=result.locator_used,
                 healed=healed,
-                action_verified=result.verified,
-                verification_summary=result.verification,
+                action_verified=getattr(result, "verified", None),
+                verification_summary=getattr(result, "verification", None),
             )
             step = step.model_copy(update={"screenshot_url": screenshot_url, "url": browser.url})
             await rec.step(step)
