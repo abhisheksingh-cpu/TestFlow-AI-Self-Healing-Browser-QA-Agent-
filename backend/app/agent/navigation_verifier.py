@@ -1,0 +1,65 @@
+"""Deterministic final-destination checks for explicit navigation goals."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from app.agent.contracts import VerifierCheck
+from app.agent.requirement_extractor import extract_requirements
+from app.agent.verifiers import evaluate_verifier
+
+
+@dataclass(frozen=True)
+class NavigationVerification:
+    applicable: bool
+    passed: bool
+    evidence: str | None = None
+    error: str | None = None
+
+
+def verify_navigation_goal(
+    goal: str,
+    *,
+    url: str,
+    title: str,
+    visible_text: str,
+) -> NavigationVerification:
+    """Verify every explicitly named final page/section target against one final snapshot.
+
+    This verifies the destination, not the sequence of intermediate clicks. The graph
+    therefore marks only the final objective supported by this evidence.
+    """
+    requirements = extract_requirements(goal)
+    if not requirements:
+        return NavigationVerification(applicable=False, passed=False)
+
+    snapshot = {
+        "url": url,
+        "title": title,
+        "visible_text": visible_text,
+    }
+    matched: list[str] = []
+    for index, requirement in enumerate(requirements, start=1):
+        check = VerifierCheck(
+            verifier_id=requirement.verifier_id,
+            verifier_version=requirement.verifier_version,
+            parameters_json=json.dumps(requirement.parameters, sort_keys=True),
+            expected_json=json.dumps(requirement.expected, ensure_ascii=False),
+        )
+        result = evaluate_verifier(check, snapshot)
+        if result.verdict != "supported":
+            return NavigationVerification(
+                applicable=True,
+                passed=False,
+                error=(
+                    f"Final navigation target {requirement.expected!r} was not verified "
+                    f"({result.reason_code}: {result.explanation})"
+                ),
+            )
+        matched.append(requirement.expected)
+
+    return NavigationVerification(
+        applicable=True,
+        passed=True,
+        evidence="; ".join(matched),
+    )

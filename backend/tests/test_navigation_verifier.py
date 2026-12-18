@@ -1,0 +1,51 @@
+import pytest
+
+from app.agent.navigation_verifier import verify_navigation_goal
+
+
+def test_fastapi_final_page_title_is_verified_from_final_snapshot():
+    result = verify_navigation_goal(
+        "Open the FastAPI Tutorial and navigate to the page titled 'First Steps'. "
+        "Stop when the First Steps tutorial is visible.",
+        url="https://fastapi.tiangolo.com/tutorial/first-steps/",
+        title="First Steps - FastAPI",
+        visible_text="First Steps FastAPI Tutorial",
+    )
+    assert result.applicable is True
+    assert result.passed is True
+    assert result.evidence == "First Steps"
+
+
+def test_python_section_heading_is_verified_from_visible_page_text():
+    result = verify_navigation_goal(
+        "From the Python documentation home page, open the Tutorial and then open "
+        "the section titled 'More Control Flow Tools'. Stop on that page.",
+        url="https://docs.python.org/3/tutorial/controlflow.html",
+        title="More Control Flow Tools",
+        visible_text="More Control Flow Tools if Statements",
+    )
+    assert result.applicable is True
+    assert result.passed is True
+
+
+def test_navigation_verification_does_not_trust_agent_claim_or_wrong_page():
+    result = verify_navigation_goal(
+        "Navigate to the page titled 'First Steps'.",
+        url="https://fastapi.tiangolo.com/",
+        title="FastAPI",
+        visible_text="FastAPI",
+    )
+    assert result.applicable is True
+    assert result.passed is False
+    assert "not verified" in result.error
+
+
+def test_goals_without_explicit_targets_remain_outside_navigation_verifier():
+    result = verify_navigation_goal(
+        "Open the documentation and explore the available guides.",
+        url="https://example.test/docs",
+        title="Documentation",
+        visible_text="Guides",
+    )
+    assert result.applicable is False
+    assert result.passed is False

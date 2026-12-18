@@ -29,7 +29,8 @@ from app.agent.evidence import catalogue_inventory_evidence, is_catalogue_invent
 from app.agent.loop import Agent, Recorder
 from app.agent.parser import ActionParseError, get_next_plan
 from app.agent.prompts import build_prompt
-from app.agent.task_plan import build_objective_ledger, finalize_objective_ledger
+from app.agent.task_plan import build_objective_ledger, finalize_objective_ledger, finalize_navigation_objectives
+from app.agent.navigation_verifier import verify_navigation_goal
 from app.browser.base import ActionError, ActionOutcomeUnknown, BrowserPort
 from app.cache import Cache
 from app.config import Settings
@@ -924,6 +925,7 @@ class GraphAgent(Agent):
                 )
             report_error = None
             verifier_applicable = False
+            navigation_result = None
             product_retrieval = _is_single_product_report_goal(state["goal"])
             if action.action == "done" and product_retrieval:
                 verifier_applicable = True
@@ -977,6 +979,16 @@ class GraphAgent(Agent):
                         action.summary, Observation.model_validate(state["observation"]), state["goal"]
                     )
 
+            elif action.action == "done":
+                navigation_result = verify_navigation_goal(
+                    state["goal"], url=page_url, title=page_title, visible_text=page_text
+                )
+                if navigation_result.applicable:
+                    verifier_applicable = True
+                    report_error = navigation_result.error
+                    if navigation_result.passed:
+                        evidence = navigation_result.evidence
+
             error = None
             if action.action == "done":
                 if report_error:
@@ -984,8 +996,12 @@ class GraphAgent(Agent):
                 elif evidence is None:
                     error = "Completion was not verified against an independent harness check."
                 evidence_ref = (
-                    f"run:{self._run_id or 'local'}:step:{state['step_index']}:screenshot:{state['screenshot_url']}"
-                    if verifier_applicable and report_error is None and evidence is not None else None
+                    f"run:{self._run_id or 'local'}:step:{state['step_index']}:page_snapshot"
+                    if navigation_result and navigation_result.passed and evidence is not None
+                    else (
+                        f"run:{self._run_id or 'local'}:step:{state['step_index']}:screenshot:{state['screenshot_url']}"
+                        if verifier_applicable and report_error is None and evidence is not None else None
+                    )
                 )
                 assessment, decision = assess_completion(
                     "goal:completion",
@@ -994,29 +1010,45 @@ class GraphAgent(Agent):
                     verifier_error=report_error,
                     evidence_ref=evidence_ref,
                 )
-                objective_ledger = finalize_objective_ledger(
-                    state.get("task_objectives", []),
-                    supported=decision.status == "passed",
-                    evidence_ref=evidence_ref,
-                    reason=error or assessment.explanation,
-                )
-                objective_assessments = [
-                    RequirementAssessment(
-                        requirement_id=item["id"],
-                        requirement=item["description"],
-                        verdict="supported" if item["status"] == "supported" else "undetermined",
-                        evidence_refs=item.get("evidence_refs", []),
-                        reason_code=None if item["status"] == "supported" else (decision.reason_code or "missing_evidence"),
-                        explanation=(
-                            "The complete objective ledger was accepted by the independent harness verifier."
-                            if item["status"] == "supported"
-                            else item.get("reason", "Objective was not independently verified.")
-                        ),
+                if navigation_result and navigation_result.passed and evidence_ref:
+                    objective_ledger = finalize_navigation_objectives(
+                        state.get("task_objectives", []), evidence_ref=evidence_ref
                     )
-                    for item in objective_ledger
-                ]
-                if objective_assessments:
+                    final_objective = objective_ledger[-1] if objective_ledger else None
+                    objective_assessments = [
+                        RequirementAssessment(
+                            requirement_id=final_objective["id"],
+                            requirement=final_objective["description"],
+                            verdict="supported",
+                            evidence_refs=final_objective["evidence_refs"],
+                            explanation="The final navigation destination matched an explicit page-title or section-heading check.",
+                        )
+                    ] if final_objective else [assessment]
                     decision = resolve_verdict(objective_assessments)
+                else:
+                    objective_ledger = finalize_objective_ledger(
+                        state.get("task_objectives", []),
+                        supported=decision.status == "passed",
+                        evidence_ref=evidence_ref,
+                        reason=error or assessment.explanation,
+                    )
+                    objective_assessments = [
+                        RequirementAssessment(
+                            requirement_id=item["id"],
+                            requirement=item["description"],
+                            verdict="supported" if item["status"] == "supported" else "undetermined",
+                            evidence_refs=item.get("evidence_refs", []),
+                            reason_code=None if item["status"] == "supported" else (decision.reason_code or "missing_evidence"),
+                            explanation=(
+                                "The complete objective ledger was accepted by the independent harness verifier."
+                                if item["status"] == "supported"
+                                else item.get("reason", "Objective was not independently verified.")
+                            ),
+                        )
+                        for item in objective_ledger
+                    ]
+                    if objective_assessments:
+                        decision = resolve_verdict(objective_assessments)
                 step = self._step(
                     state, action, None, "ok" if decision.status == "passed" else "inconclusive",
                     evidence=evidence, error=error,
