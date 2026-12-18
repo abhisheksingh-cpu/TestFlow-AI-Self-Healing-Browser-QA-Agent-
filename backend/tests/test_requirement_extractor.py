@@ -111,7 +111,6 @@ async def test_fully_deterministic_goal_does_not_call_gemini():
     assert verify_contract_hash(draft)
 
 
-
 def test_extracts_explicit_navigation_page_and_section_targets():
     goal = "Open the docs and navigate to the page titled 'First Steps', then open the section titled \"More Control Flow Tools\"."
     found = extract_requirements(goal)
@@ -119,6 +118,16 @@ def test_extracts_explicit_navigation_page_and_section_targets():
         ("page.title", "contains", "First Steps"),
         ("page.text", "contains", "More Control Flow Tools"),
     ]
+
+
+def test_extracts_mdn_guide_section_target_without_requiring_document_title():
+    found = extract_requirements(
+        "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. "
+        "Stop on that article."
+    )
+    assert len(found) == 1
+    assert found[0].verifier_id == "page.text"
+    assert found[0].expected == "Grammar and types"
 
 
 def test_navigation_target_extraction_rejects_negated_or_ambiguous_targets():
