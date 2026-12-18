@@ -36,7 +36,7 @@ def test_readiness_is_false_when_queued_dispatcher_is_disabled(tmp_path):
         "ready": False,
         "browser_ready": True,
         "dispatcher_enabled": False,
-        "reason": "dispatcher_disabled",
+        "reason": "dispatcher_disabled_or_stopped",
     }
 
 
@@ -50,6 +50,25 @@ def test_readiness_is_true_when_browser_and_dispatcher_are_started(tmp_path):
         "browser_ready": True,
         "dispatcher_enabled": True,
         "reason": None,
+    }
+
+
+def test_readiness_fails_when_dispatcher_task_has_stopped(tmp_path):
+    class StoppedTask:
+        @staticmethod
+        def done():
+            return True
+
+    with client_for(tmp_path, dispatcher_enabled=True) as client:
+        client.app.state.queued_dispatcher_task = StoppedTask()
+        response = client.get("/api/execution/readiness")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ready": False,
+        "browser_ready": True,
+        "dispatcher_enabled": False,
+        "reason": "dispatcher_disabled_or_stopped",
     }
 
 
@@ -79,4 +98,4 @@ def test_queue_endpoint_rejects_work_when_no_dispatcher_is_ready(tmp_path):
     assert response.status_code == 503
     detail = response.json()["detail"]
     assert detail["code"] == "execution_worker_not_ready"
-    assert detail["reason"] == "dispatcher_disabled"
+    assert detail["reason"] == "dispatcher_disabled_or_stopped"
