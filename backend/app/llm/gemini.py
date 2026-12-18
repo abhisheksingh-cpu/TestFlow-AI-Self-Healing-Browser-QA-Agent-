@@ -40,7 +40,7 @@ def _status_code(exc: Exception) -> int | None:
 
     # Google SDK versions differ: some expose code=503, while others only
     # include "503 UNAVAILABLE" in the exception text.
-    match = re.search(r"(?<!\\d)(429|500|502|503|504)(?!\\d)", str(exc))
+    match = re.search(r"(?<!\d)(429|500|502|503|504)(?!\d)", str(exc))
     return int(match.group(1)) if match else None
 
 
