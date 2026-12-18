@@ -123,3 +123,22 @@ def test_assessment_links_the_exact_requirement_evidence_and_verifier_version():
     assert assessment.verdict == "supported"
     assert assessment.verifier_version == "1"
     assert assessment.reason_code == "check_matched"
+
+
+
+def test_page_content_requires_substantive_visible_text():
+    check_value = check("page.content", "1", {"min_chars": 80, "min_lines": 2}, True)
+    good = {"visible_text": "Getting started\n\nInstall Playwright and write your first test.\n\nRun tests across browsers."}
+    assert evaluate_verifier(check_value, good).verdict == "supported"
+
+    short = {"visible_text": "Getting started"}
+    result = evaluate_verifier(check_value, short)
+    assert result.verdict == "contradicted"
+    assert result.reason_code == "check_mismatch"
+
+
+def test_page_content_missing_or_invalid_threshold_is_undetermined():
+    assert evaluate_verifier(check("page.content", "1", {}, True), {}).reason_code == "missing_observation"
+    result = evaluate_verifier(check("page.content", "1", {"min_chars": 0}, True), {"visible_text": "A" * 100})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "invalid_verifier_parameters"
