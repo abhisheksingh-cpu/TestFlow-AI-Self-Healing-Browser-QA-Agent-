@@ -147,7 +147,8 @@ EXTRACT_JS = r"""
         href, locators, semanticRole, tagName: tag, componentType,
         accessibleName: accessibleName.slice(0, 100), description,
         state, context, options,
-        boundingBox: (() => { const r = el.getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height)}; })()
+        boundingBox: (() => { const r = el.getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height)}; })(),
+        isContentEditable: Boolean(el.isContentEditable)
       }
     });
   }
@@ -165,14 +166,25 @@ STRUCTURE_JS = r"""
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
   };
-  const take = (selector, kind, limit = 12) => [...document.querySelectorAll(selector)]
+  const all = (selector) => {
+    const found = [];
+    const visit = (root) => {
+      for (const el of root.querySelectorAll(selector)) {
+        found.push(el);
+        if (el.shadowRoot) visit(el.shadowRoot);
+      }
+    };
+    visit(document);
+    return found;
+  };
+  const take = (selector, kind, limit = 12) => all(selector)
     .filter(visible).slice(0, limit).map(el => ({
       kind,
       text: clean(el.innerText, kind === "table" ? 1200 : 500),
       label: clean(el.getAttribute("aria-label") || el.getAttribute("title")),
       role: clean(el.getAttribute("role"), 40)
     })).filter(x => x.text || x.label);
-  const tables = [...document.querySelectorAll("table,[role='table'],[role='grid']")]
+  const tables = all("table,[role='table'],[role='grid']")
     .filter(visible).slice(0, 8).map(table => {
       const allRows = [...table.querySelectorAll("tr,[role='row']")];
       const rows = allRows.slice(0, 30).map(row =>
@@ -195,14 +207,14 @@ STRUCTURE_JS = r"""
         truncated:allRows.length > 30 || hasWideRow || hasLongCell
       };
     });
-  const lists = [...document.querySelectorAll("ul,ol,[role='list']")]
+  const lists = all("ul,ol,[role='list']")
     .filter(visible).slice(0, 10).map(list => ({
       kind:"list",
       label:clean(list.getAttribute("aria-label")),
       items:[...list.querySelectorAll(":scope > li,:scope > [role='listitem']")]
         .slice(0, 30).map(item => clean(item.innerText, 220)).filter(Boolean)
     })).filter(x => x.items.length);
-  const cards = [...document.querySelectorAll("article,[itemtype*='Product'],[role='article']")]
+  const cards = all("article,[itemtype*='Product'],[role='article']")
     .filter(visible).slice(0, 30).map(card => ({
       kind:"card",
       label:clean(card.getAttribute("aria-label") || card.querySelector("h1,h2,h3,h4")?.innerText),
@@ -249,6 +261,7 @@ def parse_elements(raw: list[dict[str, Any]]) -> list[PageElement]:
             context=item.get("context", ""),
             options=item.get("options", []),
             bounding_box=item.get("boundingBox"),
+            is_contenteditable=item.get("isContentEditable", False),
         )
         for i, item in enumerate(raw, start=1)
     ]
