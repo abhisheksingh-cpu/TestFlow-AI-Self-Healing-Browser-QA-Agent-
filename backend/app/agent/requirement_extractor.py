@@ -21,7 +21,7 @@ _PLAIN_PATTERNS = (
     # without a model call.
     (re.compile(r"\b(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "page.text", "exact"),
     # An explicit destination URL is independently verifiable from browser state.
-    (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigates|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
+    (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
     # Unquoted headings and navigation targets only. Generic "title is X"
     # remains with the LLM compiler to avoid changing existing contract spans.
     (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
