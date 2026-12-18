@@ -189,6 +189,14 @@ class TestSuite(BaseModel):
 class CreateScheduleRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     suite_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+    @field_validator("name")
+    @classmethod
+    def trim_schedule_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Schedule name cannot be blank")
+        return value
     frequency: Literal["daily", "weekly"]
     time_utc: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     weekday: int | None = Field(default=None, ge=0, le=6)
