@@ -23,8 +23,6 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const [url, setUrl] = useState("");
   const [goal, setGoal] = useState("");
-  const [formError, setFormError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"agents" | "tests" | "bugs" | "screen">("screen");
   const [devTab, setDevTab] = useState<"console" | "network">("console");
@@ -125,7 +123,7 @@ export default function Home() {
         <div className="tf-session-list">
           <div className="tf-session-heading">Your sessions <span>☷</span></div>
           {recentRuns.map((run) => (
-            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => { setSelectedRun(run.id); setUrl(run.url); setGoal(""); setFormError(""); }}>
+            <button key={run.id} className={selectedRun === run.id ? "tf-session active" : "tf-session"} onClick={() => { setSelectedRun(run.id); setUrl(run.url); setGoal(""); }}>
               <span className="tf-session-title">{run.goal}</span><small>{run.status} · Web <span>{timeAgo(run.created_at)}</span></small>
             </button>
           ))}
