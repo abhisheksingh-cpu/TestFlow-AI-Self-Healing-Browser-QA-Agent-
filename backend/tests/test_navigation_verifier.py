@@ -14,25 +14,27 @@ def test_fastapi_final_page_title_is_verified_from_final_snapshot():
     assert result.evidence == "First Steps"
 
 
-def test_python_section_heading_is_verified_from_visible_page_text():
+def test_python_section_heading_is_verified_from_semantic_heading_inventory():
     result = verify_navigation_goal(
         "From the Python documentation home page, open the Tutorial and then open "
         "the section titled 'More Control Flow Tools'. Stop on that page.",
         url="https://docs.python.org/3/tutorial/controlflow.html",
         title="More Control Flow Tools",
         visible_text="More Control Flow Tools if Statements",
+        structures=[{"kind": "heading", "text": "More Control Flow Tools", "label": ""}],
     )
     assert result.applicable is True
     assert result.passed is True
 
 
-def test_mdn_guide_section_is_verified_from_final_page_text_and_anchor():
+def test_mdn_guide_section_is_verified_from_final_semantic_heading_and_anchor():
     result = verify_navigation_goal(
         "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. "
         "Stop on that article.",
         url="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide#grammar_and_types",
         title="JavaScript Guide - JavaScript | MDN",
         visible_text="JavaScript Guide Grammar and types Declarations",
+        structures=[{"kind": "heading", "text": "Grammar and types", "label": ""}],
     )
     assert result.applicable is True
     assert result.passed is True
