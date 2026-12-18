@@ -20,10 +20,7 @@ _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 # as part of the same assertion.
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
-    (re.compile(r"\b(?:page\s+)?title\s+(?:is|equals|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
     (re.compile(r"\b(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
-    (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
-    (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.text", "contains"),
 )
 
 @dataclass(frozen=True)
