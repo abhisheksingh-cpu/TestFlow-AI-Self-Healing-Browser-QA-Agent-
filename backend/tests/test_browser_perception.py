@@ -389,3 +389,59 @@ def test_intent_locator_cache_key_does_not_include_typed_or_secret_values():
     key = PlaywrightSession._intent_locator_key(element)
     assert "password-value" not in repr(key)
     assert "secret" not in repr(key)
+
+
+
+@pytest.mark.asyncio
+async def test_deterministic_text_input_verification_checks_exact_value_without_echoing_it():
+    from app.models.agent import PageElement
+
+    class Locator:
+        async def input_value(self, **_kwargs):
+            return "private-user-input"
+
+    class Page:
+        def on(self, *_args): pass
+
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    element = PageElement(ref=1, role="input", tag_name="input", input_type="text")
+    await session._verify_typed_control(Locator(), element, "private-user-input")
+
+
+@pytest.mark.asyncio
+async def test_deterministic_text_input_verification_rejects_mismatch_without_echoing_values():
+    from app.browser.base import ActionError
+    from app.models.agent import PageElement
+
+    class Locator:
+        async def input_value(self, **_kwargs):
+            return "different-value"
+
+    class Page:
+        def on(self, *_args): pass
+
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    element = PageElement(ref=1, role="input", tag_name="input", input_type="text")
+    with pytest.raises(ActionError, match="did not match"):
+        await session._verify_typed_control(Locator(), element, "sensitive-value")
+
+
+@pytest.mark.asyncio
+async def test_deterministic_checkbox_verification_checks_actual_checked_state():
+    from app.browser.base import ActionError
+    from app.models.agent import PageElement
+
+    class Locator:
+        async def is_checked(self, **_kwargs):
+            return False
+
+    class Page:
+        def on(self, *_args): pass
+
+    session = PlaywrightSession(Page(), Settings(_env_file=None))
+    element = PageElement(
+        ref=1, role="input", tag_name="input", input_type="checkbox",
+        component_type="checkbox",
+    )
+    with pytest.raises(ActionError, match="did not match"):
+        await session._verify_typed_control(Locator(), element, "checked")
