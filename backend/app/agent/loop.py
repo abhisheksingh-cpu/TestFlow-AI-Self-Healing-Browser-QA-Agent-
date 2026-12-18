@@ -55,6 +55,25 @@ class Recorder(Protocol):
 def _label(element: PageElement | None) -> str:
     return element.text if element else ""
 
+_VISUAL_GOAL = re.compile(
+    r"\b(?:visual(?:ly)?|layout|colour|color|screenshot|image|icon|chart|graph|diagram|"
+    r"alignment|overlap|position|spacing|font|design|pixel|rendered|appearance)\b",
+    re.IGNORECASE,
+)
+
+
+def _should_send_vision(goal: str, observation: Observation, enabled: bool) -> bool:
+    """Send screenshots to the model only when visual reasoning adds information.
+
+    Screenshots are still captured for the run timeline and evidence. This gate
+    only avoids attaching a large image to every DOM-rich planning request.
+    """
+    if not enabled:
+        return False
+    if _VISUAL_GOAL.search(goal):
+        return True
+    has_semantic_content = bool(observation.visible_text.strip() or observation.structures)
+    return not has_semantic_content and len(observation.elements) < 4
 
 def _step_command(action: AgentAction, element: PageElement | None) -> str:
     kinds = {"click":"CLICK", "type":"TYPE", "hover":"HOVER", "scroll":"SCROLL", "press_key":"PRESS_KEY", "navigate":"NAVIGATE", "done":"AI_ASSERTION", "report_bug":"AI_ASSERTION"}
@@ -219,6 +238,7 @@ class Agent:
                     "url": observation.url,
                     "title": observation.title,
                     "element_count": len(observation.elements),
+                    "vision_used": _should_send_vision(goal, observation, self._settings.use_vision),
                     "screenshot_url": shot_url,
                 },
             )
@@ -240,7 +260,7 @@ class Agent:
                     prompt,
                     observation,
                     self._llm,
-                    image_png=png if self._settings.use_vision else None,
+                    image_png=png if _should_send_vision(goal, observation, self._settings.use_vision) else None,
                     cache=self._cache,
                     cache_ttl=self._settings.llm_cache_ttl_seconds,
                     cache_namespace=f"{self._settings.llm_provider}",

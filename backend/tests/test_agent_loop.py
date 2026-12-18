@@ -1,6 +1,6 @@
 import json
 
-from app.agent.loop import Agent
+from app.agent.loop import Agent, _should_send_vision
 from app.config import Settings
 from app.llm.fake import FakeLLM
 from tests.fakes import (
@@ -315,3 +315,42 @@ async def test_unknown_action_outcome_is_terminal_and_never_replanned(tmp_path):
     assert len(agent._llm.prompts) == 1
     assert len(browser.performed) == 1
     assert recorder.steps[-1].status == "inconclusive"
+
+
+def test_adaptive_vision_skips_images_for_dom_rich_documentation_pages():
+    from app.models.agent import Observation
+
+    observation = Observation(
+        url="https://docs.example.dev/",
+        title="API Documentation",
+        elements=make_obs("Search", "Guides", "API reference").elements,
+        visible_text="API reference authentication endpoints request response examples " * 20,
+        structures=[{"type": "heading", "text": "Getting started"}],
+    )
+    assert _should_send_vision("Find the authentication guide", observation, enabled=True) is False
+
+
+def test_adaptive_vision_keeps_screenshots_for_visual_goals():
+    from app.models.agent import Observation
+
+    observation = Observation(
+        url="https://docs.example.dev/",
+        title="Charts",
+        elements=make_obs("Search", "Guides").elements,
+        visible_text="A page containing chart documentation and text.",
+    )
+    assert _should_send_vision("Check whether the chart is visually aligned", observation, enabled=True) is True
+
+
+def test_adaptive_vision_uses_screenshot_for_sparse_observations():
+    from app.models.agent import Observation
+
+    observation = Observation(url="https://app.example.dev/", title="Canvas", elements=[])
+    assert _should_send_vision("Inspect this page", observation, enabled=True) is True
+
+
+def test_adaptive_vision_respects_global_vision_disable():
+    from app.models.agent import Observation
+
+    observation = Observation(url="https://app.example.dev/", title="Canvas", elements=[])
+    assert _should_send_vision("Inspect the chart visually", observation, enabled=False) is False
