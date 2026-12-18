@@ -161,7 +161,8 @@ async def test_a_plan_is_cut_at_the_step_limit(tmp_path):
     )
     outcome = await run(agent, browser, max_steps=2)
     assert len(browser.performed) == 2
-    assert outcome.status == "failed" and "Step limit" in outcome.summary
+    assert outcome.status == "inconclusive" and "Step limit" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
 
 
 async def test_batching_is_off_by_default(tmp_path):
