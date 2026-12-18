@@ -29,7 +29,10 @@ def compiler_reply():
     })
 
 
-def client_for(tmp_path, replies, *, demo_mode=False):
+def client_for(
+    tmp_path, replies, *, demo_mode=False,
+    llm_timeout_seconds=150, llm_call_timeout_seconds=25,
+):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
@@ -38,6 +41,8 @@ def client_for(tmp_path, replies, *, demo_mode=False):
         allow_private_urls=True,
         use_vision=False,
         demo_mode=demo_mode,
+        llm_timeout_seconds=llm_timeout_seconds,
+        llm_call_timeout_seconds=llm_call_timeout_seconds,
     )
     app = create_app(
         settings=settings,
@@ -58,6 +63,31 @@ def register(client):
         "workspace_name": "Compiler tests",
     })
     assert response.status_code == 201, response.text
+
+
+def test_contract_draft_endpoint_uses_overall_llm_budget_not_single_call_timeout(tmp_path, monkeypatch):
+    import app.api.routes as routes
+
+    original = routes.compile_goal_draft
+    observed = {}
+
+    async def capture_timeout(**kwargs):
+        observed["timeout_seconds"] = kwargs["timeout_seconds"]
+        return await original(**kwargs)
+
+    monkeypatch.setattr(routes, "compile_goal_draft", capture_timeout)
+    with client_for(
+        tmp_path, [compiler_reply()],
+        llm_timeout_seconds=150, llm_call_timeout_seconds=25,
+    ) as client:
+        register(client)
+        response = client.post("/api/verification/contract-draft", json={
+            "url": "https://shop.example/checkout",
+            "goal": GOAL,
+        })
+
+    assert response.status_code == 200, response.text
+    assert observed["timeout_seconds"] == 150
 
 
 def test_contract_draft_endpoint_returns_unconfirmed_review_only_draft(tmp_path):
