@@ -774,3 +774,33 @@ async def test_journaled_click_applies_highlight_after_intent_and_before_dispatc
     await session.perform(action, element, None)
 
     assert events == ["probe", "intent", "highlight", "dispatch", "finish"]
+
+
+def test_network_diagnostics_capture_failed_requests_without_url_secrets():
+    from types import SimpleNamespace
+
+    class FakePage:
+        def on(self, *_args):
+            pass
+
+    session = PlaywrightSession(FakePage(), Settings())
+    failed = SimpleNamespace(
+        failure="net::ERR_CONNECTION_RESET",
+        resource_type="xhr",
+        method="GET",
+        url="https://user:password@example.com/api/private?token=secret#fragment",
+    )
+    response = SimpleNamespace(
+        status=503,
+        url="https://api.example.com/internal?api_key=secret",
+        request=SimpleNamespace(method="POST", resource_type="fetch"),
+    )
+
+    session._on_request_failed(failed)
+    session._on_response(response)
+    diagnostics = " ".join(session._issues)
+
+    assert "Request failed GET https://example.com (xhr): net::ERR_CONNECTION_RESET" in diagnostics
+    assert "HTTP 503 POST https://api.example.com (fetch)" in diagnostics
+    for secret in ("password", "/api/private", "token=secret", "api_key=secret", "fragment"):
+        assert secret not in diagnostics
