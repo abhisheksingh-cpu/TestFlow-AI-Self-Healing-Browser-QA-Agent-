@@ -148,7 +148,8 @@ async def test_agent_heals_after_a_failed_action(tmp_path):
 async def test_gives_up_after_heal_budget(tmp_path):
     agent, browser, rec, _ = build(tmp_path, [CLICK_1] * 5, FakeBrowser(fail_times=99), max_heal_attempts=2)
     outcome = await run(agent, browser)
-    assert outcome.status == "failed" and "could not recover" in outcome.summary
+    assert outcome.status == "inconclusive" and "could not recover" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
     assert len(rec.steps) == 3
 
 
@@ -209,7 +210,8 @@ async def test_repeated_action_replans_are_bounded(tmp_path):
 async def test_step_limit(tmp_path):
     agent, browser, _, _ = build(tmp_path, [CLICK_1, CLICK_2, CLICK_1])
     outcome = await run(agent, browser, max_steps=2)
-    assert outcome.status == "failed" and "Step limit" in outcome.summary
+    assert outcome.status == "inconclusive" and "Step limit" in outcome.summary
+    assert outcome.reason_code == "budget_exhausted"
 
 
 async def test_secrets_never_reach_storage_or_prompts(tmp_path):
@@ -260,7 +262,8 @@ async def test_rejected_action_stops_the_run_without_clicking(tmp_path):
     await wait_for_pending(gate)
     gate.resolve("run1", False)
     outcome = await task
-    assert outcome.status == "failed" and "rejected" in outcome.summary and browser.performed == []
+    assert outcome.status == "inconclusive" and "rejected" in outcome.summary and browser.performed == []
+    assert outcome.reason_code == "approval_rejected"
 
 
 async def test_safe_clicks_do_not_need_approval(tmp_path):
@@ -331,7 +334,8 @@ async def test_enter_submit_for_publication_goal_waits_for_approval(tmp_path):
     assert browser.performed == []
     gate.resolve("run1", False)
     outcome = await task
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
+    assert outcome.reason_code == "approval_rejected"
     assert browser.performed == []
     assert statuses == ["needs_approval", "running"]
 
@@ -606,7 +610,8 @@ async def test_repeated_redundant_navigation_stops_after_bounded_replans(tmp_pat
 
     outcome = await run(agent, browser, max_steps=10)
 
-    assert outcome.status == "failed"
+    assert outcome.status == "inconclusive"
+    assert outcome.reason_code == "budget_exhausted"
     assert "repeated attempts to navigate" in outcome.summary.lower()
     assert browser.performed == []
     assert recorder.steps == []
