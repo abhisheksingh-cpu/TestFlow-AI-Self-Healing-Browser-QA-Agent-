@@ -77,3 +77,19 @@ def test_terminal_completion_requires_an_applicable_verifier_and_same_run_eviden
     assert decision.reason_code == reason
     assert assessment.verdict == ("supported" if status == "passed" else "undetermined")
     assert assessment.evidence_refs == ([evidence_ref] if status == "passed" else [])
+
+
+
+def test_unresolved_agent_interruption_is_inconclusive_not_a_product_failure():
+    from app.agent.verdict import unresolved_requirement
+
+    for reason in ("budget_exhausted", "approval_rejected"):
+        assessment, decision = unresolved_requirement(
+            "goal:completion",
+            "Complete the requested browser workflow",
+            reason_code=reason,
+            explanation="The agent could not establish the requested outcome.",
+        )
+        assert assessment.verdict == "undetermined"
+        assert decision.status == "inconclusive"
+        assert decision.reason_code == reason
