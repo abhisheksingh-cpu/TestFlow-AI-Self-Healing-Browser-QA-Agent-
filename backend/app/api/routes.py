@@ -692,11 +692,17 @@ def _schedule_next_run(frequency: str, time_utc: str, weekday: int | None, after
     return candidate
 
 
+def _schedule_as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def _schedule_view(row: TestScheduleRow, suite_name: str) -> TestSchedule:
     return TestSchedule(
         id=row.id, suite_id=row.suite_id, suite_name=suite_name, name=row.name,
         frequency=row.frequency, time_utc=row.time_utc, weekday=row.weekday,
-        enabled=row.enabled, next_run_at=row.next_run_at, last_run_at=row.last_run_at,
+        enabled=row.enabled, next_run_at=_schedule_as_utc(row.next_run_at), last_run_at=_schedule_as_utc(row.last_run_at),
         last_execution_id=row.last_execution_id, created_at=row.created_at,
     )
 
@@ -756,7 +762,7 @@ async def update_schedule(
         if row is None:
             raise HTTPException(status_code=404, detail="Schedule not found")
         row.enabled = body["enabled"]
-        if row.enabled and row.next_run_at <= datetime.now(UTC):
+        if row.enabled and (_schedule_as_utc(row.next_run_at) or datetime.min.replace(tzinfo=UTC)) <= datetime.now(UTC):
             row.next_run_at = _schedule_next_run(row.frequency, row.time_utc, row.weekday)
         suite = await db.get(TestSuiteRow, row.suite_id)
         await db.commit()
