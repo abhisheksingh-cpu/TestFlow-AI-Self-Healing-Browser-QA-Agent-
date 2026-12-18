@@ -78,7 +78,7 @@ def test_extracts_explicit_navigation_page_and_section_targets():
     found = extract_requirements(goal)
     assert [(item.verifier_id, item.parameters["match"], item.expected) for item in found] == [
         ("page.title", "contains", "First Steps"),
-        ("page.text", "contains", "More Control Flow Tools"),
+        ("element.text", "contains", "More Control Flow Tools"),
     ]
 
 
@@ -88,7 +88,9 @@ def test_extracts_mdn_guide_section_target_without_requiring_document_title():
         "Stop on that article."
     )
     assert len(found) == 1
-    assert found[0].verifier_id == "page.text"
+    assert found[0].verifier_id == "element.text"
+    assert found[0].verifier_version == "2"
+    assert found[0].parameters == {"match": "exact", "role": "heading", "accessible_name": "Grammar and types"}
     assert found[0].expected == "Grammar and types"
 
 
@@ -98,8 +100,8 @@ def test_navigation_target_extraction_rejects_negated_or_ambiguous_targets():
 
 
 @pytest.mark.parametrize("goal, expected, verifier_id", [
-    ("Click Writing tests and verify that the page heading is Writing tests.", "Writing tests", "page.text"),
-    ("Navigate to the section titled Writing tests and stop there.", "Writing tests", "page.text"),
+    ("Click Writing tests and verify that the page heading is Writing tests.", "Writing tests", "element.text"),
+    ("Navigate to the section titled Writing tests and stop there.", "Writing tests", "element.text"),
     ("Open the page titled First Steps and verify the heading contains First Steps.", "First Steps", "page.title"),
 ])
 def test_extracts_unquoted_navigation_targets(goal, expected, verifier_id):
@@ -142,7 +144,7 @@ def test_extracts_quoted_exact_heading_and_explicit_destination_url():
     found = extract_requirements(goal)
     assert [(item.verifier_id, item.parameters["match"], item.expected) for item in found] == [
         ("page.url", "exact", "https://playwright.dev/docs/writing-tests"),
-        ("page.text", "exact", "Writing tests"),
+        ("element.text", "exact", "Writing tests"),
     ]
 
 
@@ -166,6 +168,6 @@ async def test_contract_draft_keeps_url_and_quoted_heading_without_a_provider():
         for item in draft.requirements if item.check is not None
     }
     assert ("page.url", "https://playwright.dev/docs/writing-tests") in checks
-    assert ("page.text", "Writing tests") in checks
+    assert ("element.text", "Writing tests") in checks
     assert any(item.support == "unsupported" for item in draft.requirements)
     assert verify_contract_hash(draft)
