@@ -411,3 +411,20 @@ def test_stale_ref_never_rebinds_by_position_or_unrelated_context():
         reasoning="The target is near the top right",
     )
     assert _resolve_element_by_label(action, observation) is None
+
+
+async def test_successful_loop_step_screenshot_captures_the_post_action_page(tmp_path):
+    class ChangingScreenshotBrowser(FakeBrowser):
+        async def screenshot(self):
+            return f"page-state-{len(self.performed)}".encode()
+
+    browser = ChangingScreenshotBrowser([make_obs("Continue")])
+    agent, browser, recorder = build(tmp_path, [CLICK_1, DONE], browser)
+
+    await run(agent, browser)
+
+    step_one_images = [png for index, png in recorder.screenshots if index == 1]
+    assert step_one_images[0] == b"page-state-0"
+    assert step_one_images[-1] == b"page-state-1"
+    assert recorder.steps[0].screenshot_url == "/shot/1"
+    assert recorder.steps[0].url == browser.url
