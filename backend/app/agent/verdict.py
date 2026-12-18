@@ -22,6 +22,7 @@ INCONCLUSIVE_REASONS = {
     "conflicting_evidence",
     "zero_requirements",
     "approval_rejected",
+    "access_not_provided",
 }
 
 
