@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
-import RunView from "@/components/RunView";
+import RunWorkspace from "@/components/RunWorkspace";
 import StatusBadge from "@/components/StatusBadge";
 import { useRuns } from "@/hooks/useRuns";
 import { useRunStream } from "@/hooks/useRunStream";
@@ -50,7 +50,7 @@ function SessionsContent() {
       </div>
       {selected && <section className="tf-mo-selected-run">
         <div className="tf-mo-selected-run-heading"><h2>Session details</h2><button type="button" onClick={() => setSelected(null)}>Close</button></div>
-        <RunView state={state} />
+        <RunWorkspace state={state} />
         {state.connection === "closed" && !state.status && <p role="alert" className="tf-mo-inline-error">TestFlow could not load the saved event history for this session.</p>}
       </section>}
     </main>
