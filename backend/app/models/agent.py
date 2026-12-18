@@ -123,6 +123,7 @@ class StepRecord(BaseModel):
     command: str = ""
     target_details: dict[str, Any] = Field(default_factory=dict)
     execution_ms: int = 0
+    locator_cache_hit: bool = False
 
 
 class BugInfo(BaseModel):
