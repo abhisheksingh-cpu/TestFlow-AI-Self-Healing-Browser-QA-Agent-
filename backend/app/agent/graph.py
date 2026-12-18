@@ -1075,17 +1075,15 @@ class GraphAgent(Agent):
                     evidence = table_inventory_evidence(observation)
                     if evidence is None:
                         report_error = "The verified table inventory has no usable header evidence."
-            elif action.action == "done" and is_read_only_goal(state["goal"]):
-                has_control_scope = bool(re.search(
-                    r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
-                    state["goal"],
-                    re.IGNORECASE,
-                ))
-                verifier_applicable = has_control_scope
-                if verifier_applicable:
-                    report_error = verify_read_only_report(
-                        action.summary, Observation.model_validate(state["observation"]), state["goal"]
-                    )
+            elif action.action == "done" and is_read_only_goal(state["goal"]) and re.search(
+                r"\b(?:inputs?|text\s+fields?|form\s+fields?|form\s+controls?|buttons?)\b",
+                state["goal"],
+                re.IGNORECASE,
+            ):
+                verifier_applicable = True
+                report_error = verify_read_only_report(
+                    action.summary, Observation.model_validate(state["observation"]), state["goal"]
+                )
 
             elif action.action == "done":
                 navigation_result = verify_navigation_goal(
