@@ -76,7 +76,7 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
 
     def normalized(value: str) -> str:
         import re
-        return " ".join(re.findall(r"[\\w]+", (value or "").casefold()))
+        return " ".join(re.findall(r"[\w]+", (value or "").casefold()))
 
     def compatible(element: Any) -> bool:
         if action.action == "type":
@@ -142,7 +142,7 @@ def _resolve_element_by_label(action: AgentAction, observation: Observation) -> 
         for label in labels(element):
             if len(label) < 2:
                 continue
-            pattern = rf"(?<![\\w]){re.escape(label)}(?![\\w])"
+            pattern = rf"(?<![\w]){re.escape(label)}(?![\w])"
             if re.search(pattern, context):
                 matches.append(element)
                 break
