@@ -89,7 +89,7 @@ export default function FindingsPage() {
                   <div className="tf-findings-status" aria-hidden="true">◌</div>
                   <div className="tf-findings-main"><strong>{test.goal}</strong><a href={test.url} target="_blank" rel="noreferrer">{test.url}</a><small>{test.total_runs} runs · latest {dateLabel(test.latest_at)}</small>{test.reproduction_source_run_id && (reproductionHistory[test.reproduction_source_run_id] ?? []).length > 0 && <p>{reproductionHistory[test.reproduction_source_run_id].length} independent reproduction(s) · latest: {reproductionHistory[test.reproduction_source_run_id][0].verdict.replaceAll("_", " ")}</p>}</div>
                   <div className="tf-findings-rate"><strong>{rate(test.pass_rate)}</strong><small>pass rate</small></div>
-                  <button className="tf-findings-open" type="button" disabled={reproducing === `flaky:${test.key}`} disabled={!test.reproduction_source_run_id} onClick={() => test.reproduction_source_run_id && void reproduce(`flaky:${test.key}`, test.reproduction_source_run_id)}>{reproducing === `flaky:${test.key}` ? "Starting…" : "Reproduce independently"}</button>
+                  <button className="tf-findings-open" type="button" disabled={reproducing === `flaky:${test.key}` || !test.reproduction_source_run_id} onClick={() => test.reproduction_source_run_id && void reproduce(`flaky:${test.key}`, test.reproduction_source_run_id)}>{reproducing === `flaky:${test.key}` ? "Starting…" : "Reproduce independently"}</button>
                 </article>)}
               </div> : <div className="tf-findings-empty"><strong>No flaky test signals detected</strong><p>Run the same test more than once to start detecting inconsistent outcomes.</p></div>}
             </section>
