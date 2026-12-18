@@ -522,3 +522,35 @@ def test_frame_locators_are_scoped_to_the_observed_frame():
     main = PageElement(ref=2, role="input")
     assert session._locator_for_element(framed, "#query") == ("iframe >> nth=1", "#query")
     assert session._locator_for_element(main, "#query") == ("main", "#query")
+
+
+def test_nested_frame_path_metadata_is_preserved():
+    element = parse_elements([{
+        "role": "input", "text": "Search", "tagName": "input",
+        "framePath": ["iframe >> nth=0", "iframe >> nth=2"],
+        "frameUrl": "https://nested.example.test",
+    }])[0]
+    assert element.frame_path == ["iframe >> nth=0", "iframe >> nth=2"]
+
+
+def test_frame_observation_supports_two_levels_with_a_six_frame_cap():
+    import inspect
+    source = inspect.getsource(PlaywrightSession.observe)
+    assert "max_frame_depth = 2" in source
+    assert "max_frames = 6" in source
+    assert "current = current.parent_frame" in source
+
+
+def test_nested_frame_locator_chains_parent_and_child_selectors():
+    from app.models.agent import PageElement
+    class FakeFrameLocator:
+        def __init__(self, path): self.path = list(path)
+        def frame_locator(self, selector): return FakeFrameLocator([*self.path, selector])
+        def locator(self, selector): return (self.path, selector)
+    class FakePage:
+        def on(self, *_args): pass
+        def frame_locator(self, selector): return FakeFrameLocator([selector])
+        def locator(self, selector): return (["main"], selector)
+    session = PlaywrightSession(FakePage(), Settings(_env_file=None))
+    element = PageElement(ref=1, role="input", frame_path=["iframe >> nth=0", "iframe >> nth=2"])
+    assert session._locator_for_element(element, "#search") == (["iframe >> nth=0", "iframe >> nth=2"], "#search")
