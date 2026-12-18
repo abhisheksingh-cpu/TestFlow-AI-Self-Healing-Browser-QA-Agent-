@@ -416,3 +416,16 @@ class RunCommentRow(WorkspaceOwned, Base):
     author_email: Mapped[str] = mapped_column(String(320))
     body: Mapped[str] = mapped_column(String(4000))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ReproductionLinkRow(WorkspaceOwned, Base):
+    """Workspace-owned link between an original run and a fresh reproduction."""
+
+    __tablename__ = "run_reproductions"
+    __table_args__ = (UniqueConstraint("reproduction_run_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source_run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    reproduction_run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

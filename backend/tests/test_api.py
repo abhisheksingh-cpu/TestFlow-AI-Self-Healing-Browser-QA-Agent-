@@ -473,3 +473,26 @@ def test_account_preferences_require_authentication_and_validate_shape(tmp_path)
         client.cookies.set("testflow_session", registered.cookies["testflow_session"], domain="testserver", path="/")
         assert client.put("/api/auth/preferences", json={"secrets": {"password": "not-allowed"}}).status_code == 422
         assert client.put("/api/auth/preferences", json={"profile": [], "preferences": {}}).status_code == 422
+
+
+def test_independent_reproduction_is_persisted_and_linked_to_source_run(tmp_path):
+    with api(tmp_path, [CLICK_1, DONE]) as client:
+        source_response = client.post("/api/runs", json=GOAL)
+        assert source_response.status_code == 202
+        source_id = source_response.json()["run_id"]
+        source = wait_until_finished(client, source_id)
+        assert source["status"] == "inconclusive"
+
+        created = client.post(f"/api/runs/{source_id}/reproductions")
+        assert created.status_code == 202
+        reproduction_id = created.json()["reproduction_run_id"]
+        assert created.json()["source_run_id"] == source_id
+        wait_until_finished(client, reproduction_id)
+
+        history = client.get(f"/api/runs/{source_id}/reproductions")
+        assert history.status_code == 200
+        payload = history.json()
+        assert payload["source_run_id"] == source_id
+        assert len(payload["reproductions"]) == 1
+        assert payload["reproductions"][0]["reproduction_run_id"] == reproduction_id
+        assert payload["reproductions"][0]["verdict"] == "inconclusive"

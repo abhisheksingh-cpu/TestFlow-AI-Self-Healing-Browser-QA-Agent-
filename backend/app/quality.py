@@ -54,6 +54,7 @@ def build_quality_insights(runs) -> dict:
             "latest_status": items[0].status,
             "latest_at": items[0].created_at.isoformat(),
             "statuses": [r.status for r in finished],
+            "reproduction_source_run_id": next((r.id for r in items if r.status in {"failed", "error", "inconclusive"}), None),
         })
     tests.sort(key=lambda item: (item["flaky"], item["completed_runs"], item["latest_at"]), reverse=True)
     failures = [
@@ -72,3 +73,16 @@ def build_quality_insights(runs) -> dict:
         "tests": tests[:12],
         "note": "Flakiness is a signal, not proof of a product defect. Based on the latest stored runs available.",
     }
+
+
+def classify_reproduction(source_status: str, source_reason: str | None, reproduction_status: str, reproduction_reason: str | None) -> str:
+    """Compare terminal outcomes conservatively; matching failure codes are required."""
+    if reproduction_status in {"queued", "running", "needs_approval", "needs_credentials"}:
+        return "pending"
+    if source_status in {"failed", "error"} and reproduction_status in {"failed", "error"}:
+        if source_reason and reproduction_reason and source_reason == reproduction_reason:
+            return "reproduced"
+        return "inconclusive"
+    if source_status in {"failed", "error"} and reproduction_status == "passed":
+        return "not_reproduced"
+    return "inconclusive"

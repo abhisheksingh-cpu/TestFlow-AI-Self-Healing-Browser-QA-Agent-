@@ -25,7 +25,7 @@ from app.codegen.script import generate_script, script_filename
 from app.db.repository import RunRepository
 from app.db.tables import (
     ActivityRow, RunCommentRow, current_workspace_id, current_actor_id,
-    ContractReviewDraftRow, ContractConfirmationRow, TestScheduleRow,
+    ContractReviewDraftRow, ContractConfirmationRow, TestScheduleRow, ReproductionLinkRow, RunRow,
 )
 from app.audit import record_activity
 from sqlalchemy import select
@@ -787,6 +787,46 @@ async def delete_schedule(
         await db.commit()
     await record_activity(request.app.state.sessions, "schedule_deleted", details={"schedule_id": schedule_id})
 
+
+from app.quality import classify_reproduction as _reproduction_verdict
+
+
+@router.post("/runs/{source_run_id}/reproductions", status_code=202, dependencies=[Depends(rate_limit)])
+async def create_run_reproduction(source_run_id: RunId, request: Request, manager: RunManager = Depends(get_manager), repo: RunRepository = Depends(get_repo)) -> dict:
+    """Start a fresh, credential-free run and persist its relationship to the source failure."""
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(status_code=403, detail="Independent reproduction is unavailable in replay demo mode")
+    source = await repo.get_run(source_run_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source run not found")
+    if source.status not in {"failed", "error", "inconclusive"}:
+        raise HTTPException(status_code=409, detail="Only a completed failed or inconclusive run can be reproduced")
+    try:
+        reproduction_run_id = await manager.start_run(CreateRunRequest(url=source.url, goal=source.goal, max_steps=15, credentials=None))
+    except UrlNotAllowedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    link = ReproductionLinkRow(id=uuid.uuid4().hex, source_run_id=source_run_id, reproduction_run_id=reproduction_run_id, created_by_user_id=current_actor_id.get())
+    async with request.app.state.sessions() as db:
+        db.add(link)
+        await db.commit()
+    await record_activity(request.app.state.sessions, "run_reproduction_started", details={"source_run_id": source_run_id, "reproduction_run_id": reproduction_run_id})
+    return {"id": link.id, "source_run_id": source_run_id, "reproduction_run_id": reproduction_run_id, "status": "pending"}
+
+
+@router.get("/runs/{source_run_id}/reproductions")
+async def list_run_reproductions(source_run_id: RunId, request: Request, repo: RunRepository = Depends(get_repo)) -> dict:
+    source = await repo.get_run(source_run_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source run not found")
+    async with request.app.state.sessions() as db:
+        rows = (await db.execute(select(ReproductionLinkRow, RunRow).join(RunRow, RunRow.id == ReproductionLinkRow.reproduction_run_id).where(ReproductionLinkRow.source_run_id == source_run_id).order_by(ReproductionLinkRow.created_at.desc()).limit(20))).all()
+    results = []
+    for link, run in rows:
+        reason = (run.metrics or {}).get("reason_code")
+        results.append({"id": link.id, "source_run_id": source_run_id, "reproduction_run_id": run.id, "status": run.status, "verdict": _reproduction_verdict(source.status, source.reason_code, run.status, reason), "reason_code": reason, "summary": run.summary, "created_at": link.created_at.isoformat(), "finished_at": run.finished_at.isoformat() if run.finished_at else None})
+    return {"source_run_id": source_run_id, "reproductions": results}
 
 @router.get("/quality/insights")
 async def quality_insights(

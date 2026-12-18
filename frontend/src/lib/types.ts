@@ -93,7 +93,9 @@ export interface QualityTestSignal {
   latest_status: RunStatus;
   latest_at: string;
   statuses: RunStatus[];
+  reproduction_source_run_id?: string | null;
 }
+export interface ReproductionHistoryItem { id: string; source_run_id: string; reproduction_run_id: string; status: RunStatus; verdict: "pending" | "reproduced" | "not_reproduced" | "inconclusive"; reason_code: string | null; summary: string | null; created_at: string; finished_at: string | null; }
 export interface QualityInsights {
   analyzed_runs: number;
   completed_runs: number;
