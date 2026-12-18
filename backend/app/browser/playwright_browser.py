@@ -284,9 +284,13 @@ class PlaywrightSession:
                 locator = self._page.locator(candidate)
                 try:
                     if await locator.count() != 1:
+                        if candidate == cached_selector:
+                            self._forget_intent_locator(element, candidate)
                         probe_errors.append(f"{candidate}: expected exactly one match")
                         continue
                     if not await locator.is_visible() or not await locator.is_enabled():
+                        if candidate == cached_selector:
+                            self._forget_intent_locator(element, candidate)
                         probe_errors.append(f"{candidate}: target is hidden or disabled")
                         continue
                     if action.action == "click":
@@ -519,12 +523,18 @@ class PlaywrightSession:
             try:
                 count = await target.count()
                 if count != 1:
+                    if selector == cached_selector:
+                        self._forget_intent_locator(element, selector)
                     errors.append(f"{selector}: expected exactly one match, found {count}")
                     continue
                 if not await target.is_visible():
+                    if selector == cached_selector:
+                        self._forget_intent_locator(element, selector)
                     errors.append(f"{selector}: target is hidden")
                     continue
                 if not await target.is_enabled():
+                    if selector == cached_selector:
+                        self._forget_intent_locator(element, selector)
                     errors.append(f"{selector}: target is disabled")
                     continue
                 if preflight_click:
