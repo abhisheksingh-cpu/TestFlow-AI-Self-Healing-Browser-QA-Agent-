@@ -135,3 +135,10 @@ export interface RuntimeSettings {
 export const fetchAccountSettings = () => requestJson<RuntimeSettings>("/api/auth/settings");
 export const renameWorkspace = (name: string) => requestJson<{workspace: AccountSession["workspace"]}>("/api/auth/workspace", { ...jsonPost({ name }), method: "PATCH" });
 export const changeAccountPassword = (current_password: string, new_password: string) => requestJson<{updated: boolean}>("/api/auth/password", jsonPost({ current_password, new_password }));
+
+
+export interface TestSchedule { id: string; name: string; target_type: "test" | "suite"; target_id: string; target_name: string; interval_minutes: number; enabled: boolean; next_run_at: string; last_run_at: string | null; last_execution_id: string | null; created_at: string; }
+export const listSchedules = () => requestJson<TestSchedule[]>("/api/schedules");
+export const createSchedule = (body: { name: string; target_type: "test" | "suite"; target_id: string; interval_minutes: number }) => requestJson<TestSchedule>("/api/schedules", jsonPost(body));
+export const updateSchedule = (id: string, body: { name?: string; interval_minutes?: number; enabled?: boolean }) => requestJson<TestSchedule>(`/api/schedules/${encodeURIComponent(id)}`, { method: "PATCH", ...jsonPost(body) });
+export const deleteSchedule = (id: string) => send(`/api/schedules/${encodeURIComponent(id)}`, { method: "DELETE" });
