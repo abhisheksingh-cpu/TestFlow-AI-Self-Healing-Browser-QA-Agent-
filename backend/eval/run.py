@@ -133,8 +133,10 @@ async def main() -> None:
     parser.add_argument("--cache", action="store_true", help="use reply cache; skews latency numbers")
     parser.add_argument("--cassette", default="")
     parser.add_argument("--cassette-mode", default="auto", choices=["auto", "record", "replay"])
-    parser.add_argument("--delay", type=float, default=2.0 if "public" in __import__("sys").argv else 0.0)
+    parser.add_argument("--delay", type=float, default=None)
     args = parser.parse_args()
+    if args.delay is None:
+        args.delay = 2.0 if args.suite == "public" else 0.0
 
     settings = Settings(
         use_vision=args.vision,
