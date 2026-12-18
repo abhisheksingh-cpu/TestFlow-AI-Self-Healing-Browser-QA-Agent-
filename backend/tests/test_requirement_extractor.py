@@ -109,7 +109,7 @@ def test_extracts_unquoted_navigation_targets(goal, expected, verifier_id):
     assert any(item.expected == expected and item.verifier_id == verifier_id for item in found)
 
 
-def test_unquoted_navigation_target_is_used_by_independent_final_verifier():
+def test_navigation_verifier_does_not_accept_visible_sidebar_text_as_heading():
     from app.agent.navigation_verifier import verify_navigation_goal
 
     result = verify_navigation_goal(
@@ -119,7 +119,8 @@ def test_unquoted_navigation_target_is_used_by_independent_final_verifier():
         visible_text="Writing tests Writing tests",
     )
     assert result.applicable is True
-    assert result.passed is True
+    assert result.passed is False
+    assert "missing_observation" in (result.error or "")
 
 
 def test_unquoted_target_does_not_accept_wrong_final_heading():
