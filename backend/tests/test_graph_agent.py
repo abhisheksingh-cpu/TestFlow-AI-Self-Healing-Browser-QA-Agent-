@@ -669,3 +669,20 @@ async def test_login_wall_pauses_and_resumes_with_transient_credentials(tmp_path
     assert browser.performed[0] == ("type", 1, "never-store-this")
     assert outcome.status in {"passed", "inconclusive"}
     assert all("never-store-this" not in str(data) for _, data in recorder.events)
+
+
+async def test_graph_step_persists_browser_action_verification(tmp_path):
+    class VerifiedFakeBrowser(FakeBrowser):
+        async def perform(self, action, element, value):
+            result = await super().perform(action, element, value)
+            result.verified = True
+            result.verification = "Control state matches the requested value."
+            return result
+
+    browser = VerifiedFakeBrowser([make_obs("Email", "Password", "Sign up")])
+    agent, browser, recorder, _ = build(tmp_path, [TYPE_1, DONE], browser)
+
+    await run(agent, browser)
+
+    assert recorder.steps[0].action_verified is True
+    assert recorder.steps[0].verification_summary == "Control state matches the requested value."
