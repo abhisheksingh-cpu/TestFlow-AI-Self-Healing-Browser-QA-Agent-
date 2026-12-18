@@ -87,3 +87,16 @@ def test_judge_helpers():
     assert parse_verdict('{"supported": true, "reason": "ok"}')["supported"] is True
     assert parse_verdict("```json\n" + json.dumps({"supported": False}) + "\n```")["supported"] is False
     assert parse_verdict("not json")["supported"] is None
+
+
+def test_objective_public_checks_do_not_require_agent_status_claim():
+    expect = {"url_contains": "/tutorial/controlflow.html", "title_contains": "More Control Flow Tools"}
+    checks = evaluate(
+        expect,
+        outcome("inconclusive"),
+        "",
+        final_url="https://docs.python.org/3/tutorial/controlflow.html",
+        page_title="4. More Control Flow Tools — Python documentation",
+    )
+    assert checks == {"url_contains": True, "title_contains": True}
+    assert flags(expect, outcome("inconclusive"), checks) == ["false_failure"]

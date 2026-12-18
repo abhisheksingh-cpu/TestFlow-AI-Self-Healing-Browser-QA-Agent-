@@ -5,7 +5,6 @@
     "goal": "From the Python documentation home page, open the Tutorial and then open the section titled 'More Control Flow Tools'. Stop on that page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/3/tutorial/controlflow.html",
       "title_contains": "More Control Flow Tools",
       "page_contains_all": ["More Control Flow Tools", "if Statements"]
@@ -17,7 +16,6 @@
     "goal": "Open the FastAPI Tutorial and navigate to the page titled 'First Steps'. Stop when the First Steps tutorial is visible.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/tutorial/first-steps/",
       "title_contains": "First Steps",
       "page_contains": "FastAPI"
@@ -29,7 +27,6 @@
     "goal": "Open the Playwright documentation and navigate to its introduction or installation documentation page. Stop on the documentation page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/docs/intro",
       "page_contains": "Playwright"
     }
@@ -40,7 +37,6 @@
     "goal": "Open the Learn section of the React documentation and stop on its Quick Start or learning landing page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/learn",
       "page_contains": "Your First Component"
     }
@@ -51,7 +47,6 @@
     "goal": "Navigate through MDN's JavaScript documentation to the guide section 'Grammar and types'. Stop on that article.",
     "max_steps": 12,
     "expect": {
-      "status": "passed",
       "url_contains": "/Web/JavaScript/Guide/Grammar_and_types",
       "title_contains": "Grammar and types",
       "page_contains": "Declarations"
@@ -63,7 +58,6 @@
     "goal": "Open the Vite Guide and navigate to its Getting Started page. Stop on the guide page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/guide/",
       "title_contains": "Getting Started",
       "page_contains": "Vite"
@@ -75,7 +69,6 @@
     "goal": "Open the TypeScript documentation and navigate to the documentation landing page or TypeScript Handbook. Stop there.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/docs/",
       "page_contains": "TypeScript"
     }
@@ -86,7 +79,6 @@
     "goal": "Open the GitHub Actions documentation from GitHub Docs and stop on the GitHub Actions overview page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/en/actions",
       "page_contains": "GitHub Actions"
     }
@@ -97,7 +89,6 @@
     "goal": "Open the PostgreSQL documentation Tutorial and navigate to the tutorial overview page. Stop there.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/docs/current/tutorial.html",
       "page_contains": "Getting Started"
     }
@@ -108,7 +99,6 @@
     "goal": "Use the Wikipedia search field to search for 'Artificial intelligence' and open the matching encyclopedia article. Stop on the article page.",
     "max_steps": 10,
     "expect": {
-      "status": "passed",
       "url_contains": "/wiki/Artificial_intelligence",
       "title_contains": "Artificial intelligence",
       "page_contains": "Artificial intelligence"

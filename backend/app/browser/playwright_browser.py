@@ -143,10 +143,25 @@ class PlaywrightSession:
 
     async def open(self, url: str) -> None:
         await self._assert_action_authority()
-        try:
-            await self._page.goto(url, timeout=self._settings.page_timeout_ms, wait_until="domcontentloaded")
-        except PlaywrightError as exc:
-            raise ActionError(f"Could not open {url}: {_first_line(exc)}") from exc
+        # A top-level GET navigation is safe to retry once when a remote docs
+        # host is transiently slow. Keep the retry bounded; never retry actions.
+        last_error = None
+        for attempt in range(2):
+            try:
+                await self._page.goto(
+                    url, timeout=self._settings.page_timeout_ms, wait_until="domcontentloaded"
+                )
+                last_error = None
+                break
+            except PlaywrightError as exc:
+                last_error = exc
+                message = str(exc).casefold()
+                is_timeout = "timeout" in message or "timed out" in message
+                if attempt == 0 and is_timeout:
+                    continue
+                raise ActionError(f"Could not open {url}: {_first_line(exc)}") from exc
+        if last_error is not None:
+            raise ActionError(f"Could not open {url}: {_first_line(last_error)}") from last_error
         await self._settle()
 
     async def _evaluate_after_navigation(self, script: str, *args):
