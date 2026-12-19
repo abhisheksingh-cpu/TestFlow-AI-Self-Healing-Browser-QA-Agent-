@@ -139,7 +139,7 @@ async def compile_goal_draft(
     # Ordered-list indices are formatting, not test requirements. Remove
     # their numeric markers from coverage so a following supported clause
     # does not leave a one-character unsupported fragment (for example "2.").
-    for match in re.finditer(r"(?<!\\w)\\d+\\.(?=\\s)", goal):
+    for match in re.finditer(r"(?<!\w)\d+\.(?=\s)", goal):
         ignored_spans.append((match.start(), match.end()))
 
     # Reporting instructions describe the desired response, not an application
