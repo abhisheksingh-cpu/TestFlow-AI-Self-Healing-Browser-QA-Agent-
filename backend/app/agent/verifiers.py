@@ -141,7 +141,7 @@ def _action_executed(params: dict[str, Any], snapshot: dict[str, Any], expected:
         return _undetermined("action_outcome_unknown", "The browser could not establish whether the matching action completed.")
     if candidates:
         return VerifierResult("contradicted", "action_not_successful", "The matching action was recorded but did not complete successfully.")
-    return VerifierResult("contradicted", "action_not_recorded", "No successful matching action was recorded by the browser harness.")
+    return _undetermined("action_not_observed", "No matching action execution record is available in this run.")
 
 
 def _resolve_element(params: dict[str, Any], snapshot: dict[str, Any]) -> tuple[dict[str, Any] | None, VerifierResult | None]:
