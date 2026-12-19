@@ -312,7 +312,7 @@ class GraphAgent(Agent):
             index=state["step_index"],
             action=action.action,
             element_ref=action.element_ref,
-            element_label=element.text if element else "",
+            element_label=(element.accessible_name or element.text) if element else "",
             element_role=element.role if element else "",
             value_display=action.value,
             reasoning=action.reasoning,
