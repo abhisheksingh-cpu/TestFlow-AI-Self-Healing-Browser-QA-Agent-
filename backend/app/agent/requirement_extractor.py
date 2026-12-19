@@ -18,6 +18,7 @@ _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
     (re.compile(r"\b(?:the\s+)?(?:introductory\s+)?(?:documentation\s+)?content\s+(?:(?:is|appears|becomes)\s+(?:successfully\s+)?(?:displayed|visible|shown)|(?:must|should)\s+be\s+(?:visible|displayed|shown))\b", re.IGNORECASE), "page.content", "present"),
+    (re.compile(r"\\b(?:the\\s+)?"+_QUOTED+r"\\s+click\\s+action\\s+(?:must|should)\\s+be\\s+successfully\\s+executed\\b", re.IGNORECASE), "action.executed", "present"),
     (re.compile(rf"\b(?:verify\s+that\s+)?click(?:ing)?\s+(?:on\s+)?(?:the\s+)?{_QUOTED}(?:\s+(?P<target_kind>link|button)(?:\s+or\s+(?:link|button))?)?(?:\s+navigates?\b[^.;\n]*)?", re.IGNORECASE), "action.executed", "present"),
     # Unquoted title assertions are supported only when a clause boundary makes
     # the expected value unambiguous.
