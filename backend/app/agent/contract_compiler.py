@@ -169,7 +169,7 @@ async def compile_goal_draft(
             requirement_id=f"req-{len(requirements) + 1}",
             source_spans=(SourceSpan(start=item.start, end=item.end),),
             source_text=goal[item.start:item.end],
-            kind="outcome",
+            kind="action" if item.verifier_id == "action.executed" else "outcome",
             origin="explicit",
             check=check,
             support=support,
