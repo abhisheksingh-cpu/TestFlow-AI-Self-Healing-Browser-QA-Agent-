@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 
 from app.api.auth import require_api_key
-from app.db.tables import WorkflowRow
+from app.db.tables import WorkflowRow, RunRow, ExplorationRow
 from app.knowledge import (
     ApplicationElementRow, ApplicationNavigationRow, ApplicationObservationRow,
     ApplicationPageRow, ApplicationRow, ApplicationWorkflowRow,
@@ -71,6 +71,9 @@ async def ingest_observation(app_id: str, request: Request):
     source = body.get("source", "manual")
     if source not in SOURCES:
         raise HTTPException(422, "source must be run, exploration, recording or manual")
+    source_ref = _bounded_text(body.get("source_ref", ""), 64, "source_ref")
+    if source != "manual" and not source_ref:
+        raise HTTPException(422, "source_ref is required for run, exploration and recording observations")
     try:
         page_url = normalize_page_url(str(body.get("page_url", "")))
     except ValueError as exc:
@@ -114,6 +117,18 @@ async def ingest_observation(app_id: str, request: Request):
         app = await _application(db, app_id)
         if normalize_origin(page_url) != app.origin:
             raise HTTPException(422, "Observed page must belong to the registered application origin")
+        if source == "run":
+            provenance = (await db.execute(select(RunRow).where(RunRow.id == source_ref))).scalar_one_or_none()
+            if provenance is None or normalize_origin(provenance.url) != app.origin:
+                raise HTTPException(422, "Run provenance is missing or belongs to another application")
+        elif source == "exploration":
+            provenance = (await db.execute(select(ExplorationRow).where(ExplorationRow.id == source_ref))).scalar_one_or_none()
+            if provenance is None or normalize_origin(provenance.url) != app.origin:
+                raise HTTPException(422, "Exploration provenance is missing or belongs to another application")
+        elif source == "recording":
+            provenance = (await db.execute(select(WorkflowRow).where(WorkflowRow.id == source_ref))).scalar_one_or_none()
+            if provenance is None or normalize_origin(provenance.origin) != app.origin:
+                raise HTTPException(422, "Recording provenance is missing or belongs to another application")
         page = (await db.execute(select(ApplicationPageRow).where(
             ApplicationPageRow.application_id == app_id, ApplicationPageRow.page_url == page_url
         ))).scalar_one_or_none()
@@ -130,7 +145,7 @@ async def ingest_observation(app_id: str, request: Request):
             page.fingerprint, page.stale = fingerprint, False
             page.last_observed_at, page.observation_count = now, page.observation_count + 1
         db.add(ApplicationObservationRow(id=uuid.uuid4().hex, application_id=app_id, page_id=page.id,
-            source=source, source_ref=_bounded_text(body.get("source_ref", ""), 64, "source_ref") or None,
+            source=source, source_ref=source_ref or None,
             fingerprint=fingerprint, confidence=CONFIDENCE[source], evidence=evidence, observed_at=now))
         current_keys = set()
         for item in clean_elements:

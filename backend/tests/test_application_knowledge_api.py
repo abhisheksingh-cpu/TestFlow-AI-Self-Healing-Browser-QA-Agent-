@@ -40,8 +40,7 @@ def test_application_observation_builds_reusable_page_and_navigation_context(tmp
             "title": "Playwright",
             "headings": ["Fast and reliable end-to-end testing"],
             "summary": "Documentation homepage",
-            "source": "run",
-            "source_ref": "a" * 32,
+            "source": "manual",
             "elements": [
                 {"role": "link", "name": "Getting started", "tag": "a",
                  "selector_hint": "a[href='/docs/intro']", "href": "/docs/intro"}
@@ -49,7 +48,7 @@ def test_application_observation_builds_reusable_page_and_navigation_context(tmp
             "links": [{"label": "Getting started", "url": "https://playwright.dev/docs/intro"}],
         })
         assert observed.status_code == 201
-        assert observed.json()["confidence"] == 0.95
+        assert observed.json()["confidence"] == 0.5
         assert observed.json()["changed_since_previous_observation"] is False
 
         context = client.get(f"/api/knowledge/applications/{app_id}/context?page_url=https://playwright.dev/")
@@ -70,7 +69,7 @@ def test_changed_observation_updates_fingerprint_and_deactivates_disappeared_con
         }).json()["id"]
         endpoint = f"/api/knowledge/applications/{app_id}/observations"
         first = client.post(endpoint, json={
-            "page_url": "https://example.com/", "title": "Home", "source": "exploration",
+            "page_url": "https://example.com/", "title": "Home", "source": "manual",
             "elements": [{"role": "button", "name": "Continue", "tag": "button"}],
         })
         assert first.status_code == 201
