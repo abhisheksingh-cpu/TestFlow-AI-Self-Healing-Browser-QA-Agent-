@@ -191,3 +191,26 @@ def test_unknown_action_outcome_is_undetermined_not_a_failure():
     result = evaluate_verifier(check_value, {"action_events": [unknown]})
     assert result.verdict == "undetermined"
     assert result.reason_code == "action_outcome_unknown"
+
+
+
+def test_action_execution_is_bound_to_the_expected_destination_path():
+    check_value = check(
+        "action.executed", "1",
+        {
+            "action": "click",
+            "target_label": "Getting started",
+            "target_roles": ["link"],
+            "result_path": "/docs/intro",
+        },
+        True,
+    )
+    event = {
+        "action": "click", "target_label": "Getting started", "target_role": "link",
+        "status": "ok", "result_url": "https://playwright.dev/docs/intro",
+    }
+    assert evaluate_verifier(check_value, {"action_events": [event]}).verdict == "supported"
+    wrong_destination = {**event, "result_url": "https://playwright.dev/docs/other"}
+    result = evaluate_verifier(check_value, {"action_events": [wrong_destination]})
+    assert result.verdict == "contradicted"
+    assert result.reason_code == "action_destination_mismatch"
