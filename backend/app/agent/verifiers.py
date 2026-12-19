@@ -137,6 +137,8 @@ def _action_executed(params: dict[str, Any], snapshot: dict[str, Any], expected:
         return VerifierResult("supported", "action_execution_recorded", "The harness recorded exactly one successful click on the confirmed target.")
     if len(successful) > 1:
         return _undetermined("action_execution_ambiguous", "Multiple successful executions matched the same action target.")
+    if any(item.get("status") == "inconclusive" for item in candidates):
+        return _undetermined("action_outcome_unknown", "The browser could not establish whether the matching action completed.")
     if candidates:
         return VerifierResult("contradicted", "action_not_successful", "The matching action was recorded but did not complete successfully.")
     return VerifierResult("contradicted", "action_not_recorded", "No successful matching action was recorded by the browser harness.")
