@@ -427,6 +427,24 @@ class GraphAgent(Agent):
                 if box["png"]:
                     log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
             shot_url = await rec.screenshot(index, box["png"]) if box["png"] else ""
+            knowledge_elements = [
+                {
+                    "role": item.semantic_role or item.role,
+                    "name": item.accessible_name or item.text or item.placeholder,
+                    "tag": item.tag_name,
+                    "selector_hint": item.locators[0] if item.locators else "",
+                    "href": item.href if item.role == "link" else "",
+                }
+                for item in observation.elements[:300]
+            ]
+            knowledge_links = [
+                {"label": item.accessible_name or item.text, "url": item.href}
+                for item in observation.elements if item.role == "link" and item.href
+            ][:200]
+            headings = [
+                str(item.get("text", "")) for item in observation.structures
+                if item.get("kind") == "heading" and item.get("text")
+            ][:100]
             await rec.event(
                 "observation",
                 {
@@ -435,6 +453,14 @@ class GraphAgent(Agent):
                     "title": observation.title,
                     "element_count": len(observation.elements),
                     "screenshot_url": shot_url,
+                    "_application_knowledge": {
+                        "page_url": observation.url,
+                        "title": observation.title,
+                        "summary": observation.visible_text[:4000],
+                        "headings": headings,
+                        "elements": knowledge_elements,
+                        "links": knowledge_links,
+                    },
                 },
             )
             password_inputs = [

@@ -2078,3 +2078,10 @@ class RunRepository:
             await session.delete(row)
             await session.commit()
             return True
+
+
+    async def capture_application_observation(self, run_id: str, payload: dict) -> None:
+        """Persist a trusted observation emitted by this run's Playwright agent."""
+        from app.knowledge import capture_run_observation
+
+        await capture_run_observation(self._sessions, run_id, payload)

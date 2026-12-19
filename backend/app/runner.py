@@ -136,7 +136,15 @@ class DbRecorder:
         self._lease_grant = lease_grant
 
     async def event(self, type_: str, data: dict) -> None:
-        await self._repo.add_event(self._run_id, type_, data, lease_grant=self._lease_grant)
+        payload = dict(data)
+        knowledge = payload.pop("_application_knowledge", None)
+        await self._repo.add_event(self._run_id, type_, payload, lease_grant=self._lease_grant)
+        if type_ == "observation" and isinstance(knowledge, dict):
+            try:
+                await self._repo.capture_application_observation(self._run_id, knowledge)
+            except Exception:
+                # Knowledge capture is best-effort and must never fail an otherwise valid QA run.
+                log.warning("Could not persist application knowledge for run %s", self._run_id, exc_info=True)
 
     async def step(self, step: StepRecord) -> None:
         await self._repo.add_step(self._run_id, step, lease_grant=self._lease_grant)
