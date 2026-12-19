@@ -2085,3 +2085,57 @@ class RunRepository:
         from app.knowledge import capture_run_observation
 
         await capture_run_observation(self._sessions, run_id, payload)
+
+
+    async def get_application_context(self, page_url: str) -> dict:
+        """Return only fresh, same-workspace knowledge for the exact currently observed page."""
+        from app.knowledge import (
+            ApplicationElementRow, ApplicationPageRow, ApplicationRow,
+            ApplicationWorkflowRow, normalize_origin, normalize_page_url,
+        )
+        try:
+            normalized_url = normalize_page_url(page_url)
+            origin = normalize_origin(normalized_url)
+        except ValueError:
+            return {}
+        async with self._sessions() as session:
+            app = (await session.execute(select(ApplicationRow).where(
+                ApplicationRow.origin == origin
+            ))).scalar_one_or_none()
+            if app is None:
+                return {}
+            page = (await session.execute(select(ApplicationPageRow).where(
+                ApplicationPageRow.application_id == app.id,
+                ApplicationPageRow.page_url == normalized_url,
+                ApplicationPageRow.stale.is_(False),
+            ))).scalar_one_or_none()
+            if page is None:
+                return {"application": app.name, "page_known": False}
+            elements = (await session.execute(select(ApplicationElementRow).where(
+                ApplicationElementRow.page_id == page.id,
+                ApplicationElementRow.active.is_(True),
+            ).limit(100))).scalars().all()
+            bindings = (await session.execute(select(ApplicationWorkflowRow).where(
+                ApplicationWorkflowRow.application_id == app.id
+            ).limit(5))).scalars().all()
+            workflow_ids = [item.workflow_id for item in bindings]
+            workflows = []
+            if workflow_ids:
+                workflow_rows = (await session.execute(select(WorkflowRow).where(
+                    WorkflowRow.id.in_(workflow_ids)
+                ))).scalars().all()
+                workflows = [{"name": item.name, "events": item.events[:20]} for item in workflow_rows]
+            return {
+                "application": app.name,
+                "page_known": True,
+                "page_title": page.title,
+                "headings": page.headings[:30],
+                "summary": page.summary[:2000],
+                "observed_at": page.last_observed_at.isoformat(),
+                "active_controls": [
+                    {"role": item.role, "name": item.name, "tag": item.tag,
+                     "selector_hint": item.selector_hint, "href": item.href}
+                    for item in elements
+                ],
+                "learned_workflows": workflows,
+            }

@@ -135,6 +135,9 @@ class DbRecorder:
         self._run_id = run_id
         self._lease_grant = lease_grant
 
+    async def application_context(self, page_url: str) -> dict:
+        return await self._repo.get_application_context(page_url)
+
     async def event(self, type_: str, data: dict) -> None:
         payload = dict(data)
         knowledge = payload.pop("_application_knowledge", None)

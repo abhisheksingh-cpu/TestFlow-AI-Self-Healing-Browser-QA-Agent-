@@ -181,6 +181,7 @@ def _first_product_link(observation: Observation) -> PageElement | None:
 
 class AgentState(TypedDict, total=False):
     goal: str
+    application_knowledge: dict
     task_objectives: list[dict]
     semantic_plan: list[dict]
     step_index: int  # steps handed out so far (one step = one action)
@@ -427,6 +428,13 @@ class GraphAgent(Agent):
                 if box["png"]:
                     log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
             shot_url = await rec.screenshot(index, box["png"]) if box["png"] else ""
+            knowledge_context = {}
+            context_loader = getattr(rec, "application_context", None)
+            if callable(context_loader):
+                try:
+                    knowledge_context = await context_loader(observation.url)
+                except Exception:
+                    log.warning("Could not load application knowledge for %s", observation.url, exc_info=True)
             knowledge_elements = [
                 {
                     "role": item.semantic_role or item.role,
@@ -525,6 +533,7 @@ class GraphAgent(Agent):
                 await rec.event("access_resolved", {"field_names": sorted(supplied)})
             return {
                 "observation": observation.model_dump(),
+                "application_knowledge": knowledge_context,
                 "screenshot_url": shot_url,
                 "page_evidence": state.get("page_evidence", []) + [{"url": observation.url, "text": observation.visible_text}],
             }
@@ -697,6 +706,7 @@ class GraphAgent(Agent):
                 semantic_plan=state.get("semantic_plan", []),
                 observation=observation,
                 verified_facts=verified_facts,
+                application_knowledge=state.get("application_knowledge", {}),
                 history=history,
                 last_error=state.get("last_error"),
                 placeholders=sorted(credentials),
