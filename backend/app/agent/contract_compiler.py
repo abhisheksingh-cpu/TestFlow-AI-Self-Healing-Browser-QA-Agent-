@@ -146,7 +146,7 @@ async def compile_goal_draft(
     )
     if has_explicit_click and has_explicit_path:
         for match in re.finditer(
-            r"\bclicking\s+.{1,100}?\bnavigates?\s+(?:the\s+user\s+)?successfully\s+to\s+the\s+"
+            r"\bon\s+.{1,100}?\bnavigates?\s+(?:the\s+user\s+)?successfully\s+to\s+the\s+"
             r"(?:introductory\s+)?(?:documentation|docs?)\s+page\b",
             goal,
             re.IGNORECASE,
