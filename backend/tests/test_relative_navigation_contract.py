@@ -74,4 +74,4 @@ def test_getting_started_navigation_without_click_history_is_inconclusive():
     )
     assert result.applicable is True
     assert result.passed is False
-    assert "action execution history" in (result.error or "")
+    assert "action_not_observed" in (result.error or "")
