@@ -17,7 +17,7 @@ _NAVIGATION_PATTERNS = (
 _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
-    (re.compile(r"\b(?:the\s+)?(?:introductory\s+)?(?:documentation\s+)?content\s+(?:is|appears|becomes)\s+(?:successfully\s+)?(?:displayed|visible|shown)\b", re.IGNORECASE), "page.content", "present"),
+    (re.compile(r"\b(?:the\s+)?(?:introductory\s+)?(?:documentation\s+)?content\s+(?:(?:is|appears|becomes)\s+(?:successfully\s+)?(?:displayed|visible|shown)|(?:must|should)\s+be\s+(?:visible|displayed|shown))\b", re.IGNORECASE), "page.content", "present"),
     (re.compile(rf"\b(?:verify\s+that\s+)?click(?:ing)?\s+(?:on\s+)?(?:the\s+)?{_QUOTED}(?:\s+(?P<target_kind>link|button)(?:\s+or\s+(?:link|button))?)?(?:\s+navigates?\b[^.;\n]*)?", re.IGNORECASE), "action.executed", "present"),
     # Unquoted title assertions are supported only when a clause boundary makes
     # the expected value unambiguous.
@@ -26,7 +26,7 @@ _PLAIN_PATTERNS = (
     (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+is\s+exactly\s+" + _QUOTED, re.IGNORECASE), "element.text", "exact"),
     (re.compile(r"\b(?:verify that\s+)?(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+(?:to|at|on)\s+(?P<plain>https?://[^\s\"'<>]+)", re.IGNORECASE), "page.url", "exact"),
     (re.compile(r"\b(?:the\s+)?(?:browser\s+)?(?:navigate|navigates|navigated|lands)\s+to\s+the\s+path\s+" + _QUOTED, re.IGNORECASE), "page.url", "path"),
-    (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
+    (re.compile(r"\b(?:the\s+)?(?:browser\s+)?(?:url\s+)?path\s+(?:must|should)\s+be\s+(?:exactly|equal\s+to)\s+" + _QUOTED, re.IGNORECASE), "page.url", "path"),\n    (re.compile(r"\b(?:(?:and\s+)?that\s+the\s+)?(?:main\s+)?(?:page\s+)?heading\s+(?:is|contains|includes)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "contains"),
     (re.compile(r"\b(?:page|article)\s+titled\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "contains"),
     (re.compile(r"\b(?:guide\s+)?section\s+(?:titled\s+)?"+ _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "element.text", "exact"),
 )
