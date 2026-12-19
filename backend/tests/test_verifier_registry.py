@@ -170,8 +170,24 @@ def test_action_execution_rejects_wrong_target_and_ambiguous_repeated_clicks():
         True,
     )
     wrong = {"action": "click", "target_label": "Install", "target_role": "link", "status": "ok"}
-    assert evaluate_verifier(check_value, {"action_events": [wrong]}).reason_code == "action_not_recorded"
+    assert evaluate_verifier(check_value, {"action_events": [wrong]}).reason_code == "action_not_observed"
     matching = {**wrong, "target_label": "Getting started"}
     result = evaluate_verifier(check_value, {"action_events": [matching, matching]})
     assert result.verdict == "undetermined"
     assert result.reason_code == "action_execution_ambiguous"
+
+
+
+def test_unknown_action_outcome_is_undetermined_not_a_failure():
+    check_value = check(
+        "action.executed", "1",
+        {"action": "click", "target_label": "Getting started", "target_roles": ["link"]},
+        True,
+    )
+    unknown = {
+        "action": "click", "target_label": "Getting started", "target_role": "link",
+        "status": "inconclusive",
+    }
+    result = evaluate_verifier(check_value, {"action_events": [unknown]})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "action_outcome_unknown"
