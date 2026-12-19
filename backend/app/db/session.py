@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.db.tables import Base
+# Ensure application-knowledge tables are registered in Base.metadata before create_all.
+import app.knowledge as _application_knowledge_models
 
 
 def normalize_database_url(url: str) -> str:
