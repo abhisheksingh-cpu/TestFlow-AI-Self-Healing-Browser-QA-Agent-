@@ -11,7 +11,7 @@ from app.agent.contracts import EvidenceRecord, RequirementEvidenceLink, Verific
 from app.agent.verifiers import assess_requirement
 
 
-async def capture_contract_evidence(browser, contract_data: dict, run_id: str, attempt_id: str, step_sequence: int, max_elements: int):
+async def capture_contract_evidence(browser, contract_data: dict, run_id: str, attempt_id: str, step_sequence: int, max_elements: int, *, steps=()):
     """Build one immutable DOM snapshot and requirement-level verifier links."""
     contract = VerificationContract.model_validate(contract_data)
     observation = await browser.observe(max_elements)
@@ -24,6 +24,18 @@ async def capture_contract_evidence(browser, contract_data: dict, run_id: str, a
         "url": observation.url,
         "title": observation.title,
         "visible_text": observation.visible_text,
+        "action_events": [
+            {
+                "step_sequence": item.index,
+                "action": item.action,
+                "target_label": item.target_accessible_name or item.element_label,
+                "target_role": item.element_role,
+                "source_url": item.source_url,
+                "result_url": item.url,
+                "status": item.status,
+            }
+            for item in steps
+        ],
         "elements": [
             {
                 "role": item.role,

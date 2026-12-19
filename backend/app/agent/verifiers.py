@@ -111,6 +111,50 @@ def _page_content(params: dict[str, Any], snapshot: dict[str, Any], expected: An
     return _compare(matched, True)
 
 
+def _action_executed(params: dict[str, Any], snapshot: dict[str, Any], expected: Any) -> VerifierResult:
+    """Verify an action from harness-recorded successful browser execution, never from an LLM plan."""
+    if expected is not True:
+        return _undetermined("invalid_expected_value", "The action verifier expects true.")
+    action = params.get("action")
+    target_label = params.get("target_label")
+    target_roles = params.get("target_roles", [])
+    if action != "click" or not isinstance(target_label, str) or not target_label.strip():
+        return _undetermined("invalid_verifier_parameters", "Action checks require a click and an exact target label.")
+    if not isinstance(target_roles, list) or any(role not in {"link", "button"} for role in target_roles):
+        return _undetermined("invalid_verifier_parameters", "Target roles must be link or button.")
+    events = snapshot.get("action_events")
+    if not isinstance(events, list):
+        return _undetermined("missing_observation", "The harness has no recorded action execution history.")
+    candidates = [
+        item for item in events
+        if isinstance(item, dict)
+        and item.get("action") == action
+        and item.get("target_label") == target_label
+        and (not target_roles or item.get("target_role") in target_roles)
+    ]
+    successful = [item for item in candidates if item.get("status") == "ok"]
+    if len(successful) == 1:
+        expected_path = params.get("result_path")
+        if expected_path is not None:
+            if not isinstance(expected_path, str) or not expected_path.startswith("/"):
+                return _undetermined("invalid_verifier_parameters", "The expected click destination must be an absolute path.")
+            result_url = successful[0].get("result_url")
+            if not isinstance(result_url, str) or not result_url:
+                return _undetermined("action_destination_unobserved", "The browser did not record the URL after the click.")
+            actual_path = urlsplit(result_url).path.rstrip("/") or "/"
+            wanted_path = expected_path.rstrip("/") or "/"
+            if actual_path != wanted_path:
+                return VerifierResult("contradicted", "action_destination_mismatch", "The successful click did not land on the confirmed destination path.")
+        return VerifierResult("supported", "action_execution_recorded", "The harness recorded exactly one successful click on the confirmed target and destination.")
+    if len(successful) > 1:
+        return _undetermined("action_execution_ambiguous", "Multiple successful executions matched the same action target.")
+    if any(item.get("status") == "inconclusive" for item in candidates):
+        return _undetermined("action_outcome_unknown", "The browser could not establish whether the matching action completed.")
+    if candidates:
+        return VerifierResult("contradicted", "action_not_successful", "The matching action was recorded but did not complete successfully.")
+    return _undetermined("action_not_observed", "No matching action execution record is available in this run.")
+
+
 def _resolve_element(params: dict[str, Any], snapshot: dict[str, Any]) -> tuple[dict[str, Any] | None, VerifierResult | None]:
     role = params.get("role")
     name = params.get("accessible_name")
@@ -181,11 +225,12 @@ _DEFINITIONS = (
     VerifierDefinition("page.title", "1", _page_title),
     VerifierDefinition("page.text", "1", _page_text),
     VerifierDefinition("page.content", "1", _page_content),
+    VerifierDefinition("action.executed", "1", _action_executed),
     VerifierDefinition("element.text", "2", _element_text),
     VerifierDefinition("element.state", "1", _element_state),
 )
 _REGISTRY = {(item.verifier_id, item.version): item for item in _DEFINITIONS}
-REGISTRY_VERSION = "2"
+REGISTRY_VERSION = "3"
 
 
 def is_registered_verifier(verifier_id: str, version: str) -> bool:

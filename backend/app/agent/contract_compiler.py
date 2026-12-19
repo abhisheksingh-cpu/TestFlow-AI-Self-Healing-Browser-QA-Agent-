@@ -44,6 +44,8 @@ def _render_check(check: VerifierCheck | None, unsupported_reason: str | None) -
         return f"Visible page text {params.get('match', 'contains')} {expected!r}."
     if check.verifier_id == "page.content":
         return f"Substantive visible page content is present (at least {params.get('min_chars', 80)} characters across {params.get('min_lines', 2)} lines)."
+    if check.verifier_id == "action.executed":
+        return f"TestFlow recorded a successful {params.get('action', 'action')} on the {params.get('target_label')!r} control."
     if check.verifier_id == "element.text":
         return f"Text for {params.get('role')} named {params.get('accessible_name')!r} {params.get('match', 'contains')} {expected!r}."
     if check.verifier_id == "element.state":
@@ -133,6 +135,15 @@ async def compile_goal_draft(
         ignored_spans.append((match.start(), match.end()))
 
     extracted.sort(key=lambda item: item.start)
+    expected_destination = next(
+        (item.expected for item in extracted if item.verifier_id == "page.url" and item.parameters.get("match") == "path"),
+        None,
+    )
+    if expected_destination:
+        for item in extracted:
+            if item.verifier_id == "action.executed":
+                item.parameters["result_path"] = expected_destination
+
     requirements: list[ContractRequirement] = []
     mapped: list[tuple[int, int]] = []
 
@@ -167,7 +178,7 @@ async def compile_goal_draft(
             requirement_id=f"req-{len(requirements) + 1}",
             source_spans=(SourceSpan(start=item.start, end=item.end),),
             source_text=goal[item.start:item.end],
-            kind="outcome",
+            kind="action" if item.verifier_id == "action.executed" else "outcome",
             origin="explicit",
             check=check,
             support=support,

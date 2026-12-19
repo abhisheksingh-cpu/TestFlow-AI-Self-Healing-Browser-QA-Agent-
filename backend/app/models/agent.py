@@ -112,6 +112,7 @@ class StepRecord(BaseModel):
     action: ActionName
     element_ref: int | None = None
     element_label: str = ""
+    target_accessible_name: str = ""  # exact semantic label captured for action provenance
     locator_used: str | None = None
     value_display: str | None = None  # the template ("{{password}}"), never the secret
     reasoning: str = ""
@@ -119,6 +120,7 @@ class StepRecord(BaseModel):
     status: Literal["ok", "failed", "inconclusive"]
     error: str | None = None
     url: str = ""
+    source_url: str = ""  # URL observed immediately before the action was executed
     screenshot_url: str = ""
     element_role: str = ""  # needed to generate the right Playwright call
     issues: list[str] = Field(default_factory=list)  # console errors / failed requests seen

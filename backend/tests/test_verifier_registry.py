@@ -142,3 +142,75 @@ def test_page_content_missing_or_invalid_threshold_is_undetermined():
     result = evaluate_verifier(check("page.content", "1", {"min_chars": 0}, True), {"visible_text": "A" * 100})
     assert result.verdict == "undetermined"
     assert result.reason_code == "invalid_verifier_parameters"
+
+
+
+def test_action_execution_requires_exact_successful_harness_record():
+    check_value = check(
+        "action.executed", "1",
+        {"action": "click", "target_label": "Getting started", "target_roles": ["link", "button"]},
+        True,
+    )
+    event = {
+        "action": "click", "target_label": "Getting started", "target_role": "link",
+        "status": "ok", "source_url": "https://playwright.dev/",
+    }
+    assert evaluate_verifier(check_value, {"action_events": [event]}).verdict == "supported"
+    failed = {**event, "status": "failed"}
+    result = evaluate_verifier(check_value, {"action_events": [failed]})
+    assert result.verdict == "contradicted"
+    assert result.reason_code == "action_not_successful"
+    assert evaluate_verifier(check_value, {}).reason_code == "missing_observation"
+
+
+def test_action_execution_rejects_wrong_target_and_ambiguous_repeated_clicks():
+    check_value = check(
+        "action.executed", "1",
+        {"action": "click", "target_label": "Getting started", "target_roles": ["link"]},
+        True,
+    )
+    wrong = {"action": "click", "target_label": "Install", "target_role": "link", "status": "ok"}
+    assert evaluate_verifier(check_value, {"action_events": [wrong]}).reason_code == "action_not_observed"
+    matching = {**wrong, "target_label": "Getting started"}
+    result = evaluate_verifier(check_value, {"action_events": [matching, matching]})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "action_execution_ambiguous"
+
+
+
+def test_unknown_action_outcome_is_undetermined_not_a_failure():
+    check_value = check(
+        "action.executed", "1",
+        {"action": "click", "target_label": "Getting started", "target_roles": ["link"]},
+        True,
+    )
+    unknown = {
+        "action": "click", "target_label": "Getting started", "target_role": "link",
+        "status": "inconclusive",
+    }
+    result = evaluate_verifier(check_value, {"action_events": [unknown]})
+    assert result.verdict == "undetermined"
+    assert result.reason_code == "action_outcome_unknown"
+
+
+
+def test_action_execution_is_bound_to_the_expected_destination_path():
+    check_value = check(
+        "action.executed", "1",
+        {
+            "action": "click",
+            "target_label": "Getting started",
+            "target_roles": ["link"],
+            "result_path": "/docs/intro",
+        },
+        True,
+    )
+    event = {
+        "action": "click", "target_label": "Getting started", "target_role": "link",
+        "status": "ok", "result_url": "https://playwright.dev/docs/intro",
+    }
+    assert evaluate_verifier(check_value, {"action_events": [event]}).verdict == "supported"
+    wrong_destination = {**event, "result_url": "https://playwright.dev/docs/other"}
+    result = evaluate_verifier(check_value, {"action_events": [wrong_destination]})
+    assert result.verdict == "contradicted"
+    assert result.reason_code == "action_destination_mismatch"

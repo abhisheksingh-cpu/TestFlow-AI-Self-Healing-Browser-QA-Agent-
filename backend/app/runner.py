@@ -543,6 +543,8 @@ class RunManager:
                             outcome = await asyncio.wait_for(agent.run(**run_args), timeout=timeout)
                             if verification_contract is not None and execution_grant is not None and outcome.status != "cancelled":
                                 try:
+                                    stored_run = await self._repo.get_run(run_id)
+                                    persisted_steps = stored_run.steps if stored_run is not None else ()
                                     evidence, assessments = await capture_contract_evidence(
                                         browser,
                                         verification_contract,
@@ -550,6 +552,7 @@ class RunManager:
                                         execution_grant.get("attempt_id") or "",
                                         outcome.steps,
                                         settings.max_elements,
+                                        steps=persisted_steps,
                                     )
                                     await self._repo.record_contract_evidence(
                                         run_id, evidence, assessments, lease_grant=execution_grant
