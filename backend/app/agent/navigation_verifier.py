@@ -80,7 +80,7 @@ def verify_navigation_goal(
                     f"({result.reason_code}: {result.explanation})"
                 ),
             )
-        matched.append(requirement.expected)
+        matched.append(f"{requirement.verifier_id}: {requirement.expected}")
 
     return NavigationVerification(
         applicable=True,
