@@ -159,3 +159,29 @@ async def test_getting_started_contract_wording_maps_url_and_visible_content_onc
     assert url_checks[0].check.expected_json == '"/docs/intro"'
     assert len(content_checks) == 1
     assert not unsupported
+
+@pytest.mark.asyncio
+async def test_getting_started_full_goal_ignores_reporting_instruction():
+    goal = (
+        "Verify that clicking the 'Getting started' link on the Playwright homepage "
+        "navigates successfully to the introductory documentation page. "
+        "Steps: 1. Open https://playwright.dev/ 2. Click the 'Getting started' link. "
+        "Verification requirements: 1. The browser URL path must be exactly '/docs/intro'. "
+        "2. The introductory documentation content must be visible. "
+        "3. The 'Getting started' click action must be successfully executed. "
+        "Report whether all verification requirements pass."
+    )
+    draft = await compile_goal_draft(
+        goal=goal,
+        scope=ContractScope(
+            target_origin="https://playwright.dev",
+            start_url="https://playwright.dev/",
+        ),
+    )
+    supported = [item for item in draft.requirements if item.support == "supported"]
+    unsupported = [item for item in draft.requirements if item.support == "unsupported"]
+    assert len(supported) == 3
+    assert {item.check.verifier_id for item in supported} == {
+        "action.executed", "page.url", "page.content"
+    }
+    assert len(unsupported) == 0
