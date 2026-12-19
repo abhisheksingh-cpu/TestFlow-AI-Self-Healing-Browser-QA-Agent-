@@ -24,6 +24,7 @@ def verify_navigation_goal(
     title: str,
     visible_text: str,
     structures: list[dict] | None = None,
+    action_events: list[dict] | None = None,
 ) -> NavigationVerification:
     """Verify every explicitly named final page/section target against one final snapshot.
 
@@ -38,6 +39,18 @@ def verify_navigation_goal(
         "url": url,
         "title": title,
         "visible_text": visible_text,
+        "action_events": [
+            {
+                "action": item.get("action"),
+                "target_label": item.get("target_accessible_name") or item.get("element_label", ""),
+                "target_role": item.get("element_role", ""),
+                "source_url": item.get("source_url", ""),
+                "result_url": item.get("url", ""),
+                "status": item.get("status"),
+            }
+            for item in (action_events or [])
+            if isinstance(item, dict)
+        ],
         "elements": [
             {
                 "semantic_role": "heading",
