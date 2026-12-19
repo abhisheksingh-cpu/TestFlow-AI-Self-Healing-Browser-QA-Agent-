@@ -80,7 +80,9 @@ def verify_navigation_goal(
                     f"({result.reason_code}: {result.explanation})"
                 ),
             )
-        matched.append(f"{requirement.verifier_id}: {requirement.expected}")
+        # Keep the established user-facing evidence format while safely supporting
+        # boolean action requirements as well as string page/heading requirements.
+        matched.append(str(requirement.expected))
 
     return NavigationVerification(
         applicable=True,
