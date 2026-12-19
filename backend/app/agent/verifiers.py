@@ -134,7 +134,18 @@ def _action_executed(params: dict[str, Any], snapshot: dict[str, Any], expected:
     ]
     successful = [item for item in candidates if item.get("status") == "ok"]
     if len(successful) == 1:
-        return VerifierResult("supported", "action_execution_recorded", "The harness recorded exactly one successful click on the confirmed target.")
+        expected_path = params.get("result_path")
+        if expected_path is not None:
+            if not isinstance(expected_path, str) or not expected_path.startswith("/"):
+                return _undetermined("invalid_verifier_parameters", "The expected click destination must be an absolute path.")
+            result_url = successful[0].get("result_url")
+            if not isinstance(result_url, str) or not result_url:
+                return _undetermined("action_destination_unobserved", "The browser did not record the URL after the click.")
+            actual_path = urlsplit(result_url).path.rstrip("/") or "/"
+            wanted_path = expected_path.rstrip("/") or "/"
+            if actual_path != wanted_path:
+                return VerifierResult("contradicted", "action_destination_mismatch", "The successful click did not land on the confirmed destination path.")
+        return VerifierResult("supported", "action_execution_recorded", "The harness recorded exactly one successful click on the confirmed target and destination.")
     if len(successful) > 1:
         return _undetermined("action_execution_ambiguous", "Multiple successful executions matched the same action target.")
     if any(item.get("status") == "inconclusive" for item in candidates):
