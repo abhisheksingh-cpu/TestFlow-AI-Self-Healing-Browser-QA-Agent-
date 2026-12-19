@@ -27,6 +27,12 @@ def _bounded_text(value, limit: int, field: str) -> str:
     return value.strip()
 
 
+def _safe_content_text(value: str) -> str:
+    import re
+    value = re.sub(r"\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b", "[redacted]", value)
+    return re.sub(r"(?<!\\w)\\+?\\d[\\d .()-]{7,}\\d(?!\\w)", "[redacted]", value)
+
+
 async def _application(db, app_id: str):
     row = (await db.execute(select(ApplicationRow).where(ApplicationRow.id == app_id))).scalar_one_or_none()
     if row is None:
@@ -78,13 +84,14 @@ async def ingest_observation(app_id: str, request: Request):
         page_url = normalize_page_url(str(body.get("page_url", "")))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
-    title = _bounded_text(body.get("title", ""), 300, "title")
-    summary = _bounded_text(body.get("summary", ""), 4000, "summary")
+    title = _safe_content_text(_bounded_text(body.get("title", ""), 300, "title"))
+    summary = _safe_content_text(_bounded_text(body.get("summary", ""), 4000, "summary"))
     headings = body.get("headings", [])
     elements = body.get("elements", [])
     links = body.get("links", [])
     if not isinstance(headings, list) or len(headings) > 100 or any(not isinstance(x, str) or len(x) > 300 for x in headings):
         raise HTTPException(422, "headings must contain at most 100 short strings")
+    headings = [_safe_content_text(x) for x in headings]
     if not isinstance(elements, list) or len(elements) > 300:
         raise HTTPException(422, "elements must be an array of at most 300 entries")
     if not isinstance(links, list) or len(links) > 200:
@@ -95,7 +102,7 @@ async def ingest_observation(app_id: str, request: Request):
             raise HTTPException(422, "Each element must be an object")
         clean = {
             "role": _bounded_text(item.get("role", ""), 40, "element.role"),
-            "name": _bounded_text(item.get("name", ""), 240, "element.name"),
+            "name": _safe_content_text(_bounded_text(item.get("name", ""), 240, "element.name")),
             "tag": _bounded_text(item.get("tag", ""), 32, "element.tag"),
             "selector_hint": _bounded_text(item.get("selector_hint", ""), 500, "element.selector_hint"),
             "href": _bounded_text(item.get("href", ""), 2048, "element.href"),
@@ -109,7 +116,7 @@ async def ingest_observation(app_id: str, request: Request):
             target = normalize_page_url(str(item.get("url", "")))
         except ValueError:
             continue
-        label = _bounded_text(item.get("label", ""), 240, "link.label")
+        label = _safe_content_text(_bounded_text(item.get("label", ""), 240, "link.label"))
         clean_links.append({"url": target, "label": label})
     evidence = {"title": title, "headings": headings, "summary": summary, "elements": clean_elements, "links": clean_links}
     fingerprint = stable_fingerprint(evidence)
@@ -198,6 +205,26 @@ async def list_pages(app_id: str, request: Request):
         return [{"id": p.id, "url": p.page_url, "title": p.title, "headings": p.headings,
             "summary": p.summary, "fingerprint": p.fingerprint, "stale": p.stale,
             "last_observed_at": p.last_observed_at.isoformat(), "observation_count": p.observation_count} for p in rows]
+
+
+
+@router.get("/applications/{app_id}/pages/{page_id}/observations")
+async def list_page_observations(app_id: str, page_id: str, request: Request):
+    """Expose the immutable evidence trail behind a page's current knowledge."""
+    async with request.app.state.sessions() as db:
+        await _application(db, app_id)
+        page = (await db.execute(select(ApplicationPageRow).where(
+            ApplicationPageRow.id == page_id,
+            ApplicationPageRow.application_id == app_id,
+        ))).scalar_one_or_none()
+        if page is None:
+            raise HTTPException(404, "Application page not found")
+        rows = (await db.execute(select(ApplicationObservationRow).where(
+            ApplicationObservationRow.page_id == page_id
+        ).order_by(ApplicationObservationRow.observed_at.desc()).limit(50))).scalars().all()
+        return [{"id": row.id, "source": row.source, "source_ref": row.source_ref,
+            "fingerprint": row.fingerprint, "confidence": row.confidence,
+            "observed_at": row.observed_at.isoformat(), "evidence": row.evidence} for row in rows]
 
 
 @router.get("/applications/{app_id}/graph")
