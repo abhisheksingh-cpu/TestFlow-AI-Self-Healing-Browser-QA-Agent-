@@ -74,7 +74,7 @@ def test_changed_observation_updates_fingerprint_and_deactivates_disappeared_con
         })
         assert first.status_code == 201
         second = client.post(endpoint, json={
-            "page_url": "https://example.com/", "title": "Home updated", "source": "exploration",
+            "page_url": "https://example.com/", "title": "Home updated", "source": "manual",
             "elements": [{"role": "link", "name": "Documentation", "tag": "a"}],
         })
         assert second.status_code == 201

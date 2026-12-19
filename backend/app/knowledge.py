@@ -32,7 +32,11 @@ def normalize_page_url(value: str) -> str:
 
 
 def normalize_origin(value: str) -> str:
-    parsed = urlsplit(normalize_page_url(value))
+    normalized = normalize_page_url(value)
+    parsed = urlsplit(normalized)
+    original = urlsplit(value.strip())
+    if original.path not in ("", "/") or original.query or original.fragment:
+        raise ValueError("Application origin must not contain a path, query or fragment")
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
