@@ -112,6 +112,7 @@ class StepRecord(BaseModel):
     action: ActionName
     element_ref: int | None = None
     element_label: str = ""
+    target_accessible_name: str = ""  # exact semantic label captured for action provenance
     locator_used: str | None = None
     value_display: str | None = None  # the template ("{{password}}"), never the secret
     reasoning: str = ""
