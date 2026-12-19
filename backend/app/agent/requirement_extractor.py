@@ -78,7 +78,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
             if verifier_id == "page.content":
                 parameters = {"min_chars": 80, "min_lines": 2}
             if verifier_id == "action.executed":
-                parameters = {"action": "click", "target_label": expected, "target_roles": ["link", "button"]}
+                parameters = {"action": "click", "target_label": _normalize(raw), "target_roles": ["link", "button"]}
             if verifier_id == "element.text":
                 parameters.update({"role": "heading", "accessible_name": expected})
             found.append(ExtractedRequirement(verifier_id, verifier_version, parameters, expected, start, end))
