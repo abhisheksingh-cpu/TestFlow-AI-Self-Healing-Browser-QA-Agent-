@@ -151,7 +151,7 @@ async def compile_goal_draft(
     # behavior. Keep them in the verbatim goal without treating them as a
     # product assertion that requires a browser verifier.
     for match in re.finditer(
-        r"\breport\s+whether\s+(?:both|all)\s+(?:the\s+)?checks?\s+pass\b[.!?]?",
+        r"\breport\s+whether\s+(?:both|all)\s+(?:the\s+)?(?:(?:verification\s+)?requirements?|checks?)\s+pass\b[.!?]?",
         goal,
         re.IGNORECASE,
     ):
