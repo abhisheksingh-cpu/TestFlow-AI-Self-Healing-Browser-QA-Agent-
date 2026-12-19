@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.auth import require_api_key
@@ -19,6 +20,35 @@ from app.knowledge import (
 router = APIRouter(prefix="/api/knowledge", tags=["application knowledge"], dependencies=[Depends(require_api_key)])
 SOURCES = {"run", "exploration", "recording", "manual"}
 CONFIDENCE = {"run": 0.95, "exploration": 0.85, "recording": 0.9, "manual": 0.5}
+
+
+class RegisterApplicationRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=120, description="Human-readable application name")
+    origin: str = Field(..., max_length=2048, description="Application origin, for example https://playwright.dev")
+
+
+class KnowledgeElementInput(BaseModel):
+    role: str = Field(default="", max_length=40)
+    name: str = Field(default="", max_length=240)
+    tag: str = Field(default="", max_length=32)
+    selector_hint: str = Field(default="", max_length=500)
+    href: str = Field(default="", max_length=2048)
+
+
+class KnowledgeLinkInput(BaseModel):
+    url: str = Field(..., max_length=2048)
+    label: str = Field(default="", max_length=240)
+
+
+class IngestObservationRequest(BaseModel):
+    source: str = Field(default="manual", description="Observation provenance: manual, run, exploration or recording")
+    source_ref: str = Field(default="", max_length=64)
+    page_url: str = Field(..., max_length=2048)
+    title: str = Field(default="", max_length=300)
+    summary: str = Field(default="", max_length=4000)
+    headings: list[str] = Field(default_factory=list, max_length=100)
+    elements: list[KnowledgeElementInput] = Field(default_factory=list, max_length=300)
+    links: list[KnowledgeLinkInput] = Field(default_factory=list, max_length=200)
 
 
 def _bounded_text(value, limit: int, field: str) -> str:
@@ -46,10 +76,10 @@ async def register_application(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(422, "Expected an application object")
     try:
-        origin = normalize_application_origin(str(body.get("origin", "")))
+        origin = normalize_application_origin(str(body.origin))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
-    name = _bounded_text(body.get("name", urlsplit(origin).hostname or ""), 120, "name")
+    name = _bounded_text(body.name or (urlsplit(origin).hostname or ""), 120, "name")
     if not name:
         raise HTTPException(422, "name cannot be empty")
     async with request.app.state.sessions() as db:
