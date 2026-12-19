@@ -11,7 +11,7 @@ from app.agent.contracts import (
     VerifierCheck,
     calculate_contract_sha256,
 )
-from app.models.agent import Observation
+from app.models.agent import Observation, StepRecord
 
 
 class SnapshotBrowser:
@@ -158,3 +158,54 @@ async def test_mismatching_confirmed_title_fails():
 @pytest.mark.asyncio
 async def test_unsupported_requirement_remains_inconclusive():
     assert await assess("Order confirmed", supported=False) == ("inconclusive", "unsupported_check")
+
+
+
+@pytest.mark.asyncio
+async def test_contract_evidence_includes_harness_recorded_action_outcomes():
+    goal = "Click the Getting started link"
+    requirement = ContractRequirement(
+        requirement_id="getting-started-click",
+        source_text=goal,
+        kind="action",
+        origin="explicit",
+        check=VerifierCheck(
+            verifier_id="action.executed",
+            verifier_version="1",
+            parameters_json='{"action":"click","target_label":"Getting started","target_roles":["link"]}',
+            expected_json="true",
+        ),
+        support="supported",
+        display_text="TestFlow recorded a successful click on Getting started.",
+    )
+    contract = VerificationContract(
+        contract_id="click-contract",
+        version=1,
+        schema_version=2,
+        verbatim_goal=goal,
+        goal_sha256=hashlib.sha256(goal.encode()).hexdigest(),
+        scope=ContractScope(target_origin="https://shop.example", start_url="https://shop.example/"),
+        requirements=(requirement,),
+        verifier_registry_version="3",
+        confirmed_by="user-1",
+        confirmed_at="2026-12-17T00:00:00Z",
+    )
+    contract = contract.model_copy(update={"contract_sha256": calculate_contract_sha256(contract)})
+    successful = StepRecord(
+        index=1, action="click", element_label="Getting started", element_role="link",
+        source_url="https://shop.example/", url="https://shop.example/docs/intro", status="ok",
+    )
+    _evidence, assessments = await capture_contract_evidence(
+        SnapshotBrowser("Intro"), contract.model_dump(mode="json"),
+        "run-click", "attempt-click", 1, 100, steps=[successful],
+    )
+    assert assessments[0].verdict == "supported"
+    assert assessments[0].reason_code == "action_execution_recorded"
+
+    failed = successful.model_copy(update={"status": "failed"})
+    _evidence, assessments = await capture_contract_evidence(
+        SnapshotBrowser("Intro"), contract.model_dump(mode="json"),
+        "run-click-failed", "attempt-click-failed", 1, 100, steps=[failed],
+    )
+    assert assessments[0].verdict == "contradicted"
+    assert assessments[0].reason_code == "action_not_successful"
