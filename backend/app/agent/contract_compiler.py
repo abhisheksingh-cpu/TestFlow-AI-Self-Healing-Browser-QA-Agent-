@@ -135,6 +135,21 @@ async def compile_goal_draft(
         ignored_spans.append((match.start(), match.end()))
 
     extracted.sort(key=lambda item: item.start)
+
+    # A goal may restate the same click in its summary and numbered steps.
+    # Keep one check per exact target and treat repeated spans as covered.
+    unique_extracted: list[ExtractedRequirement] = []
+    action_signatures: set[tuple[str, str]] = set()
+    for item in extracted:
+        if item.verifier_id == "action.executed":
+            signature = (item.verifier_id, str(item.parameters.get("target_label", "")).casefold())
+            if signature in action_signatures:
+                ignored_spans.append((item.start, item.end))
+                continue
+            action_signatures.add(signature)
+        unique_extracted.append(item)
+    extracted = unique_extracted
+
     expected_destination = next(
         (item.expected for item in extracted if item.verifier_id == "page.url" and item.parameters.get("match") == "path"),
         None,
