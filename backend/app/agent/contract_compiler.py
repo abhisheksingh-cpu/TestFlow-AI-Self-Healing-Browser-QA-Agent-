@@ -135,6 +135,15 @@ async def compile_goal_draft(
         ignored_spans.append((match.start(), match.end()))
 
     extracted.sort(key=lambda item: item.start)
+    expected_destination = next(
+        (item.expected for item in extracted if item.verifier_id == "page.url" and item.parameters.get("match") == "path"),
+        None,
+    )
+    if expected_destination:
+        for item in extracted:
+            if item.verifier_id == "action.executed":
+                item.parameters["result_path"] = expected_destination
+
     requirements: list[ContractRequirement] = []
     mapped: list[tuple[int, int]] = []
 
