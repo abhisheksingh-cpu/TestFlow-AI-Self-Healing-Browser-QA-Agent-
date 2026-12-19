@@ -22,6 +22,23 @@ from app.models.agent import AgentAction, Observation, PageElement
 from app.observability import record_action_journal
 
 
+def _click_navigation_changed(before_url: str, after_url: str) -> bool:
+    """Return true only when a click is followed by a different, valid web URL."""
+    if not before_url or not after_url or before_url == after_url:
+        return False
+    try:
+        before = urlsplit(before_url)
+        after = urlsplit(after_url)
+    except ValueError:
+        return False
+    return (
+        after.scheme in {"http", "https"}
+        and bool(after.hostname)
+        and (before.scheme, before.netloc, before.path, before.query, before.fragment)
+        != (after.scheme, after.netloc, after.path, after.query, after.fragment)
+    )
+
+
 def normalize_playwright_key(value: str) -> str:
     """Normalize common model-generated key aliases to Playwright key names."""
     compact = value.strip().replace("_", "").replace("-", "").replace(" ", "").casefold()
@@ -177,6 +194,22 @@ class PlaywrightSession:
             await self._page.wait_for_load_state("networkidle", timeout=2000)
         except PlaywrightError:
             pass
+
+    async def _reconcile_click_navigation(self, before_url: str) -> bool:
+        """Confirm a click after a Playwright timeout only when the page actually navigated."""
+        try:
+            await self._page.wait_for_load_state(
+                "domcontentloaded",
+                timeout=min(self._settings.action_timeout_ms, 3000),
+            )
+        except PlaywrightError:
+            # A navigation can replace the execution context before this wait resolves.
+            pass
+        try:
+            after_url = self._page.url
+        except PlaywrightError:
+            return False
+        return _click_navigation_changed(before_url, after_url)
 
     async def open(self, url: str) -> None:
         await self._assert_action_authority()
@@ -506,6 +539,7 @@ class PlaywrightSession:
             finally:
                 raise
 
+        before_dispatch_url = self._page.url
         try:
             # Apply the visual cue only after the durable intent is committed and
             # immediately before dispatch. It is cosmetic and cannot block the action.
@@ -529,6 +563,26 @@ class PlaywrightSession:
                 pass
             raise
         except Exception as exc:
+            # A click can navigate and then time out while Playwright waits for the old
+            # document. Reconcile browser state; never issue the click a second time.
+            if action.action == "click" and await self._reconcile_click_navigation(before_dispatch_url):
+                try:
+                    recorded = await finish_intent(intent_id, outcome="succeeded")
+                except Exception as journal_exc:
+                    self._halted_unknown = True
+                    record_action_journal("unknown")
+                    raise ActionOutcomeUnknown(
+                        "The click navigated the page, but its outcome could not be durably recorded. "
+                        "TestFlow halted without retrying it."
+                    ) from journal_exc
+                if recorded:
+                    record_action_journal("succeeded")
+                    await self._settle()
+                    return ActionResult(
+                        locator_used=selector,
+                        fallback_used=selected_index > 0 and not cache_hit,
+                        cache_hit=cache_hit,
+                    )
             self._halted_unknown = True
             try:
                 await finish_intent(
