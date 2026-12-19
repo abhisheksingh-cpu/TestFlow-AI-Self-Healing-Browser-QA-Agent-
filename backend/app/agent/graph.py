@@ -1094,6 +1094,7 @@ class GraphAgent(Agent):
                     title=page_title,
                     visible_text=page_text,
                     structures=Observation.model_validate(state["observation"]).structures,
+                    action_events=state.get("history", []),
                 )
                 if navigation_result.applicable:
                     verifier_applicable = True
