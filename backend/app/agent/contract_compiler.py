@@ -124,6 +124,18 @@ async def compile_goal_draft(
                     end=match.end(),
                 ))
 
+    # Numbered setup steps that open the exact declared start URL are
+    # execution instructions, not separate outcome assertions. The URL is
+    # already represented by the contract scope and must not become unsupported.
+    if scope.start_url:
+        escaped_start_url = re.escape(scope.start_url.rstrip("/"))
+        for match in re.finditer(
+            rf"\\bsteps?\\s*:\\s*\\d+\\.\\s*open\\s+{escaped_start_url}/?\\b?",
+            goal,
+            re.IGNORECASE,
+        ):
+            ignored_spans.append((match.start(), match.end()))
+
     # Reporting instructions describe the desired response, not an application
     # behavior. Keep them in the verbatim goal without treating them as a
     # product assertion that requires a browser verifier.
