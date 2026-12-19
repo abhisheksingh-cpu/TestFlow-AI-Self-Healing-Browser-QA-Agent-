@@ -18,6 +18,7 @@ _BOUNDARY = r"(?=\s+\b(?:and|but|or|then|stop|capture|report)\b|[.!?,;\n]|$)"
 _PLAIN_VALUE = r"""(?P<plain>[^.!?,;\n"'“”‘’]+?)"""
 _PLAIN_PATTERNS = (
     (re.compile(r"\b(?:the\s+)?(?:introductory\s+)?(?:documentation\s+)?content\s+(?:is|appears|becomes)\s+(?:successfully\s+)?(?:displayed|visible|shown)\b", re.IGNORECASE), "page.content", "present"),
+    (re.compile(rf"\b(?:verify\s+that\s+)?click(?:ing)?\s+(?:on\s+)?(?:the\s+)?{_QUOTED}(?:\s+(?P<target_kind>link|button)(?:\s+or\s+(?:link|button))?)?", re.IGNORECASE), "action.executed", "present"),
     # Unquoted title assertions are supported only when a clause boundary makes
     # the expected value unambiguous.
     (re.compile(r"\b(?:page\s+|document\s+)?title\s+(?:is|equals|should\s+be|must\s+be)\s+" + _PLAIN_VALUE + _BOUNDARY, re.IGNORECASE), "page.title", "exact"),
@@ -76,6 +77,8 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
             parameters = {"match": mode}
             if verifier_id == "page.content":
                 parameters = {"min_chars": 80, "min_lines": 2}
+            if verifier_id == "action.executed":
+                parameters = {"action": "click", "target_label": expected, "target_roles": ["link", "button"]}
             if verifier_id == "element.text":
                 parameters.update({"role": "heading", "accessible_name": expected})
             found.append(ExtractedRequirement(verifier_id, verifier_version, parameters, expected, start, end))
