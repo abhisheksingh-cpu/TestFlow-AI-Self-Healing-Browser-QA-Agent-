@@ -177,7 +177,11 @@ async def capture_run_observation(sessions, run_id: str, payload: dict) -> None:
                 "name": name,
                 "tag": str(item.get("tag", ""))[:32],
                 "selector_hint": str(item.get("selector_hint", ""))[:500],
-                "href": str(item.get("href", ""))[:2048],
+                "href": (
+                    normalize_page_url(urljoin(page_url, str(item.get("href", ""))))
+                    if item.get("href") and normalize_origin(urljoin(page_url, str(item.get("href", "")))) == origin
+                    else ""
+                ),
             })
         clean_links = []
         for item in links:
