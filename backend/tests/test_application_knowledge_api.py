@@ -115,3 +115,33 @@ def test_learned_workflow_can_only_be_bound_to_matching_application_origin(tmp_p
         )
         assert binding.status_code == 201
         assert client.get(f"/api/knowledge/applications/{app_id}/context").json()["workflow_ids"] == [workflow.json()["id"]]
+
+
+def test_knowledge_json_endpoints_return_client_errors_for_empty_or_malformed_bodies(tmp_path):
+    with knowledge_api(tmp_path) as client:
+        app_empty = client.post(
+            "/api/knowledge/applications",
+            content=b"",
+            headers={"Content-Type": "application/json"},
+        )
+        app_malformed = client.post(
+            "/api/knowledge/applications",
+            content=b'{"name":',
+            headers={"Content-Type": "application/json"},
+        )
+        assert app_empty.status_code == 400
+        assert app_malformed.status_code == 400
+
+        app_id = client.post("/api/knowledge/applications", json={
+            "name": "Example", "origin": "https://example.com"
+        }).json()["id"]
+        endpoint = f"/api/knowledge/applications/{app_id}/observations"
+        observation_empty = client.post(
+            endpoint, content=b"", headers={"Content-Type": "application/json"}
+        )
+        observation_malformed = client.post(
+            endpoint, content=b'{"page_url":',
+            headers={"Content-Type": "application/json"},
+        )
+        assert observation_empty.status_code == 400
+        assert observation_malformed.status_code == 400

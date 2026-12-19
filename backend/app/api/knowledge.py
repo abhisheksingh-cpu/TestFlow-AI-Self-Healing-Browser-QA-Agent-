@@ -33,6 +33,17 @@ def _safe_content_text(value: str) -> str:
     return re.sub(r"(?<!\w)\+?\d[\d .()-]{7,}\d(?!\w)", "[redacted]", value)
 
 
+async def _json_object(request: Request, label: str) -> dict:
+    """Parse a required JSON object without leaking decoder errors as HTTP 500s."""
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(400, f"{label} must contain valid JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(422, f"Expected {label} object")
+    return body
+
+
 async def _application(db, app_id: str):
     row = (await db.execute(select(ApplicationRow).where(ApplicationRow.id == app_id))).scalar_one_or_none()
     if row is None:
@@ -42,9 +53,7 @@ async def _application(db, app_id: str):
 
 @router.post("/applications", status_code=201)
 async def register_application(request: Request):
-    body = await request.json()
-    if not isinstance(body, dict):
-        raise HTTPException(422, "Expected an application object")
+    body = await _json_object(request, "application")
     try:
         origin = normalize_application_origin(str(body.get("origin", "")))
     except ValueError as exc:
@@ -71,9 +80,7 @@ async def list_applications(request: Request):
 
 @router.post("/applications/{app_id}/observations", status_code=201)
 async def ingest_observation(app_id: str, request: Request):
-    body = await request.json()
-    if not isinstance(body, dict):
-        raise HTTPException(422, "Expected an observation object")
+    body = await _json_object(request, "observation")
     source = body.get("source", "manual")
     if source not in SOURCES:
         raise HTTPException(422, "source must be run, exploration, recording or manual")
