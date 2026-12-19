@@ -110,8 +110,7 @@ async def ingest_observation(app_id: str, request: Request):
         except ValueError:
             continue
         label = _bounded_text(item.get("label", ""), 240, "link.label")
-        if normalize_origin(target) == app_origin:
-            clean_links.append({"url": target, "label": label})
+        clean_links.append({"url": target, "label": label})
     evidence = {"title": title, "headings": headings, "summary": summary, "elements": clean_elements, "links": clean_links}
     fingerprint = stable_fingerprint(evidence)
     async with request.app.state.sessions() as db:
@@ -167,6 +166,8 @@ async def ingest_observation(app_id: str, request: Request):
             if row.element_key not in current_keys:
                 row.active = False
         for link in clean_links:
+            if normalize_origin(link["url"]) != app.origin:
+                continue
             edge = (await db.execute(select(ApplicationNavigationRow).where(
                 ApplicationNavigationRow.application_id == app_id,
                 ApplicationNavigationRow.source_page_url == page_url,
