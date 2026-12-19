@@ -131,7 +131,7 @@ class Agent:
             index=number,
             action=action.action,
             element_ref=action.element_ref,
-            element_label=_label(element),
+            element_label=(element.accessible_name or element.text) if element else "",
             value_display=action.value,
             reasoning=action.reasoning,
             status=status,
