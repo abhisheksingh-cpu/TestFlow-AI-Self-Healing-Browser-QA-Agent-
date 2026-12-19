@@ -29,8 +29,8 @@ def _bounded_text(value, limit: int, field: str) -> str:
 
 def _safe_content_text(value: str) -> str:
     import re
-    value = re.sub(r"\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b", "[redacted]", value)
-    return re.sub(r"(?<!\\w)\\+?\\d[\\d .()-]{7,}\\d(?!\\w)", "[redacted]", value)
+    value = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[redacted]", value)
+    return re.sub(r"(?<!\w)\+?\d[\d .()-]{7,}\d(?!\w)", "[redacted]", value)
 
 
 async def _application(db, app_id: str):
