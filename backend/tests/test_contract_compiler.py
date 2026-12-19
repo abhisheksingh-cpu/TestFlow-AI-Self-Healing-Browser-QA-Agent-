@@ -125,5 +125,7 @@ async def test_getting_started_goal_supports_click_destination_and_content():
     unsupported = [item for item in draft.requirements if item.support == "unsupported"]
     assert any(item.check.verifier_id == "page.url" for item in supported)
     assert any(item.check.verifier_id == "page.content" for item in supported)
-    assert any(item.check.verifier_id == "action.executed" for item in supported)
+    action_checks = [item.check for item in supported if item.check.verifier_id == "action.executed"]
+    assert action_checks
+    assert all("/docs/intro" in check.parameters_json for check in action_checks)
     assert not any("clicking 'Getting started'" in item.source_text for item in unsupported)
