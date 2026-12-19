@@ -13,7 +13,7 @@ from app.db.tables import WorkflowRow, RunRow, ExplorationRow
 from app.knowledge import (
     ApplicationElementRow, ApplicationNavigationRow, ApplicationObservationRow,
     ApplicationPageRow, ApplicationRow, ApplicationWorkflowRow,
-    element_identity, normalize_application_origin, normalize_origin, normalize_page_url, stable_fingerprint,
+    element_identity, normalize_application_origin, normalize_origin, normalize_page_url, safe_same_origin_href, stable_fingerprint,
 )
 
 router = APIRouter(prefix="/api/knowledge", tags=["application knowledge"], dependencies=[Depends(require_api_key)])
@@ -105,11 +105,7 @@ async def ingest_observation(app_id: str, request: Request):
             "name": _safe_content_text(_bounded_text(item.get("name", ""), 240, "element.name")),
             "tag": _bounded_text(item.get("tag", ""), 32, "element.tag"),
             "selector_hint": _bounded_text(item.get("selector_hint", ""), 500, "element.selector_hint"),
-            "href": (
-                normalize_page_url(urljoin(page_url, _bounded_text(item.get("href", ""), 2048, "element.href")))
-                if item.get("href") and normalize_origin(urljoin(page_url, str(item.get("href", "")))) == normalize_origin(page_url)
-                else ""
-            ),
+            "href": safe_same_origin_href(page_url, _bounded_text(item.get("href", ""), 2048, "element.href")),
         }
         clean_elements.append(clean)
     clean_links = []

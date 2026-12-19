@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, select
@@ -44,6 +44,16 @@ def normalize_application_origin(value: str) -> str:
     if original.path not in ("", "/") or original.query or original.fragment:
         raise ValueError("Application origin must not contain a path, query or fragment")
     return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def safe_same_origin_href(base_url: str, href: str) -> str:
+    if not href:
+        return ""
+    try:
+        target = normalize_page_url(urljoin(base_url, href))
+        return target if normalize_origin(target) == normalize_origin(base_url) else ""
+    except ValueError:
+        return ""
 
 
 def stable_fingerprint(value: dict) -> str:
@@ -177,11 +187,7 @@ async def capture_run_observation(sessions, run_id: str, payload: dict) -> None:
                 "name": name,
                 "tag": str(item.get("tag", ""))[:32],
                 "selector_hint": str(item.get("selector_hint", ""))[:500],
-                "href": (
-                    normalize_page_url(urljoin(page_url, str(item.get("href", ""))))
-                    if item.get("href") and normalize_origin(urljoin(page_url, str(item.get("href", "")))) == origin
-                    else ""
-                ),
+                "href": safe_same_origin_href(page_url, str(item.get("href", ""))),
             })
         clean_links = []
         for item in links:
