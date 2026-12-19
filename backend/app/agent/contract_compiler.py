@@ -237,17 +237,20 @@ async def compile_goal_draft(
             display_text=_render_check(check, unsupported_reason),
         ))
 
-    # Ignore spans are only needed where no extracted requirement already
-    # covers the text. A numbered marker can sit inside an action clause span
-    # (for example "2. Click ..."); adding it separately would overlap.
-    extracted_spans = [(item.start, item.end) for item in extracted]
-    non_overlapping_ignored = [
-        (start, end)
-        for start, end in ignored_spans
-        if not any(start < mapped_end and end > mapped_start for mapped_start, mapped_end in extracted_spans)
-    ]
-    mapped.extend(non_overlapping_ignored)
+    # Ignored formatting/setup spans may overlap an extracted requirement
+    # (for example the "2." marker inside "2. Click ..."). Build the union of
+    # all coverage intervals before gap detection so overlapping coverage is
+    # counted once without weakening the extractor's overlap checks above.
+    mapped.extend(ignored_spans)
     mapped.sort()
+    merged_mapped: list[tuple[int, int]] = []
+    for start, end in mapped:
+        if merged_mapped and start <= merged_mapped[-1][1]:
+            previous_start, previous_end = merged_mapped[-1]
+            merged_mapped[-1] = (previous_start, max(previous_end, end))
+        else:
+            merged_mapped.append((start, end))
+    mapped = merged_mapped
     unmapped = _unmapped_gaps(goal, mapped)
     for start, end in unmapped:
         reason = (
