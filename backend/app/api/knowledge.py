@@ -110,12 +110,14 @@ async def ingest_observation(app_id: str, request: Request):
         except ValueError:
             continue
         label = _bounded_text(item.get("label", ""), 240, "link.label")
-        clean_links.append({"url": target, "label": label})
+        if normalize_origin(target) == app_origin:
+            clean_links.append({"url": target, "label": label})
     evidence = {"title": title, "headings": headings, "summary": summary, "elements": clean_elements, "links": clean_links}
     fingerprint = stable_fingerprint(evidence)
     async with request.app.state.sessions() as db:
         app = await _application(db, app_id)
-        if normalize_origin(page_url) != app.origin:
+        app_origin = app.origin
+        if normalize_origin(page_url) != app_origin:
             raise HTTPException(422, "Observed page must belong to the registered application origin")
         if source == "run":
             provenance = (await db.execute(select(RunRow).where(RunRow.id == source_ref))).scalar_one_or_none()
