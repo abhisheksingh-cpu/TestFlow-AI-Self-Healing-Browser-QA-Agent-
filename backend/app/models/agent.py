@@ -119,6 +119,7 @@ class StepRecord(BaseModel):
     status: Literal["ok", "failed", "inconclusive"]
     error: str | None = None
     url: str = ""
+    source_url: str = ""  # URL observed immediately before the action was executed
     screenshot_url: str = ""
     element_role: str = ""  # needed to generate the right Playwright call
     issues: list[str] = Field(default_factory=list)  # console errors / failed requests seen
