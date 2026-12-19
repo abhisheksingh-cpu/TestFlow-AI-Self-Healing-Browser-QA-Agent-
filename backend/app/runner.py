@@ -134,11 +134,13 @@ class DbRecorder:
         self._repo = repo
         self._run_id = run_id
         self._lease_grant = lease_grant
+        self.steps: list[StepRecord] = []
 
     async def event(self, type_: str, data: dict) -> None:
         await self._repo.add_event(self._run_id, type_, data, lease_grant=self._lease_grant)
 
     async def step(self, step: StepRecord) -> None:
+        self.steps.append(step)
         await self._repo.add_step(self._run_id, step, lease_grant=self._lease_grant)
         await self.event("step_result", step.model_dump())
 
@@ -550,6 +552,7 @@ class RunManager:
                                         execution_grant.get("attempt_id") or "",
                                         outcome.steps,
                                         settings.max_elements,
+                                        steps=recorder.steps,
                                     )
                                     await self._repo.record_contract_evidence(
                                         run_id, evidence, assessments, lease_grant=execution_grant
