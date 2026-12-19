@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.llm.fake import FakeLLM
 from app.main import create_app
-from tests.fakes import FakeBrowser, FakeRuntime
+from tests.fakes import DONE, FakeBrowser, FakeRuntime
 
 
-def _client(tmp_path, filename):
+def _client(tmp_path, filename, llm_replies=()):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
@@ -17,7 +17,7 @@ def _client(tmp_path, filename):
         use_vision=False,
         allow_private_urls=True,
     )
-    app = create_app(settings=settings, llm=FakeLLM([]), runtime=FakeRuntime(FakeBrowser()))
+    app = create_app(settings=settings, llm=FakeLLM(list(llm_replies)), runtime=FakeRuntime(FakeBrowser()))
     return TestClient(app, base_url="https://testserver")
 
 
@@ -83,7 +83,7 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
     import io
     from PIL import Image
 
-    with _client(tmp_path, "shared.db") as client:
+    with _client(tmp_path, "shared.db", [DONE]) as client:
         owner = client.post("/api/auth/register", json={
             "email": "owner-isolation@example.com",
             "password": "correct-horse-battery-staple",
