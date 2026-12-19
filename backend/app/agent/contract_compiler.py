@@ -136,6 +136,24 @@ async def compile_goal_draft(
 
     extracted.sort(key=lambda item: item.start)
 
+    # If a goal explicitly specifies a destination path and a click action,
+    # its introductory "clicking ... navigates ... to [page]" sentence is a
+    # narrative restatement of those same two checks, not a third assertion.
+    has_explicit_click = any(item.verifier_id == "action.executed" for item in extracted)
+    has_explicit_path = any(
+        item.verifier_id == "page.url" and item.parameters.get("match") == "path"
+        for item in extracted
+    )
+    if has_explicit_click and has_explicit_path:
+        for match in re.finditer(
+            r"\bclicking\s+.{1,100}?\bnavigates?\s+(?:the\s+user\s+)?successfully\s+to\s+the\s+"
+            r"(?:introductory\s+)?(?:documentation|docs?)\s+page\b",
+            goal,
+            re.IGNORECASE,
+        ):
+            if not any(match.start() < item.end and match.end() > item.start for item in extracted):
+                ignored_spans.append((match.start(), match.end()))
+
     # A goal may restate the same click in its summary and numbered steps.
     # Keep one check per exact target and treat repeated spans as covered.
     unique_extracted: list[ExtractedRequirement] = []
