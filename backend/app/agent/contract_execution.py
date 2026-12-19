@@ -28,7 +28,7 @@ async def capture_contract_evidence(browser, contract_data: dict, run_id: str, a
             {
                 "step_sequence": item.index,
                 "action": item.action,
-                "target_label": item.element_label,
+                "target_label": item.target_accessible_name or item.element_label,
                 "target_role": item.element_role,
                 "source_url": item.source_url,
                 "result_url": item.url,
