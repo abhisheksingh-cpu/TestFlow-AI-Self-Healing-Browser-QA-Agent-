@@ -136,6 +136,7 @@ class Agent:
             reasoning=action.reasoning,
             status=status,
             url=observation.url,
+            source_url=observation.url,
             screenshot_url=shot_url,
             element_role=element.role if element else "",
             issues=observation.recent_issues,
