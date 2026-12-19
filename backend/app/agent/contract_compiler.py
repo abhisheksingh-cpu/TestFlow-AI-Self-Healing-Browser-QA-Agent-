@@ -124,6 +124,29 @@ async def compile_goal_draft(
                     end=match.end(),
                 ))
 
+    # Numbered setup steps that open the exact declared start URL are
+    # execution instructions, not separate outcome assertions. The URL is
+    # already represented by the contract scope and must not become unsupported.
+    if scope.start_url:
+        escaped_start_url = re.escape(scope.start_url.rstrip("/"))
+        for match in re.finditer(
+            rf"\bsteps?\s*:\s*\d+\.\s*open\s+{escaped_start_url}/?(?=\s|$|[.!?])",
+            goal,
+            re.IGNORECASE,
+        ):
+            ignored_spans.append((match.start(), match.end()))
+
+    # Section labels organize the user's goal but are not application
+    # assertions. Exclude the verification heading from requirement coverage.
+    for match in re.finditer(r"\bverification\s+requirements\s*:", goal, re.IGNORECASE):
+        ignored_spans.append((match.start(), match.end()))
+
+    # Ordered-list indices are formatting, not test requirements. Remove
+    # their numeric markers from coverage so a following supported clause
+    # does not leave a one-character unsupported fragment (for example "2.").
+    for match in re.finditer(r"(?<!\w)\d+\.(?=\s)", goal):
+        ignored_spans.append((match.start(), match.end()))
+
     # Reporting instructions describe the desired response, not an application
     # behavior. Keep them in the verbatim goal without treating them as a
     # product assertion that requires a browser verifier.
@@ -135,6 +158,39 @@ async def compile_goal_draft(
         ignored_spans.append((match.start(), match.end()))
 
     extracted.sort(key=lambda item: item.start)
+
+    # If a goal explicitly specifies a destination path and a click action,
+    # its introductory "clicking ... navigates ... to [page]" sentence is a
+    # narrative restatement of those same two checks, not a third assertion.
+    has_explicit_click = any(item.verifier_id == "action.executed" for item in extracted)
+    has_explicit_path = any(
+        item.verifier_id == "page.url" and item.parameters.get("match") == "path"
+        for item in extracted
+    )
+    if has_explicit_click and has_explicit_path:
+        for match in re.finditer(
+            r"\bon\s+.{1,100}?\bnavigates?\s+(?:the\s+user\s+)?successfully\s+to\s+the\s+"
+            r"(?:introductory\s+)?(?:documentation|docs?)\s+page\b",
+            goal,
+            re.IGNORECASE,
+        ):
+            if not any(match.start() < item.end and match.end() > item.start for item in extracted):
+                ignored_spans.append((match.start(), match.end()))
+
+    # A goal may restate the same click in its summary and numbered steps.
+    # Keep one check per exact target and treat repeated spans as covered.
+    unique_extracted: list[ExtractedRequirement] = []
+    action_signatures: set[tuple[str, str]] = set()
+    for item in extracted:
+        if item.verifier_id == "action.executed":
+            signature = (item.verifier_id, str(item.parameters.get("target_label", "")).casefold())
+            if signature in action_signatures:
+                ignored_spans.append((item.start, item.end))
+                continue
+            action_signatures.add(signature)
+        unique_extracted.append(item)
+    extracted = unique_extracted
+
     expected_destination = next(
         (item.expected for item in extracted if item.verifier_id == "page.url" and item.parameters.get("match") == "path"),
         None,
@@ -186,8 +242,20 @@ async def compile_goal_draft(
             display_text=_render_check(check, unsupported_reason),
         ))
 
+    # Ignored formatting/setup spans may overlap an extracted requirement
+    # (for example the "2." marker inside "2. Click ..."). Build the union of
+    # all coverage intervals before gap detection so overlapping coverage is
+    # counted once without weakening the extractor's overlap checks above.
     mapped.extend(ignored_spans)
     mapped.sort()
+    merged_mapped: list[tuple[int, int]] = []
+    for start, end in mapped:
+        if merged_mapped and start <= merged_mapped[-1][1]:
+            previous_start, previous_end = merged_mapped[-1]
+            merged_mapped[-1] = (previous_start, max(previous_end, end))
+        else:
+            merged_mapped.append((start, end))
+    mapped = merged_mapped
     unmapped = _unmapped_gaps(goal, mapped)
     for start, end in unmapped:
         reason = (

@@ -1,12 +1,14 @@
+import time
+
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.llm.fake import FakeLLM
 from app.main import create_app
-from tests.fakes import FakeBrowser, FakeRuntime
+from tests.fakes import DONE, FakeBrowser, FakeRuntime
 
 
-def _client(tmp_path, filename):
+def _client(tmp_path, filename, llm_replies=()):
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path,
@@ -15,7 +17,7 @@ def _client(tmp_path, filename):
         use_vision=False,
         allow_private_urls=True,
     )
-    app = create_app(settings=settings, llm=FakeLLM([]), runtime=FakeRuntime(FakeBrowser()))
+    app = create_app(settings=settings, llm=FakeLLM(list(llm_replies)), runtime=FakeRuntime(FakeBrowser()))
     return TestClient(app, base_url="https://testserver")
 
 
@@ -81,7 +83,7 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
     import io
     from PIL import Image
 
-    with _client(tmp_path, "shared.db") as client:
+    with _client(tmp_path, "shared.db", [DONE]) as client:
         owner = client.post("/api/auth/register", json={
             "email": "owner-isolation@example.com",
             "password": "correct-horse-battery-staple",
@@ -97,6 +99,19 @@ def test_run_controls_screenshots_and_visual_baselines_are_workspace_scoped(tmp_
         assert started.status_code == 202
         run_id = started.json()["run_id"]
         assert client.get(f"/api/runs/{run_id}").status_code == 200
+        # Run creation is asynchronous. Wait for execution and evidence persistence
+        # before testing cross-workspace isolation; otherwise this assertion races
+        # the background worker and can mistake "not captured yet" for "forbidden".
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            run = client.get(f"/api/runs/{run_id}").json()
+            if run["status"] not in ("queued", "running"):
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("run did not finish before screenshot isolation checks")
+        assert run["steps"]
+        assert client.get(f"/api/runs/{run_id}/steps/1/screenshot").status_code == 200
         # Create an unrelated workspace in the same application/database.
         image_bytes = io.BytesIO()
         Image.new("RGB", (2, 2), "white").save(image_bytes, format="PNG")
