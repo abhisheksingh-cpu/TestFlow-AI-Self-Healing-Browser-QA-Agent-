@@ -68,7 +68,7 @@ def extract_requirements(goal: str) -> list[ExtractedRequirement]:
                 continue
             groups = match.groupdict()
             raw = groups.get("dq") or groups.get("sq") or groups.get("tq") or groups.get("plain") or ""
-            expected = True if verifier_id == "page.content" else _normalize(raw)
+            expected = True if verifier_id in {"page.content", "action.executed"} else _normalize(raw)
             if verifier_id == "page.url":
                 expected = expected.rstrip(".,;!?")
             if not expected or (groups.get("plain") is not None and len(expected) > 100):
