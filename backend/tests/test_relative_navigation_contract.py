@@ -42,7 +42,7 @@ def test_getting_started_navigation_verifier_uses_recorded_click_history():
         goal,
         url="https://playwright.dev/docs/intro",
         title="Installation | Playwright",
-        visible_text="Getting started with Playwright. Install the browsers and write your first test.",
+        visible_text="Getting started with Playwright. Install the browsers and write your first test.\nLearn how to create and run your first browser test.",
         structures=[{"kind": "heading", "text": "Installation", "label": ""}],
         action_events=[{
             "action": "click",
