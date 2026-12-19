@@ -11,7 +11,7 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.tables import Base, WorkspaceOwned, utcnow
@@ -63,7 +63,7 @@ class ApplicationPageRow(WorkspaceOwned, Base):
     application_id: Mapped[str] = mapped_column(ForeignKey("known_applications.id", ondelete="CASCADE"), index=True)
     page_url: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(String(300), default="")
-    headings: Mapped[list] = mapped_column(__import__("sqlalchemy").JSON, default=list)
+    headings: Mapped[list] = mapped_column(JSON, default=list)
     summary: Mapped[str] = mapped_column(Text, default="")
     fingerprint: Mapped[str] = mapped_column(String(64), index=True)
     stale: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
@@ -80,8 +80,8 @@ class ApplicationObservationRow(WorkspaceOwned, Base):
     source: Mapped[str] = mapped_column(String(24))
     source_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     fingerprint: Mapped[str] = mapped_column(String(64), index=True)
-    confidence: Mapped[float] = mapped_column(__import__("sqlalchemy").Float)
-    evidence: Mapped[dict] = mapped_column(__import__("sqlalchemy").JSON)
+    confidence: Mapped[float] = mapped_column(Float)
+    evidence: Mapped[dict] = mapped_column(JSON)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
