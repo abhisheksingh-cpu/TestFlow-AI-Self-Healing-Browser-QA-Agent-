@@ -319,6 +319,7 @@ class GraphAgent(Agent):
             status=status,
             url=obs["url"],
             source_url=obs["url"],
+            element_role=element.role if element else "",
             screenshot_url=state["screenshot_url"],
             issues=obs.get("recent_issues", []),
             llm_ms=state.get("llm_ms", 0),
