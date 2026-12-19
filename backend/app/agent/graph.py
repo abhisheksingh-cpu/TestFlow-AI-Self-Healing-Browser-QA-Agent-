@@ -181,6 +181,7 @@ def _first_product_link(observation: Observation) -> PageElement | None:
 
 class AgentState(TypedDict, total=False):
     goal: str
+    application_knowledge: dict
     task_objectives: list[dict]
     semantic_plan: list[dict]
     step_index: int  # steps handed out so far (one step = one action)
@@ -427,6 +428,24 @@ class GraphAgent(Agent):
                 if box["png"]:
                     log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
             shot_url = await rec.screenshot(index, box["png"]) if box["png"] else ""
+            knowledge_elements = [
+                {
+                    "role": item.semantic_role or item.role,
+                    "name": item.accessible_name or item.text or item.placeholder,
+                    "tag": item.tag_name,
+                    "selector_hint": item.locators[0] if item.locators else "",
+                    "href": item.href if item.role == "link" else "",
+                }
+                for item in observation.elements[:300]
+            ]
+            knowledge_links = [
+                {"label": item.accessible_name or item.text, "url": item.href}
+                for item in observation.elements if item.role == "link" and item.href
+            ][:200]
+            headings = [
+                str(item.get("text", "")) for item in observation.structures
+                if item.get("kind") == "heading" and item.get("text")
+            ][:100]
             await rec.event(
                 "observation",
                 {
@@ -435,8 +454,24 @@ class GraphAgent(Agent):
                     "title": observation.title,
                     "element_count": len(observation.elements),
                     "screenshot_url": shot_url,
+                    "_application_knowledge": {
+                        "page_url": observation.url,
+                        "title": observation.title,
+                        "summary": observation.visible_text[:4000],
+                        "headings": headings,
+                        "elements": knowledge_elements,
+                        "links": knowledge_links,
+                    },
                 },
             )
+            context_loader = getattr(rec, "application_context", None)
+            if callable(context_loader):
+                try:
+                    knowledge_context = await context_loader(observation.url)
+                except Exception:
+                    log.warning("Could not load application knowledge for %s", observation.url, exc_info=True)
+            else:
+                knowledge_context = {}
             password_inputs = [
                 item for item in observation.elements
                 if item.role == "input" and item.input_type.lower() == "password"
@@ -499,6 +534,7 @@ class GraphAgent(Agent):
                 await rec.event("access_resolved", {"field_names": sorted(supplied)})
             return {
                 "observation": observation.model_dump(),
+                "application_knowledge": knowledge_context,
                 "screenshot_url": shot_url,
                 "page_evidence": state.get("page_evidence", []) + [{"url": observation.url, "text": observation.visible_text}],
             }
@@ -671,6 +707,7 @@ class GraphAgent(Agent):
                 semantic_plan=state.get("semantic_plan", []),
                 observation=observation,
                 verified_facts=verified_facts,
+                application_knowledge=state.get("application_knowledge", {}),
                 history=history,
                 last_error=state.get("last_error"),
                 placeholders=sorted(credentials),

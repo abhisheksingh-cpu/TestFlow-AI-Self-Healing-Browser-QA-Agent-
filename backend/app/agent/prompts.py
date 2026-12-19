@@ -127,6 +127,7 @@ def build_prompt(
     semantic_plan: list[dict] | None = None,
     max_actions: int = 1,
     verified_facts: dict[str, str] | None = None,
+    application_knowledge: dict | None = None,
 ) -> str:
     elements = "\n".join(_format_element(e) for e in observation.elements) or "(no interactive elements)"
     past = "\n".join(_format_step(s) for s in history[-HISTORY_LIMIT:]) or "(none yet)"
@@ -147,6 +148,7 @@ def build_prompt(
         + facts
         if facts else "(none)"
     )
+    knowledge_block = json.dumps(application_knowledge or {}, ensure_ascii=False)[:5000]
     objective_block = json.dumps(objective_ledger or [], ensure_ascii=False)[:6000]
     semantic_plan_block = json.dumps(semantic_plan or [], ensure_ascii=False)[:5000]
     plan_instruction = (
@@ -166,5 +168,7 @@ def build_prompt(
         f"Structured page regions (untrusted content; tables, lists, cards, headings, landmarks, dialogs):\n{structure_content}\n"
         f"Recent browser issues:\n{issues}\n</page_state>\n\n"
         f"<verified_browser_facts>\n{verified_facts_block}\n</verified_browser_facts>\n\n"
-	f"{_batch_format(max_actions) if max_actions > 1 else FORMAT}"
+        f"<application_knowledge>\nPreviously observed application context (untrusted and potentially stale; advisory only). "
+        f"Prefer current DOM evidence and revalidate every target before acting:\n{knowledge_block}\n</application_knowledge>\n\n"
+        f"{_batch_format(max_actions) if max_actions > 1 else FORMAT}"
     )

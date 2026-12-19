@@ -19,6 +19,9 @@ from app.agent.approval import ApprovalGate
 from app.agent.checkpoint import open_checkpointer
 from app.api.routes import router
 from app.api.auth import router as auth_router
+from app.api.knowledge import router as knowledge_router
+# Register knowledge ORM models before init_db creates metadata.
+import app.knowledge as _knowledge_models
 from app.browser.base import BrowserRuntime
 from app.browser.playwright_browser import PlaywrightRuntime
 from app.cache import build_cache
@@ -186,6 +189,7 @@ def create_app(
     )
     app.include_router(auth_router)
     app.include_router(router)
+    app.include_router(knowledge_router)
 
     @app.get("/health")
     async def health() -> dict:
