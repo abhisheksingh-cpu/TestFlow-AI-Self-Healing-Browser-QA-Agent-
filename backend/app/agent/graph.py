@@ -428,13 +428,6 @@ class GraphAgent(Agent):
                 if box["png"]:
                     log_memory("observe.screenshot", step=index, png_kb=len(box["png"]) // 1024)
             shot_url = await rec.screenshot(index, box["png"]) if box["png"] else ""
-            knowledge_context = {}
-            context_loader = getattr(rec, "application_context", None)
-            if callable(context_loader):
-                try:
-                    knowledge_context = await context_loader(observation.url)
-                except Exception:
-                    log.warning("Could not load application knowledge for %s", observation.url, exc_info=True)
             knowledge_elements = [
                 {
                     "role": item.semantic_role or item.role,
@@ -471,6 +464,14 @@ class GraphAgent(Agent):
                     },
                 },
             )
+            context_loader = getattr(rec, "application_context", None)
+            if callable(context_loader):
+                try:
+                    knowledge_context = await context_loader(observation.url)
+                except Exception:
+                    log.warning("Could not load application knowledge for %s", observation.url, exc_info=True)
+            else:
+                knowledge_context = {}
             password_inputs = [
                 item for item in observation.elements
                 if item.role == "input" and item.input_type.lower() == "password"
