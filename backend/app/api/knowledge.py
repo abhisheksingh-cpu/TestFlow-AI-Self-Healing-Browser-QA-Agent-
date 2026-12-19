@@ -13,7 +13,7 @@ from app.db.tables import WorkflowRow, RunRow, ExplorationRow
 from app.knowledge import (
     ApplicationElementRow, ApplicationNavigationRow, ApplicationObservationRow,
     ApplicationPageRow, ApplicationRow, ApplicationWorkflowRow,
-    element_identity, normalize_origin, normalize_page_url, stable_fingerprint,
+    element_identity, normalize_application_origin, normalize_origin, normalize_page_url, stable_fingerprint,
 )
 
 router = APIRouter(prefix="/api/knowledge", tags=["application knowledge"], dependencies=[Depends(require_api_key)])
@@ -40,7 +40,7 @@ async def register_application(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(422, "Expected an application object")
     try:
-        origin = normalize_origin(str(body.get("origin", "")))
+        origin = normalize_application_origin(str(body.get("origin", "")))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     name = _bounded_text(body.get("name", urlsplit(origin).hostname or ""), 120, "name")
