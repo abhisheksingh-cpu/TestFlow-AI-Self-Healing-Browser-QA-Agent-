@@ -140,8 +140,8 @@ class DbRecorder:
         await self._repo.add_event(self._run_id, type_, data, lease_grant=self._lease_grant)
 
     async def step(self, step: StepRecord) -> None:
-        self.steps.append(step)
         await self._repo.add_step(self._run_id, step, lease_grant=self._lease_grant)
+        self.steps.append(step)
         await self.event("step_result", step.model_dump())
 
     async def screenshot(self, index: int, png: bytes) -> str:
