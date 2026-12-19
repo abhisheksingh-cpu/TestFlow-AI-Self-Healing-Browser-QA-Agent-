@@ -136,6 +136,11 @@ async def compile_goal_draft(
         ):
             ignored_spans.append((match.start(), match.end()))
 
+    # Section labels organize the user's goal but are not application
+    # assertions. Exclude the verification heading from requirement coverage.
+    for match in re.finditer(r"\\bverification\\s+requirements\\s*:", goal, re.IGNORECASE):
+        ignored_spans.append((match.start(), match.end()))
+
     # Ordered-list indices are formatting, not test requirements. Remove
     # their numeric markers from coverage so a following supported clause
     # does not leave a one-character unsupported fragment (for example "2.").
