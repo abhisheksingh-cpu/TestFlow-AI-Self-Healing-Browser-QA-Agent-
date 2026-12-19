@@ -130,7 +130,7 @@ async def compile_goal_draft(
     if scope.start_url:
         escaped_start_url = re.escape(scope.start_url.rstrip("/"))
         for match in re.finditer(
-            rf"\\bsteps?\\s*:\\s*\\d+\\.\\s*open\\s+{escaped_start_url}/?(?=\\s|$|[.!?])",
+            rf"\bsteps?\s*:\s*\d+\.\s*open\s+{escaped_start_url}/?(?=\s|$|[.!?])",
             goal,
             re.IGNORECASE,
         ):
