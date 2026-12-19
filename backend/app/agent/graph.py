@@ -318,6 +318,7 @@ class GraphAgent(Agent):
             reasoning=action.reasoning,
             status=status,
             url=obs["url"],
+            source_url=obs["url"],
             screenshot_url=state["screenshot_url"],
             issues=obs.get("recent_issues", []),
             llm_ms=state.get("llm_ms", 0),
